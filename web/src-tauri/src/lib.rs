@@ -23,21 +23,62 @@ struct AgentConfig {
     token: String,
 }
 
+fn kill_child_process(child: &mut std::process::Child) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .creation_flags(0x08000000)
+            .status();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+}
+
 #[derive(Default)]
-pub(crate) struct ManagedCanvasAgent(std::sync::Mutex<Option<std::process::Child>>);
+pub(crate) struct ManagedCanvasAgent {
+    child: std::sync::Mutex<Option<std::process::Child>>,
+    stopped: std::sync::atomic::AtomicBool,
+}
 
 impl ManagedCanvasAgent {
-    fn start(app: &tauri::AppHandle) -> Self {
+    fn spawn_in_background(app: tauri::AppHandle) {
+        std::thread::spawn(move || {
+            let Some(mut child) = Self::launch_child(&app) else { return };
+            if let Some(state) = app.try_state::<Self>() {
+                if state.stopped.load(std::sync::atomic::Ordering::SeqCst) {
+                    kill_child_process(&mut child);
+                    return;
+                }
+                if let Ok(mut guard) = state.child.lock() {
+                    if state.stopped.load(std::sync::atomic::Ordering::SeqCst) {
+                        drop(guard);
+                        kill_child_process(&mut child);
+                        return;
+                    }
+                    *guard = Some(child);
+                }
+            } else {
+                kill_child_process(&mut child);
+            }
+        });
+    }
+
+    fn launch_child(app: &tauri::AppHandle) -> Option<std::process::Child> {
         launch_log(app, "[agent] start() begin");
         if let Some(config) = read_agent_config() {
             if agent_is_listening(&config.url) {
                 launch_log(app, "[agent] already listening, adopt");
-                return Self::default();
+                return None;
             }
         }
         let Some(runtime) = find_agent_runtime(app).map(plain_path) else {
             launch_log(app, "[agent] runtime not found");
-            return Self::default();
+            return None;
         };
         launch_log(app, &format!("[agent] runtime={}", runtime.display()));
         let node_dir = runtime.join("node");
@@ -46,13 +87,13 @@ impl ManagedCanvasAgent {
         let entry = agent_dir.join("dist").join("index.js");
         if !node.is_file() || !entry.is_file() {
             launch_log(app, &format!("[agent] node={} entry={} missing", node.is_file(), entry.is_file()));
-            return Self::default();
+            return None;
         }
         let mut search_paths = vec![node_dir];
         if let Some(path) = std::env::var_os("PATH") {
             search_paths.extend(std::env::split_paths(&path));
         }
-        let Ok(path) = std::env::join_paths(search_paths) else { return Self::default() };
+        let Ok(path) = std::env::join_paths(search_paths) else { return None };
         let out = child_log_file(app, "agent-stdout.log");
         let err = child_log_file(app, "agent-stderr.log");
         let mut command = std::process::Command::new(node);
@@ -70,39 +111,22 @@ impl ManagedCanvasAgent {
             command.creation_flags(0x08000000);
         }
         match command.spawn() {
-            Ok(mut child) => {
-                launch_log(app, &format!("[agent] spawned pid={}", child.id()));
-                for _ in 0..50 {
-                    if read_agent_config().is_some_and(|config| agent_is_listening(&config.url)) || child.try_wait().ok().flatten().is_some() {
-                        break;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                }
-                Self(std::sync::Mutex::new(Some(child)))
+            Ok(child) => {
+                launch_log(app, &format!("[agent] spawned pid={} (async)", child.id()));
+                Some(child)
             }
             Err(e) => {
                 launch_log(app, &format!("[agent] spawn FAILED: {}", e));
-                Self::default()
+                None
             }
         }
     }
 
     pub(crate) fn stop(&self) {
-        let Ok(mut process) = self.0.lock() else { return };
+        self.stopped.store(true, std::sync::atomic::Ordering::SeqCst);
+        let Ok(mut process) = self.child.lock() else { return };
         let Some(mut child) = process.take() else { return };
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            let _ = std::process::Command::new("taskkill")
-                .args(["/PID", &child.id().to_string(), "/T", "/F"])
-                .creation_flags(0x08000000)
-                .status();
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = child.kill();
-        }
-        let _ = child.wait();
+        kill_child_process(&mut child);
     }
 }
 
@@ -205,7 +229,10 @@ fn child_log_file(app: &tauri::AppHandle, name: &str) -> Option<std::fs::File> {
 /// 本地 ComfyUI 网关：把 ComfyUI 的节点协议翻译成 OpenAI 兼容接口，
 /// INTX 只需按普通 OpenAI 渠道连它。随 INTX 启动、退出时回收。
 #[derive(Default)]
-pub(crate) struct ManagedLocalGateway(std::sync::Mutex<Option<std::process::Child>>);
+pub(crate) struct ManagedLocalGateway {
+    child: std::sync::Mutex<Option<std::process::Child>>,
+    stopped: std::sync::atomic::AtomicBool,
+}
 
 const LOCAL_GATEWAY_URL: &str = "http://127.0.0.1:8190";
 
@@ -224,27 +251,49 @@ fn check_comfy_connections() -> ComfyConnectionStatus {
 }
 
 impl ManagedLocalGateway {
-    fn start(app: &tauri::AppHandle) -> Self {
+    fn spawn_in_background(app: tauri::AppHandle) {
+        std::thread::spawn(move || {
+            let Some(mut child) = Self::launch_child(&app) else { return };
+            if let Some(state) = app.try_state::<Self>() {
+                if state.stopped.load(std::sync::atomic::Ordering::SeqCst) {
+                    kill_child_process(&mut child);
+                    return;
+                }
+                if let Ok(mut guard) = state.child.lock() {
+                    if state.stopped.load(std::sync::atomic::Ordering::SeqCst) {
+                        drop(guard);
+                        kill_child_process(&mut child);
+                        return;
+                    }
+                    *guard = Some(child);
+                }
+            } else {
+                kill_child_process(&mut child);
+            }
+        });
+    }
+
+    fn launch_child(app: &tauri::AppHandle) -> Option<std::process::Child> {
         launch_log(app, "[gateway] start() begin");
         // 已在运行（用户自己起的，或上次的残留）→ 接管，不重复拉起，退出时也不归我们关
         if agent_is_listening(LOCAL_GATEWAY_URL) {
             launch_log(app, "[gateway] port 8190 already listening, adopt");
-            return Self::default();
+            return None;
         }
         let Some(gateway_dir) = find_local_gateway_dir(app).map(plain_path) else {
             launch_log(app, "[gateway] gateway_dir not found");
-            return Self::default();
+            return None;
         };
         launch_log(app, &format!("[gateway] gateway_dir={}", gateway_dir.display()));
         let Ok(data_dir) = app.path().app_local_data_dir() else {
             launch_log(app, "[gateway] app_local_data_dir failed");
-            return Self::default();
+            return None;
         };
         let data_dir = plain_path(data_dir);
         let entry = gateway_dir.join("src").join("server.js");
         if !entry.is_file() {
             launch_log(app, &format!("[gateway] entry missing: {}", entry.display()));
-            return Self::default();
+            return None;
         }
         // 优先复用随包 Node，开发模式回退到系统 PATH。
         let node_name = if cfg!(windows) { "node.exe" } else { "node" };
@@ -280,43 +329,22 @@ impl ManagedLocalGateway {
             command.creation_flags(0x08000000);
         }
         match command.spawn() {
-            Ok(mut child) => {
-                launch_log(app, &format!("[gateway] spawned pid={}", child.id()));
-                let mut listened = false;
-                for _ in 0..50 {
-                    if agent_is_listening(LOCAL_GATEWAY_URL) { listened = true; break; }
-                    if child.try_wait().ok().flatten().is_some() {
-                        launch_log(app, "[gateway] child exited early");
-                        break;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                }
-                launch_log(app, &format!("[gateway] waited, listened={}", listened));
-                Self(std::sync::Mutex::new(Some(child)))
+            Ok(child) => {
+                launch_log(app, &format!("[gateway] spawned pid={} (async)", child.id()));
+                Some(child)
             }
             Err(e) => {
                 launch_log(app, &format!("[gateway] spawn FAILED: {}", e));
-                Self::default()
+                None
             }
         }
     }
 
     pub(crate) fn stop(&self) {
-        let Ok(mut process) = self.0.lock() else { return };
+        self.stopped.store(true, std::sync::atomic::Ordering::SeqCst);
+        let Ok(mut process) = self.child.lock() else { return };
         let Some(mut child) = process.take() else { return };
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            let _ = std::process::Command::new("taskkill")
-                .args(["/PID", &child.id().to_string(), "/T", "/F"])
-                .creation_flags(0x08000000)
-                .status();
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = child.kill();
-        }
-        let _ = child.wait();
+        kill_child_process(&mut child);
     }
 }
 
@@ -346,8 +374,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .setup(|app| {
-            app.manage(ManagedCanvasAgent::start(app.handle()));
-            app.manage(ManagedLocalGateway::start(app.handle()));
+            app.manage(ManagedCanvasAgent::default());
+            app.manage(ManagedLocalGateway::default());
+            ManagedCanvasAgent::spawn_in_background(app.handle().clone());
+            ManagedLocalGateway::spawn_in_background(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![read_agent_config, check_comfy_connections, updater::download_and_install_update, secrets::load_channel_secrets, secrets::save_channel_secrets])

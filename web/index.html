@@ -1,23 +1,81 @@
 <!doctype html>
-<html lang="zh-CN" class="font-sans">
+<html lang="zh-CN" class="dark font-sans" style="color-scheme: dark">
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="description" content="一个无限画布创作工具" />
         <link rel="icon" href="/logo.svg" />
         <title>INTX</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                background: var(--intx-boot-bg, #0c0c0e);
+            }
+            #root:empty {
+                position: fixed;
+                inset: 0;
+                display: grid;
+                place-items: center;
+                background: var(--intx-boot-bg, #0c0c0e);
+            }
+            #root:empty::before {
+                content: "";
+                width: 68px;
+                height: 68px;
+                background: linear-gradient(
+                    115deg,
+                    var(--intx-boot-fg, rgba(255, 255, 255, 0.28)) 20%,
+                    var(--intx-boot-shine, rgba(255, 255, 255, 0.96)) 50%,
+                    var(--intx-boot-fg, rgba(255, 255, 255, 0.28)) 80%
+                );
+                background-size: 240% 100%;
+                background-position: 100% 0;
+                -webkit-mask: url("/logo.svg") center / contain no-repeat;
+                mask: url("/logo.svg") center / contain no-repeat;
+                animation: intx-boot-sweep 1.8s ease-in-out infinite;
+            }
+            @keyframes intx-boot-sweep {
+                0% {
+                    background-position: 100% 0;
+                    opacity: 0.72;
+                    transform: scale(0.97);
+                }
+                50% {
+                    background-position: 0% 0;
+                    opacity: 1;
+                    transform: scale(1);
+                }
+                100% {
+                    background-position: -100% 0;
+                    opacity: 0.72;
+                    transform: scale(0.97);
+                }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                #root:empty::before {
+                    animation: none;
+                    background: var(--intx-boot-shine, rgba(255, 255, 255, 0.9));
+                }
+            }
+        </style>
         <script>
             try {
                 var s = JSON.parse(localStorage.getItem("infinite-canvas:theme_store") || "{}");
-                var t = s.state && s.state.theme === "light" ? "light" : "dark";
-                document.documentElement.classList.toggle("dark", t === "dark");
-                document.documentElement.style.colorScheme = t;
+                var isLight = Boolean(s.state && s.state.theme === "light");
+                var t = isLight ? "light" : "dark";
+                var root = document.documentElement;
+                root.classList.toggle("dark", !isLight);
+                root.style.colorScheme = t;
+                root.style.setProperty("--intx-boot-bg", isLight ? "#f5f5f7" : "#0c0c0e");
+                root.style.setProperty("--intx-boot-fg", isLight ? "rgba(17, 17, 20, 0.22)" : "rgba(255, 255, 255, 0.26)");
+                root.style.setProperty("--intx-boot-shine", isLight ? "rgba(17, 17, 20, 0.92)" : "rgba(255, 255, 255, 0.96)");
             } catch (e) {}
         </script>
     </head>
     <body class="bg-background text-foreground antialiased">
         <div id="root"></div>
-        <script src="/config.js"></script>
+        <script defer src="/config.js"></script>
         <script type="module" src="/src/main.tsx"></script>
     </body>
 </html>

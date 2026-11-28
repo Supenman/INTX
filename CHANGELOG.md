@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [性能] 桌面端冷启动提速与纯 CSS 品牌流光启动动画：`web/src-tauri/src/lib.rs` 将 `ManagedCanvasAgent` 与 `ManagedLocalGateway` 从 `setup()` 主线程串行同步等待改为后台线程并发拉起（含退出态竞态防孤儿进程回收），彻底消除双击图标后最多 10 秒的窗口卡顿；`web/index.html` 新增明暗主题自适应的 `#root:empty` INTX Logo 流光启动动画（支持 `prefers-reduced-motion`）并将 `/config.js` 改为 `defer`。
+
 - [重构] `canvas-node.tsx` 按内容渲染职责拆出独立 `canvas-node-content.tsx`（文本/图片/视频/音频/分组及多图展开卡片），`canvas-node.tsx` 从 1,121 行降至 ~608 行彻底退出超长预算，`structure-budget` 由 4,845 进一步降至 4,523（累计净减 1,365 行）。
 
 - [重构] `project.tsx` 深度解耦：继续拆出媒体后处理与资产保存 hook（`use-canvas-node-media-ops.ts`，涵盖下载、视频截帧、提音频、存资产、裁剪、切图、蒙版、超分、多角度与预设）及节点生成/重试编排 hook（`use-canvas-generation.ts`），`project.tsx` 从 3,975 行降至 2,932 行，`structure-budget` 由 5,888 大幅收敛至 4,845（净减 1,043 行）。

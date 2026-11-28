@@ -3,6 +3,11 @@ title: Pending Tests
 description: Implemented changes that still need manual verification
 ---
 
+## 桌面端冷启动提速与启动动画验收
+
+- **双击秒开窗口**：完全退出 INTX 后重新双击桌面图标，主窗口应几乎立即弹出（不再阻塞等待 Canvas Agent 与 ComfyUI Gateway 端口监听），首帧先展示带流光动画的 INTX Logo，React 挂载后无缝切入首页且无白屏闪烁。
+- **后台进程并发拉起与退出回收**：启动后几秒内 Agent 与本地 ComfyUI 网关（8190）应自动就绪；快速打开又立即关闭窗口时，任务管理器中不应残留孤儿 `node.exe` 进程。
+
 ## 画布瘦身 + 画布↔Agent 联动 + 工作台体验验收
 
 - **画布瘦身与高频交互**：确认画布顶栏不再出现左侧抽屉折叠按钮且缩放栏资产弹层仍正常可用；多选节点后浮栏可直接「引用到 Agent / 复制 / 锁定 / 删除」；单节点右键可「引用到 Agent」；放大提示词弹窗底部可直接「生成（Ctrl+Enter）」，禁用按钮悬停显示具体原因。
