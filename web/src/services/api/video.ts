@@ -10,6 +10,7 @@ import { imageToDataUrl } from "@/services/image-storage";
 import { isRunningHubEndpoint, RUNNINGHUB_ORIGIN, RUNNINGHUB_VIDU_MODEL } from "@/domain/provider/endpoints";
 import { boolConfig, buildApiUrl, modelOptionName, resolveModelRequestConfig, resolveModelScript, type AiConfig } from "@/stores/use-config-store";
 import { runModelPlugin } from "./model-plugin";
+import { pollProtocolVideoTask, resolveActiveProtocolManifest, submitProtocolVideoTask } from "./protocol-executor";
 import { readApiErrorMessage } from "./provider-errors";
 import { assertProviderOk, createProviderTransport, ProviderHttpError, ProviderTransportError, type ProviderResponse } from "./provider-transport";
 import type { ReferenceImage } from "@/types/image";
@@ -136,6 +137,22 @@ async function createVideoGenerationTaskRaw(config: AiConfig, prompt: string, re
     const requestConfig = resolveModelRequestConfig(config, selectedModel);
     const script = resolveModelScript(config, selectedModel);
     if (script) return createPluginVideoTask(requestConfig, selectedModel, script, prompt, references, options);
+    const protocol = resolveActiveProtocolManifest(requestConfig.protocolId);
+    if (protocol) {
+        assertVideoConfig(requestConfig, requestConfig.model);
+        const refs = await Promise.all(references.map((image) => imageToDataUrl(image, options)));
+        const submitted = await submitProtocolVideoTask(protocol, requestConfig, prompt, refs, {
+            seconds: normalizeVideoSeconds(config.videoSeconds),
+            size: normalizeVideoSize(config.size, config.vquality),
+            resolution: normalizeVideoResolution(config.vquality),
+            ratio: videoAspectRatio(config.size),
+        }, options?.signal);
+        if (submitted.immediateUrl) {
+            pluginVideoResults.set(submitted.taskId, { url: submitted.immediateUrl, mimeType: "video/mp4" });
+            return { id: submitted.taskId, provider: "plugin", model: selectedModel };
+        }
+        return { id: submitted.taskId, provider: "protocol", model: selectedModel };
+    }
     assertVideoConfig(requestConfig, requestConfig.model);
     if (requestConfig.apiFormat === "gemini") return createGeminiVideoTask(requestConfig, selectedModel, prompt, references, options);
     return createOpenAIVideoTask(requestConfig, selectedModel, prompt, references, options);
@@ -148,6 +165,13 @@ export async function pollVideoGenerationTask(config: AiConfig, task: VideoGener
     }
     const requestConfig = resolveModelRequestConfig(config, task.model);
     assertVideoConfig(requestConfig, requestConfig.model);
+    if (task.provider === "protocol") {
+        const protocol = resolveActiveProtocolManifest(requestConfig.protocolId);
+        if (!protocol) return { status: "failed", error: apiText("videoTaskQueryFailed") };
+        const polled = await pollProtocolVideoTask(protocol, requestConfig, task.id, options?.signal);
+        if (polled.status !== "completed") return polled;
+        return { status: "completed", result: await videoResultFromUrl(polled.videoUrl, requestConfig, options) };
+    }
     if (task.provider === "runninghub") return pollRunningHubVideoTask(requestConfig, task.id, options);
     if (task.provider === "gemini") return pollGeminiVideoTask(requestConfig, task, options);
     return pollOpenAIVideoTask(requestConfig, task, options);

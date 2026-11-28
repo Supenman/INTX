@@ -4,6 +4,7 @@ import { comfyWorkflowRequest } from "@/lib/comfy-workflow";
 import { imageEditFormData } from "./image-request-body";
 import { buildApiUrl, modelWorkflowOf, resolveModelRequestConfig, resolveModelScript, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
 import { normalizePluginImages, runModelPlugin } from "./model-plugin";
+import { executeProtocolImages, executeProtocolText, fetchProtocolModels, normalizeProtocolMessages, resolveActiveProtocolManifest } from "./protocol-executor";
 import { nanoid } from "nanoid";
 import { dataUrlToFile } from "@/lib/image-utils";
 import { buildImageReferencePromptText } from "@/lib/image-reference-prompt";
@@ -861,13 +862,8 @@ async function requestGenerationRaw(config: AiConfig, prompt: string, options?: 
             throw new Error(readRequestError(error, apiText("requestFailed")));
         }
     }
-    if (requestConfig.apiFormat === "gemini") {
-        try {
-            return await requestGeminiImages(requestConfig, prompt, [], n, options);
-        } catch (error) {
-            throw new Error(readRequestError(error, apiText("requestFailed")));
-        }
-    }
+    if (requestConfig.protocolId) return normalizePluginImages(await executeProtocolImages(resolveActiveProtocolManifest(requestConfig.protocolId)!, requestConfig, withSystemPrompt(requestConfig, prompt), [], { size: resolveRequestSize(config.size), ratio: config.size, count: n }, options?.signal)).map((dataUrl) => ({ id: nanoid(), dataUrl }));
+    if (requestConfig.apiFormat === "gemini") { try { return await requestGeminiImages(requestConfig, prompt, [], n, options); } catch (error) { throw new Error(readRequestError(error, apiText("requestFailed"))); } }
     const quality = capabilities.quality === "supported" ? normalizeQuality(config.quality) : undefined;
     const requestSize = capabilities.size === "supported" ? resolveRequestSize(config.size) : undefined;
     const background = capabilities.background === "supported" ? normalizeBackground(config.background) : undefined;
@@ -950,13 +946,8 @@ async function requestEditRaw(config: AiConfig, prompt: string, references: Refe
             throw new Error(readRequestError(error, apiText("requestFailed")));
         }
     }
-    if (requestConfig.apiFormat === "gemini") {
-        try {
-            return await requestGeminiImages(requestConfig, requestPrompt, references, n, options);
-        } catch (error) {
-            throw new Error(readRequestError(error, apiText("requestFailed")));
-        }
-    }
+    if (requestConfig.protocolId) return normalizePluginImages(await executeProtocolImages(resolveActiveProtocolManifest(requestConfig.protocolId)!, requestConfig, withSystemPrompt(requestConfig, requestPrompt), await Promise.all(references.map((image) => imageToDataUrl(image))), { size: resolveRequestSize(config.size), ratio: config.size, count: n }, options?.signal)).map((dataUrl) => ({ id: nanoid(), dataUrl }));
+    if (requestConfig.apiFormat === "gemini") { try { return await requestGeminiImages(requestConfig, requestPrompt, references, n, options); } catch (error) { throw new Error(readRequestError(error, apiText("requestFailed"))); } }
 
     const quality = capabilities.quality === "supported" ? normalizeQuality(config.quality) : undefined;
     const requestSize = capabilities.size === "supported" ? resolveRequestSize(config.size) : undefined;
@@ -1015,6 +1006,7 @@ export async function requestImageQuestion(config: AiConfig, messages: AiTextMes
             throw new Error(readRequestError(error, apiText("requestFailed")));
         }
     }
+    if (requestConfig.protocolId) { const answer = (await executeProtocolText(resolveActiveProtocolManifest(requestConfig.protocolId)!, requestConfig, normalizeProtocolMessages(withSystemMessage(requestConfig, messages)), onDelta, options?.signal)) || apiText("noContent"); if (answer === apiText("noContent")) onDelta(answer); return answer; }
     try {
         if (requestConfig.apiFormat === "gemini") {
             const answer = (await requestGeminiStreamingResponse(requestConfig, toGeminiBody(requestConfig, messages), onDelta, options)).content || apiText("noContent");
@@ -1067,7 +1059,7 @@ export async function fetchImageModels(config: Pick<AiConfig, "baseUrl" | "apiKe
 }
 
 export async function fetchChannelModels(channel: ModelChannel) {
-    return fetchImageModels({ baseUrl: channel.baseUrl, apiKey: channel.apiKey, apiFormat: channel.apiFormat, proxyMode: channel.proxyMode });
+    return channel.protocolId ? fetchProtocolModels(resolveActiveProtocolManifest(channel.protocolId)!, channel) : fetchImageModels({ baseUrl: channel.baseUrl, apiKey: channel.apiKey, apiFormat: channel.apiFormat, proxyMode: channel.proxyMode });
 }
 
 const defaultGeminiConfig: Pick<AiConfig, "baseUrl" | "apiKey" | "apiFormat" | "model" | "systemPrompt"> = {

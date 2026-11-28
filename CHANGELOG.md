@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [架构/功能] 落地完整的 INTX 声明式模型协议插件体系（`intx.protocol/v1`）：在领域层新增零 IO 协议清单规范与表达式求值引擎（`protocol-manifest.ts` / `protocol-template.ts`），服务层新增基于唯一出口 `provider-transport.ts` 的通用协议执行器（`protocol-executor.ts`，支持同步/异步轮询、文本/图片/视频/音频四模态与视频任务台账断点续查），内置 16 套纯 JSON 声明式主流厂商协议（Anthropic Messages、OpenAI Chat、DashScope Qwen/Wan、MiniMax Text/Image/Hailuo/T2A、火山方舟 Seedream/Seedance、可灵 Kling 图片/视频、BFL FLUX、Vidu、OpenAI Audio）；打通插件中心四模态协议开关/一键填 Key 接入/JSON 导入导出/远程清单热更新，以及模型配置抽屉的动态协议选择（新增 11 项契约单测，总计 93 文件 / 970 用例全过，`structure-budget` 收敛至 4,515）。
+
 - [功能] 新增侧边栏「插件中心」（`/plugins`）统一工作台入口：收口展示画布节点插件（官方注册表一键安装/更新/启停/卸载、本地与第三方 URL 安装）、主流服务商渠道一键预设（OpenAI、Gemini、DeepSeek、SiliconFlow、ModelScope、OpenRouter、RunningHub，填一个 API Key 自动写入地址与推荐模型）与自定义协议脚本（支持导出不含 Key 的 `.json` 渠道预设包与粘贴/上传导入），同步接入 `Ctrl+K` 命令面板。
 
 - [体验] 侧边栏底部与项目库视觉极简化改版：主侧边栏底部重构为展开态三层布局（新增「新手引导」入口与 4 步快速上手弹窗、语言/GitHub/全局搜索图标行、版本号 + 检查更新下载图标 + 主题切换底栏）与折叠态纯图标竖排，消除长版本号截断；项目库合并为单行极简顶栏（可展开搜索框、排序/视图切换图标与导入/回收站/新建文件夹按钮），网格首格新增「+ 开始创作」卡片，项目卡片升级为无外框 16:9 极简画廊样式（悬停显露复选框与含文件夹子菜单的更多操作，底部仅保留标题与日期，多选时才浮现批量操作条）。

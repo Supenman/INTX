@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { CHANNEL_PROVIDER_PRESETS, createModelChannel, defaultBaseUrlForApiFormat, guessCapability, normalizeChannelModels, type ApiCallFormat, type ChannelModel, type ChannelProviderPreset, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
 import { isRunningHubEndpoint } from "@/domain/provider/endpoints";
 import { fetchChannelModels } from "@/services/api/image";
+import { selectAllProtocolPlugins, useProtocolPluginStore } from "@/stores/use-protocol-plugin-store";
 import { ModelScriptEditor } from "./model-script-editor";
 import { ModelSelectModal } from "./model-select-modal";
 
@@ -28,11 +29,29 @@ export function ChannelEditorDrawer({ open, channel, onSave, onClose }: { open: 
     const [testing, setTesting] = useState(false);
     const [testState, setTestState] = useState<ConnectionTestState>({ status: "idle" });
 
-    const apiFormatOptions: Array<{ label: string; value: ApiCallFormat }> = [
-        { label: "OpenAI", value: "openai" },
-        { label: "Gemini", value: "gemini" },
-        { label: "RunningHub", value: "runninghub" },
-    ];
+    const disabledProtocolIds = useProtocolPluginStore((state) => state.disabledIds);
+    const customProtocols = useProtocolPluginStore((state) => state.customProtocols);
+    const remoteProtocols = useProtocolPluginStore((state) => state.remoteProtocols);
+    const enabledProtocols = useMemo(
+        () => selectAllProtocolPlugins({ disabledIds: disabledProtocolIds, customProtocols, remoteProtocols }).filter((item) => item.enabled),
+        [customProtocols, disabledProtocolIds, remoteProtocols],
+    );
+    const protocolSelectOptions = useMemo(() => [
+        {
+            label: t("config.channelEditor.builtinFormats"),
+            options: [
+                { label: "OpenAI", value: "openai" },
+                { label: "Gemini", value: "gemini" },
+                { label: "RunningHub", value: "runninghub" },
+            ],
+        },
+        ...(enabledProtocols.length
+            ? [{
+                label: t("config.channelEditor.protocolPlugins"),
+                options: enabledProtocols.map((item) => ({ label: item.manifest.name, value: `protocol:${item.manifest.id}` })),
+            }]
+            : []),
+    ], [enabledProtocols, t]);
     const capabilityOptions: Array<{ label: string; value: ModelCapability }> = ["image", "video", "text", "audio"].map((value) => ({ label: t(`config.channelEditor.capabilities.${value}`), value: value as ModelCapability }));
     const filterOptions: Array<{ label: string; value: CapabilityFilter }> = [
         { label: t("common.all"), value: "all" },
@@ -63,7 +82,7 @@ export function ChannelEditorDrawer({ open, channel, onSave, onClose }: { open: 
 
     const patch = (value: Partial<ModelChannel>) => {
         setDraft((current) => (current ? { ...current, ...value } : current));
-        if ("baseUrl" in value || "apiKey" in value || "apiFormat" in value || "proxyMode" in value) {
+        if ("baseUrl" in value || "apiKey" in value || "apiFormat" in value || "protocolId" in value || "proxyMode" in value) {
             setTestState({ status: "idle" });
         }
     };
@@ -76,6 +95,7 @@ export function ChannelEditorDrawer({ open, channel, onSave, onClose }: { open: 
             patch({
                 name: preset.name,
                 apiFormat: preset.apiFormat,
+                protocolId: undefined,
                 baseUrl: preset.baseUrl,
                 ...(runningHub ? { apiKey: "", models: [] } : {}),
             });
@@ -83,13 +103,30 @@ export function ChannelEditorDrawer({ open, channel, onSave, onClose }: { open: 
         message.info(t("config.channelEditor.presetApplied", { name: preset.name }));
     };
 
-    const changeApiFormat = (apiFormat: ApiCallFormat) => {
-        if (apiFormat === "runninghub") {
-            patch(createModelChannel({ ...draft, apiFormat, baseUrl: defaultBaseUrlForApiFormat(apiFormat), apiKey: isRunningHubEndpoint(draft.baseUrl) ? draft.apiKey : "" }));
+    const changeProtocol = (selected: string) => {
+        if (selected.startsWith("protocol:")) {
+            const id = selected.slice("protocol:".length);
+            const found = enabledProtocols.find((item) => item.manifest.id === id)?.manifest;
+            if (!found) return;
+            const starterModels = draft.models.length === 0 && found.defaultModels?.length
+                ? found.defaultModels.map((m) => ({ name: m.name, label: m.label, capability: m.capability }))
+                : draft.models;
+            patch({
+                apiFormat: "openai",
+                protocolId: found.id,
+                baseUrl: found.defaultBaseUrl,
+                ...(runningHub ? { apiKey: "" } : {}),
+                models: starterModels,
+            });
             return;
         }
-        const baseUrl = !draft.baseUrl.trim() || draft.baseUrl.trim() === defaultBaseUrlForApiFormat(draft.apiFormat) ? defaultBaseUrlForApiFormat(apiFormat) : draft.baseUrl;
-        patch(runningHub ? { apiFormat, baseUrl, apiKey: "", models: [] } : { apiFormat, baseUrl });
+        const apiFormat = selected as ApiCallFormat;
+        if (apiFormat === "runninghub") {
+            patch(createModelChannel({ ...draft, apiFormat, protocolId: undefined, baseUrl: defaultBaseUrlForApiFormat(apiFormat), apiKey: isRunningHubEndpoint(draft.baseUrl) ? draft.apiKey : "" }));
+            return;
+        }
+        const baseUrl = !draft.baseUrl.trim() || draft.baseUrl.trim() === defaultBaseUrlForApiFormat(draft.apiFormat) || Boolean(draft.protocolId) ? defaultBaseUrlForApiFormat(apiFormat) : draft.baseUrl;
+        patch(runningHub ? { apiFormat, protocolId: undefined, baseUrl, apiKey: "", models: [] } : { apiFormat, protocolId: undefined, baseUrl });
     };
 
     const applySelection = (names: string[]) => {
@@ -194,7 +231,7 @@ export function ChannelEditorDrawer({ open, channel, onSave, onClose }: { open: 
                 </label>
                 <label className="block">
                     <span className="mb-1 block text-sm font-medium">{t("config.channelEditor.protocol")}</span>
-                    <Select className="w-full" value={draft.apiFormat} options={apiFormatOptions} onChange={changeApiFormat} />
+                    <Select className="w-full" value={draft.protocolId ? `protocol:${draft.protocolId}` : draft.apiFormat} options={protocolSelectOptions} onChange={changeProtocol} />
                 </label>
                 <label className="col-span-2 block">
                     <span className="mb-1 block text-sm font-medium">{t("config.channelEditor.baseUrl")}</span>

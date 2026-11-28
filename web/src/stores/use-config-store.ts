@@ -36,6 +36,8 @@ export type ModelChannel = {
     baseUrl: string;
     apiKey: string;
     apiFormat: ApiCallFormat;
+    /** 绑定声明式协议插件 ID（可选）；设置后优先按协议插件执行，未设则沿用内置 apiFormat。 */
+    protocolId?: string;
     proxyMode: ChannelProxyMode;
     models: ChannelModel[];
 };
@@ -46,6 +48,7 @@ export type AiConfig = {
     baseUrl: string;
     apiKey: string;
     apiFormat: ApiCallFormat;
+    protocolId?: string;
     /** 当前生效渠道的出网方式，由 resolveModelRequestConfig 从渠道带入。 */
     proxyMode: ChannelProxyMode;
     channels: ModelChannel[];
@@ -400,6 +403,7 @@ export function createModelChannel(channel?: Partial<ModelChannel>): ModelChanne
         baseUrl: apiFormat === "runninghub" ? RUNNINGHUB_ORIGIN : channel?.baseUrl?.trim() || defaultBaseUrlForApiFormat(apiFormat),
         apiKey: channel?.apiKey || "",
         apiFormat,
+        ...(channel?.protocolId?.trim() ? { protocolId: channel.protocolId.trim() } : {}),
         proxyMode: normalizeProxyMode(channel?.proxyMode),
         models: apiFormat === "runninghub"
             ? [{ name: RUNNINGHUB_VIDU_MODEL, capability: "video", pricing: channel?.models?.find((model) => model.name === RUNNINGHUB_VIDU_MODEL)?.pricing }]
@@ -528,6 +532,7 @@ export function resolveModelRequestConfig(config: AiConfig, value: string) {
         baseUrl: channel.baseUrl,
         apiKey: channel.apiKey,
         apiFormat: channel.apiFormat,
+        protocolId: channel.protocolId,
         proxyMode: channel.proxyMode,
     };
 }

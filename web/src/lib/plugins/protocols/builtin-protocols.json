@@ -1,0 +1,1258 @@
+[
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "anthropic-messages",
+    "name": "Anthropic Messages",
+    "version": "1.0.0",
+    "description": "Claude Messages 原生对话协议（支持 system 指令与多轮消息）。",
+    "author": "INTX",
+    "capabilities": [
+      "text"
+    ],
+    "defaultBaseUrl": "https://api.anthropic.com",
+    "defaultModels": [
+      {
+        "name": "claude-sonnet-4-20250514",
+        "label": "Claude Sonnet 4",
+        "capability": "text"
+      },
+      {
+        "name": "claude-3-7-sonnet-20250219",
+        "label": "Claude 3.7 Sonnet",
+        "capability": "text"
+      }
+    ],
+    "auth": {
+      "type": "header",
+      "headerName": "x-api-key",
+      "extraHeaders": {
+        "anthropic-version": "2023-06-01"
+      }
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v1/messages",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "max_tokens": {
+          "$coalesce": [
+            {
+              "$ref": "request.maxTokens"
+            },
+            4096
+          ]
+        },
+        "system": {
+          "$omitEmpty": {
+            "$ref": "request.systemPrompt"
+          }
+        },
+        "messages": {
+          "$map": {
+            "from": {
+              "$filter": {
+                "from": {
+                  "$ref": "request.messages"
+                },
+                "as": "m",
+                "where": {
+                  "$ne": [
+                    {
+                      "$ref": "m.role"
+                    },
+                    "system"
+                  ]
+                }
+              }
+            },
+            "as": "m",
+            "in": {
+              "role": {
+                "$ref": "m.role"
+              },
+              "content": {
+                "$ref": "m.content"
+              }
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "textPath": [
+        "content.*.text",
+        "content.0.text"
+      ],
+      "errorCodePath": "error.type",
+      "errorMessagePath": "error.message"
+    },
+    "models": {
+      "path": "/v1/models",
+      "itemsPath": "data",
+      "idField": "id",
+      "labelField": "display_name"
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "openai-chat-completions",
+    "name": "OpenAI Chat Completions",
+    "version": "1.0.0",
+    "description": "通用 OpenAI Chat Completions 文本协议（兼容 DeepSeek / OpenRouter / 硅基流动 / Ollama）。",
+    "author": "INTX",
+    "capabilities": [
+      "text"
+    ],
+    "defaultBaseUrl": "https://api.openai.com",
+    "defaultModels": [
+      {
+        "name": "gpt-4o",
+        "label": "GPT-4o",
+        "capability": "text"
+      },
+      {
+        "name": "gpt-4o-mini",
+        "label": "GPT-4o mini",
+        "capability": "text"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "messages": {
+          "$map": {
+            "from": {
+              "$ref": "request.messages"
+            },
+            "as": "m",
+            "in": {
+              "role": {
+                "$ref": "m.role"
+              },
+              "content": {
+                "$ref": "m.content"
+              }
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "textPath": [
+        "choices.0.message.content",
+        "choices.0.text"
+      ],
+      "errorCodePath": "error.code",
+      "errorMessagePath": "error.message"
+    },
+    "models": {
+      "path": "/v1/models",
+      "itemsPath": "data",
+      "idField": "id"
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "dashscope-qwen-chat",
+    "name": "通义千问 DashScope Chat",
+    "version": "1.0.0",
+    "description": "阿里云百炼 DashScope 兼容模式文本对话协议。",
+    "author": "INTX",
+    "capabilities": [
+      "text"
+    ],
+    "defaultBaseUrl": "https://dashscope.aliyuncs.com",
+    "defaultModels": [
+      {
+        "name": "qwen-max",
+        "label": "Qwen Max",
+        "capability": "text"
+      },
+      {
+        "name": "qwen-plus",
+        "label": "Qwen Plus",
+        "capability": "text"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/compatible-mode/v1/chat/completions",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "messages": {
+          "$map": {
+            "from": {
+              "$ref": "request.messages"
+            },
+            "as": "m",
+            "in": {
+              "role": {
+                "$ref": "m.role"
+              },
+              "content": {
+                "$ref": "m.content"
+              }
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "textPath": "choices.0.message.content",
+      "errorCodePath": [
+        "code",
+        "error.code"
+      ],
+      "errorMessagePath": [
+        "message",
+        "error.message"
+      ]
+    },
+    "models": {
+      "path": "/compatible-mode/v1/models",
+      "itemsPath": "data",
+      "idField": "id"
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "minimax-text-v2",
+    "name": "MiniMax Text v2",
+    "version": "1.0.0",
+    "description": "MiniMax 开放平台 v2 文本对话协议。",
+    "author": "INTX",
+    "capabilities": [
+      "text"
+    ],
+    "defaultBaseUrl": "https://api.minimax.chat",
+    "defaultModels": [
+      {
+        "name": "MiniMax-Text-01",
+        "label": "MiniMax Text 01",
+        "capability": "text"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v1/text/chatcompletion_v2",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "messages": {
+          "$map": {
+            "from": {
+              "$ref": "request.messages"
+            },
+            "as": "m",
+            "in": {
+              "role": {
+                "$ref": "m.role"
+              },
+              "content": {
+                "$ref": "m.content"
+              }
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "textPath": [
+        "choices.0.message.content",
+        "reply"
+      ],
+      "errorCodePath": "base_resp.status_code",
+      "errorMessagePath": "base_resp.status_msg",
+      "successCodes": [
+        0,
+        "0"
+      ]
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "volcengine-ark-seedream",
+    "name": "火山方舟 Seedream",
+    "version": "1.0.0",
+    "description": "火山引擎 Ark Seedream 同步生图协议（支持参考图与自定义尺寸）。",
+    "author": "INTX",
+    "capabilities": [
+      "image"
+    ],
+    "defaultBaseUrl": "https://ark.cn-beijing.volces.com",
+    "defaultModels": [
+      {
+        "name": "doubao-seedream-3-0-t2i-250415",
+        "label": "Seedream 3.0",
+        "capability": "image"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/api/v3/images/generations",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "prompt": {
+          "$ref": "request.prompt"
+        },
+        "size": {
+          "$omitEmpty": {
+            "$ref": "request.params.size"
+          }
+        },
+        "image": {
+          "$omitEmpty": {
+            "$ref": "request.images.0"
+          }
+        },
+        "response_format": "url",
+        "watermark": false
+      }
+    },
+    "response": {
+      "imagesPath": "data",
+      "imageUrlField": "url",
+      "imageBase64Field": "b64_json",
+      "errorCodePath": "error.code",
+      "errorMessagePath": "error.message"
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "kling-image",
+    "name": "可灵 Kling 图片",
+    "version": "1.0.0",
+    "description": "可灵开放平台异步文生图 / 图生图协议（自动轮询任务结果）。",
+    "author": "INTX",
+    "capabilities": [
+      "image"
+    ],
+    "defaultBaseUrl": "https://api.klingai.com",
+    "defaultModels": [
+      {
+        "name": "kling-v2",
+        "label": "Kling V2 Image",
+        "capability": "image"
+      },
+      {
+        "name": "kling-v1-5",
+        "label": "Kling V1.5 Image",
+        "capability": "image"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v1/images/generations",
+      "body": {
+        "model_name": {
+          "$ref": "request.model"
+        },
+        "prompt": {
+          "$ref": "request.prompt"
+        },
+        "image": {
+          "$stripDataUrl": {
+            "$ref": "request.images.0"
+          }
+        },
+        "n": {
+          "$coalesce": [
+            {
+              "$number": {
+                "$ref": "request.params.count"
+              }
+            },
+            1
+          ]
+        },
+        "aspect_ratio": {
+          "$omitEmpty": {
+            "$ref": "request.params.ratio"
+          }
+        }
+      }
+    },
+    "poll": {
+      "method": "GET",
+      "path": "/v1/images/generations/{{taskId}}",
+      "intervalMs": 2500,
+      "timeoutMs": 180000,
+      "statusPath": "data.task_status",
+      "succeededValues": [
+        "succeed",
+        "succeeded"
+      ],
+      "failedValues": [
+        "failed"
+      ],
+      "pendingValues": [
+        "submitted",
+        "processing"
+      ]
+    },
+    "response": {
+      "taskIdPath": "data.task_id",
+      "imagesPath": "data.task_result.images",
+      "imageUrlField": "url",
+      "errorCodePath": "code",
+      "errorMessagePath": [
+        "data.task_status_msg",
+        "message"
+      ],
+      "successCodes": [
+        0,
+        "0"
+      ]
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "minimax-image",
+    "name": "MiniMax 图片生成",
+    "version": "1.0.0",
+    "description": "MiniMax Image-01 同步生图协议。",
+    "author": "INTX",
+    "capabilities": [
+      "image"
+    ],
+    "defaultBaseUrl": "https://api.minimax.chat",
+    "defaultModels": [
+      {
+        "name": "image-01",
+        "label": "MiniMax Image-01",
+        "capability": "image"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v1/image_generation",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "prompt": {
+          "$ref": "request.prompt"
+        },
+        "aspect_ratio": {
+          "$omitEmpty": {
+            "$ref": "request.params.ratio"
+          }
+        },
+        "n": {
+          "$coalesce": [
+            {
+              "$number": {
+                "$ref": "request.params.count"
+              }
+            },
+            1
+          ]
+        },
+        "response_format": "url"
+      }
+    },
+    "response": {
+      "imagesPath": [
+        "data.image_urls",
+        "data.image_base64"
+      ],
+      "errorCodePath": "base_resp.status_code",
+      "errorMessagePath": "base_resp.status_msg",
+      "successCodes": [
+        0,
+        "0"
+      ]
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "dashscope-wan-image",
+    "name": "通义万相 Wanx 图片",
+    "version": "1.0.0",
+    "description": "阿里云百炼通义万相异步生图协议。",
+    "author": "INTX",
+    "capabilities": [
+      "image"
+    ],
+    "defaultBaseUrl": "https://dashscope.aliyuncs.com",
+    "defaultModels": [
+      {
+        "name": "wanx2.1-t2i-turbo",
+        "label": "Wanx 2.1 Turbo",
+        "capability": "image"
+      },
+      {
+        "name": "wanx2.1-t2i-plus",
+        "label": "Wanx 2.1 Plus",
+        "capability": "image"
+      }
+    ],
+    "auth": {
+      "type": "bearer",
+      "extraHeaders": {
+        "X-DashScope-Async": "enable"
+      }
+    },
+    "create": {
+      "method": "POST",
+      "path": "/api/v1/services/aigc/text2image/image-synthesis",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "input": {
+          "prompt": {
+            "$ref": "request.prompt"
+          }
+        },
+        "parameters": {
+          "size": {
+            "$omitEmpty": {
+              "$ref": "request.params.size"
+            }
+          },
+          "n": {
+            "$coalesce": [
+              {
+                "$number": {
+                  "$ref": "request.params.count"
+                }
+              },
+              1
+            ]
+          }
+        }
+      }
+    },
+    "poll": {
+      "method": "GET",
+      "path": "/api/v1/tasks/{{taskId}}",
+      "intervalMs": 2500,
+      "timeoutMs": 180000,
+      "statusPath": "output.task_status",
+      "succeededValues": [
+        "SUCCEEDED"
+      ],
+      "failedValues": [
+        "FAILED",
+        "CANCELED"
+      ],
+      "pendingValues": [
+        "PENDING",
+        "RUNNING"
+      ]
+    },
+    "response": {
+      "taskIdPath": "output.task_id",
+      "imagesPath": "output.results",
+      "imageUrlField": "url",
+      "errorCodePath": "code",
+      "errorMessagePath": [
+        "output.message",
+        "message"
+      ]
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "bfl-flux-image",
+    "name": "Black Forest Labs FLUX",
+    "version": "1.0.0",
+    "description": "BFL 官方 FLUX Pro / Kontext 异步生图协议（x-key 鉴权）。",
+    "author": "INTX",
+    "capabilities": [
+      "image"
+    ],
+    "defaultBaseUrl": "https://api.bfl.ai",
+    "defaultModels": [
+      {
+        "name": "flux-pro-1.1",
+        "label": "FLUX 1.1 Pro",
+        "capability": "image"
+      },
+      {
+        "name": "flux-kontext-pro",
+        "label": "FLUX Kontext Pro",
+        "capability": "image"
+      }
+    ],
+    "auth": {
+      "type": "header",
+      "headerName": "x-key"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v1/{{model}}",
+      "body": {
+        "prompt": {
+          "$ref": "request.prompt"
+        },
+        "input_image": {
+          "$stripDataUrl": {
+            "$ref": "request.images.0"
+          }
+        },
+        "aspect_ratio": {
+          "$omitEmpty": {
+            "$ref": "request.params.ratio"
+          }
+        }
+      }
+    },
+    "poll": {
+      "method": "GET",
+      "path": "/v1/get_result",
+      "query": {
+        "id": {
+          "$ref": "taskId"
+        }
+      },
+      "intervalMs": 2000,
+      "timeoutMs": 180000,
+      "statusPath": "status",
+      "succeededValues": [
+        "Ready"
+      ],
+      "failedValues": [
+        "Error",
+        "Request Moderated",
+        "Content Moderated"
+      ],
+      "pendingValues": [
+        "Pending",
+        "Task not found"
+      ]
+    },
+    "response": {
+      "taskIdPath": "id",
+      "imagesPath": "result.sample",
+      "errorMessagePath": "detail"
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "volcengine-ark-seedance",
+    "name": "火山方舟 Seedance 视频",
+    "version": "1.0.0",
+    "description": "火山引擎 Ark Seedance 异步视频生成协议（支持文生视频与首帧图生视频，接入任务台账可断点续查）。",
+    "author": "INTX",
+    "capabilities": [
+      "video"
+    ],
+    "defaultBaseUrl": "https://ark.cn-beijing.volces.com",
+    "defaultModels": [
+      {
+        "name": "doubao-seedance-1-0-pro-250528",
+        "label": "Seedance 1.0 Pro",
+        "capability": "video"
+      },
+      {
+        "name": "doubao-seedance-1-0-lite-t2v-250428",
+        "label": "Seedance 1.0 Lite",
+        "capability": "video"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/api/v3/contents/generations/tasks",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$ref": "request.prompt"
+            }
+          },
+          {
+            "$if": {
+              "test": {
+                "$ref": "request.images.0"
+              },
+              "then": {
+                "type": "image_url",
+                "image_url": {
+                  "url": {
+                    "$ref": "request.images.0"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "poll": {
+      "method": "GET",
+      "path": "/api/v3/contents/generations/tasks/{{taskId}}",
+      "intervalMs": 3000,
+      "timeoutMs": 600000,
+      "statusPath": "status",
+      "succeededValues": [
+        "succeeded"
+      ],
+      "failedValues": [
+        "failed",
+        "cancelled"
+      ],
+      "pendingValues": [
+        "queued",
+        "running"
+      ]
+    },
+    "response": {
+      "taskIdPath": "id",
+      "videoUrlPath": [
+        "content.video_url",
+        "output.video_url"
+      ],
+      "errorCodePath": "error.code",
+      "errorMessagePath": "error.message"
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "kling-video",
+    "name": "可灵 Kling 视频",
+    "version": "1.0.0",
+    "description": "可灵开放平台异步视频生成协议（按是否有参考图自动切换文生/图生端点）。",
+    "author": "INTX",
+    "capabilities": [
+      "video"
+    ],
+    "defaultBaseUrl": "https://api.klingai.com",
+    "defaultModels": [
+      {
+        "name": "kling-v2-master",
+        "label": "Kling V2 Master",
+        "capability": "video"
+      },
+      {
+        "name": "kling-v1-6",
+        "label": "Kling V1.6",
+        "capability": "video"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v1/videos/{{videoEndpoint}}",
+      "body": {
+        "model_name": {
+          "$ref": "request.model"
+        },
+        "prompt": {
+          "$ref": "request.prompt"
+        },
+        "image": {
+          "$stripDataUrl": {
+            "$ref": "request.images.0"
+          }
+        },
+        "duration": {
+          "$string": {
+            "$coalesce": [
+              {
+                "$ref": "request.params.seconds"
+              },
+              "5"
+            ]
+          }
+        },
+        "aspect_ratio": {
+          "$omitEmpty": {
+            "$ref": "request.params.ratio"
+          }
+        }
+      }
+    },
+    "poll": {
+      "method": "GET",
+      "path": "/v1/videos/text2video/{{taskId}}",
+      "intervalMs": 3000,
+      "timeoutMs": 600000,
+      "statusPath": "data.task_status",
+      "succeededValues": [
+        "succeed",
+        "succeeded"
+      ],
+      "failedValues": [
+        "failed"
+      ],
+      "pendingValues": [
+        "submitted",
+        "processing"
+      ]
+    },
+    "response": {
+      "taskIdPath": "data.task_id",
+      "videoUrlPath": "data.task_result.videos.0.url",
+      "errorCodePath": "code",
+      "errorMessagePath": [
+        "data.task_status_msg",
+        "message"
+      ],
+      "successCodes": [
+        0,
+        "0"
+      ]
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "minimax-hailuo-video",
+    "name": "海螺 MiniMax 视频",
+    "version": "1.0.0",
+    "description": "MiniMax Hailuo 异步视频生成协议（支持文生视频与首帧参考）。",
+    "author": "INTX",
+    "capabilities": [
+      "video"
+    ],
+    "defaultBaseUrl": "https://api.minimax.chat",
+    "defaultModels": [
+      {
+        "name": "MiniMax-Hailuo-02",
+        "label": "Hailuo 02",
+        "capability": "video"
+      },
+      {
+        "name": "T2V-01-Director",
+        "label": "T2V-01 Director",
+        "capability": "video"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v1/video_generation",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "prompt": {
+          "$ref": "request.prompt"
+        },
+        "first_frame_image": {
+          "$omitEmpty": {
+            "$ref": "request.images.0"
+          }
+        },
+        "duration": {
+          "$number": {
+            "$coalesce": [
+              {
+                "$ref": "request.params.seconds"
+              },
+              6
+            ]
+          }
+        }
+      }
+    },
+    "poll": {
+      "method": "GET",
+      "path": "/v1/query/video_generation",
+      "query": {
+        "task_id": {
+          "$ref": "taskId"
+        }
+      },
+      "intervalMs": 3000,
+      "timeoutMs": 600000,
+      "statusPath": "status",
+      "succeededValues": [
+        "Success"
+      ],
+      "failedValues": [
+        "Fail"
+      ],
+      "pendingValues": [
+        "Queueing",
+        "Preparing",
+        "Processing"
+      ]
+    },
+    "response": {
+      "taskIdPath": "task_id",
+      "videoUrlPath": [
+        "file.download_url",
+        "video_url"
+      ],
+      "errorCodePath": "base_resp.status_code",
+      "errorMessagePath": "base_resp.status_msg",
+      "successCodes": [
+        0,
+        "0"
+      ]
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "dashscope-wan-video",
+    "name": "通义万相 Wan 视频",
+    "version": "1.0.0",
+    "description": "阿里云百炼通义万相异步视频生成协议。",
+    "author": "INTX",
+    "capabilities": [
+      "video"
+    ],
+    "defaultBaseUrl": "https://dashscope.aliyuncs.com",
+    "defaultModels": [
+      {
+        "name": "wanx2.1-t2v-turbo",
+        "label": "Wan 2.1 T2V Turbo",
+        "capability": "video"
+      },
+      {
+        "name": "wanx2.1-i2v-turbo",
+        "label": "Wan 2.1 I2V Turbo",
+        "capability": "video"
+      }
+    ],
+    "auth": {
+      "type": "bearer",
+      "extraHeaders": {
+        "X-DashScope-Async": "enable"
+      }
+    },
+    "create": {
+      "method": "POST",
+      "path": "/api/v1/services/aigc/video-generation/video-synthesis",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "input": {
+          "prompt": {
+            "$ref": "request.prompt"
+          },
+          "img_url": {
+            "$omitEmpty": {
+              "$ref": "request.images.0"
+            }
+          }
+        },
+        "parameters": {
+          "size": {
+            "$omitEmpty": {
+              "$ref": "request.params.size"
+            }
+          },
+          "duration": {
+            "$number": {
+              "$omitEmpty": {
+                "$ref": "request.params.seconds"
+              }
+            }
+          }
+        }
+      }
+    },
+    "poll": {
+      "method": "GET",
+      "path": "/api/v1/tasks/{{taskId}}",
+      "intervalMs": 3000,
+      "timeoutMs": 600000,
+      "statusPath": "output.task_status",
+      "succeededValues": [
+        "SUCCEEDED"
+      ],
+      "failedValues": [
+        "FAILED",
+        "CANCELED"
+      ],
+      "pendingValues": [
+        "PENDING",
+        "RUNNING"
+      ]
+    },
+    "response": {
+      "taskIdPath": "output.task_id",
+      "videoUrlPath": "output.video_url",
+      "errorCodePath": "code",
+      "errorMessagePath": [
+        "output.message",
+        "message"
+      ]
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "vidu-video",
+    "name": "Vidu 视频生成",
+    "version": "1.0.0",
+    "description": "生数科技 Vidu 开放平台异步视频生成协议（Token 鉴权）。",
+    "author": "INTX",
+    "capabilities": [
+      "video"
+    ],
+    "defaultBaseUrl": "https://api.vidu.cn",
+    "defaultModels": [
+      {
+        "name": "viduq1",
+        "label": "Vidu Q1",
+        "capability": "video"
+      },
+      {
+        "name": "vidu2.0",
+        "label": "Vidu 2.0",
+        "capability": "video"
+      }
+    ],
+    "auth": {
+      "type": "header",
+      "headerName": "Authorization",
+      "prefix": "Token "
+    },
+    "create": {
+      "method": "POST",
+      "path": "/ent/v2/{{viduEndpoint}}",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "prompt": {
+          "$ref": "request.prompt"
+        },
+        "images": {
+          "$omitEmpty": {
+            "$ref": "request.images"
+          }
+        },
+        "duration": {
+          "$number": {
+            "$coalesce": [
+              {
+                "$ref": "request.params.seconds"
+              },
+              5
+            ]
+          }
+        },
+        "aspect_ratio": {
+          "$omitEmpty": {
+            "$ref": "request.params.ratio"
+          }
+        }
+      }
+    },
+    "poll": {
+      "method": "GET",
+      "path": "/ent/v2/tasks/{{taskId}}/creations",
+      "intervalMs": 3000,
+      "timeoutMs": 600000,
+      "statusPath": "state",
+      "succeededValues": [
+        "success"
+      ],
+      "failedValues": [
+        "failed"
+      ],
+      "pendingValues": [
+        "created",
+        "queueing",
+        "processing"
+      ]
+    },
+    "response": {
+      "taskIdPath": "task_id",
+      "videoUrlPath": "creations.0.url",
+      "errorMessagePath": [
+        "err_code",
+        "message"
+      ]
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "openai-audio-speech",
+    "name": "OpenAI Audio Speech",
+    "version": "1.0.0",
+    "description": "标准 OpenAI TTS 语音合成协议（直接返回二进制音频流）。",
+    "author": "INTX",
+    "capabilities": [
+      "audio"
+    ],
+    "defaultBaseUrl": "https://api.openai.com",
+    "defaultModels": [
+      {
+        "name": "gpt-4o-mini-tts",
+        "label": "GPT-4o mini TTS",
+        "capability": "audio"
+      },
+      {
+        "name": "tts-1-hd",
+        "label": "TTS-1 HD",
+        "capability": "audio"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v1/audio/speech",
+      "contentType": "binary",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "input": {
+          "$ref": "request.prompt"
+        },
+        "voice": {
+          "$coalesce": [
+            {
+              "$ref": "request.params.voice"
+            },
+            "alloy"
+          ]
+        },
+        "response_format": {
+          "$coalesce": [
+            {
+              "$ref": "request.params.format"
+            },
+            "mp3"
+          ]
+        },
+        "speed": {
+          "$number": {
+            "$coalesce": [
+              {
+                "$ref": "request.params.speed"
+              },
+              1
+            ]
+          }
+        },
+        "instructions": {
+          "$omitEmpty": {
+            "$ref": "request.params.instructions"
+          }
+        }
+      }
+    },
+    "response": {
+      "binaryAudio": true,
+      "errorMessagePath": "error.message"
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "minimax-audio-t2a",
+    "name": "MiniMax 语音合成 T2A",
+    "version": "1.0.0",
+    "description": "MiniMax T2A v2 高拟真语音合成协议。",
+    "author": "INTX",
+    "capabilities": [
+      "audio"
+    ],
+    "defaultBaseUrl": "https://api.minimax.chat",
+    "defaultModels": [
+      {
+        "name": "speech-02-hd",
+        "label": "Speech 02 HD",
+        "capability": "audio"
+      },
+      {
+        "name": "speech-02-turbo",
+        "label": "Speech 02 Turbo",
+        "capability": "audio"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v1/t2a_v2",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "text": {
+          "$ref": "request.prompt"
+        },
+        "output_format": "url",
+        "voice_setting": {
+          "voice_id": {
+            "$coalesce": [
+              {
+                "$ref": "request.params.voice"
+              },
+              "male-qn-qingse"
+            ]
+          },
+          "speed": {
+            "$number": {
+              "$coalesce": [
+                {
+                  "$ref": "request.params.speed"
+                },
+                1
+              ]
+            }
+          }
+        },
+        "audio_setting": {
+          "format": {
+            "$coalesce": [
+              {
+                "$ref": "request.params.format"
+              },
+              "mp3"
+            ]
+          }
+        }
+      }
+    },
+    "response": {
+      "audioUrlPath": "data.audio",
+      "errorCodePath": "base_resp.status_code",
+      "errorMessagePath": "base_resp.status_msg",
+      "successCodes": [
+        0,
+        "0"
+      ]
+    }
+  }
+]

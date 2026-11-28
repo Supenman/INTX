@@ -1,17 +1,11 @@
 import { useRef, useState } from "react";
 import { App, Button, Input, Modal, Tabs } from "antd";
-import { AlertTriangle, FileJson, Puzzle, Upload } from "lucide-react";
+import { AlertTriangle, FileJson, Globe, Puzzle, RefreshCw, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { validateProtocolManifest } from "@/domain/provider/protocol-manifest";
 import { installPluginFromUrl } from "@/lib/canvas/plugin-loader";
-import { createModelChannel, useConfigStore, type ApiCallFormat, type ChannelModel } from "@/stores/use-config-store";
-
-type ChannelPackagePayload = {
-    name?: string;
-    baseUrl?: string;
-    apiFormat?: ApiCallFormat;
-    models?: ChannelModel[];
-};
+import { syncRemoteProtocolRegistry, useProtocolPluginStore } from "@/stores/use-protocol-plugin-store";
 
 type PluginInstallModalProps = {
     open: boolean;
@@ -22,57 +16,72 @@ export function PluginInstallModal({ open, onClose }: PluginInstallModalProps) {
     const { t } = useTranslation();
     const { message } = App.useApp();
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const channels = useConfigStore((state) => state.config.channels);
-    const updateConfig = useConfigStore((state) => state.updateConfig);
+    const upsertCustomProtocol = useProtocolPluginStore((state) => state.upsertCustomProtocol);
+    const savedRegistryUrl = useProtocolPluginStore((state) => state.remoteRegistryUrl);
 
-    const [url, setUrl] = useState("");
-    const [installingUrl, setInstallingUrl] = useState(false);
-    const [packageJson, setPackageJson] = useState("");
+    const [protocolJson, setProtocolJson] = useState("");
+    const [validationErrors, setValidationErrors] = useState<string[]>([]);
+    const [registryUrl, setRegistryUrl] = useState(savedRegistryUrl);
+    const [syncingRegistry, setSyncingRegistry] = useState(false);
+    const [canvasUrl, setCanvasUrl] = useState("");
+    const [installingCanvas, setInstallingCanvas] = useState(false);
 
-    const handleInstallUrl = async () => {
-        const target = url.trim();
+    const handleImportProtocol = () => {
+        const raw = protocolJson.trim();
+        if (!raw) return;
+        try {
+            const parsed = JSON.parse(raw) as unknown;
+            const check = validateProtocolManifest(parsed);
+            if (!check.ok) {
+                setValidationErrors(check.errors);
+                return;
+            }
+            upsertCustomProtocol(check.manifest);
+            message.success(t("pluginsCenter.installModal.protocolImported", { name: check.manifest.name, version: check.manifest.version }));
+            setProtocolJson("");
+            setValidationErrors([]);
+            onClose();
+        } catch (error) {
+            setValidationErrors([error instanceof Error ? error.message : t("pluginsCenter.installModal.invalidJson")]);
+        }
+    };
+
+    const handleSyncRegistry = async () => {
+        const target = registryUrl.trim();
         if (!target) return;
-        setInstallingUrl(true);
+        setSyncingRegistry(true);
+        try {
+            const { count, skipped } = await syncRemoteProtocolRegistry(target);
+            message.success(t("pluginsCenter.installModal.registrySynced", { count, skipped }));
+            onClose();
+        } catch (error) {
+            message.error(t("pluginsCenter.installModal.registryFailed", { error: error instanceof Error ? error.message : String(error) }));
+        } finally {
+            setSyncingRegistry(false);
+        }
+    };
+
+    const handleInstallCanvasUrl = async () => {
+        const target = canvasUrl.trim();
+        if (!target) return;
+        setInstallingCanvas(true);
         try {
             const plugin = await installPluginFromUrl(target);
             message.success(t("canvas.plugins.installedPlugin", { name: plugin.name }));
-            setUrl("");
+            setCanvasUrl("");
             onClose();
         } catch (error) {
             message.error(t("canvas.plugins.installFailed", { error: error instanceof Error ? error.message : String(error) }));
         } finally {
-            setInstallingUrl(false);
-        }
-    };
-
-    const handleImportChannelJson = () => {
-        const raw = packageJson.trim();
-        if (!raw) return;
-        try {
-            const parsed = JSON.parse(raw) as ChannelPackagePayload;
-            if (!parsed || typeof parsed !== "object" || (!parsed.baseUrl && !parsed.name)) {
-                throw new Error(t("pluginsCenter.installModal.invalidJson"));
-            }
-            const created = createModelChannel({
-                name: parsed.name || t("pluginsCenter.installModal.importedChannel"),
-                baseUrl: parsed.baseUrl,
-                apiFormat: parsed.apiFormat,
-                apiKey: "",
-                models: Array.isArray(parsed.models) ? parsed.models : [],
-            });
-            updateConfig("channels", [...channels, created]);
-            message.success(t("pluginsCenter.installModal.channelImported", { name: created.name }));
-            setPackageJson("");
-            onClose();
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : t("pluginsCenter.installModal.invalidJson"));
+            setInstallingCanvas(false);
         }
     };
 
     const handlePickFile = async (file?: File) => {
         if (!file) return;
         try {
-            setPackageJson(await file.text());
+            setProtocolJson(await file.text());
+            setValidationErrors([]);
         } finally {
             if (fileInputRef.current) fileInputRef.current.value = "";
         }
@@ -84,13 +93,78 @@ export function PluginInstallModal({ open, onClose }: PluginInstallModalProps) {
             open={open}
             onCancel={onClose}
             footer={null}
-            width={560}
+            width={580}
             centered
             destroyOnHidden
         >
             <Tabs
-                defaultActiveKey="canvas-url"
+                defaultActiveKey="protocol-json"
                 items={[
+                    {
+                        key: "protocol-json",
+                        label: t("pluginsCenter.installModal.tabProtocolJson"),
+                        children: (
+                            <div className="space-y-3 pt-1">
+                                <div className="flex items-center justify-between gap-2">
+                                    <p className="typ-caption text-muted-foreground">{t("pluginsCenter.installModal.protocolJsonHint")}</p>
+                                    <Button size="small" icon={<Upload className="size-3.5" />} onClick={() => fileInputRef.current?.click()}>
+                                        {t("pluginsCenter.installModal.loadJsonFile")}
+                                    </Button>
+                                </div>
+                                <Input.TextArea
+                                    rows={8}
+                                    value={protocolJson}
+                                    onChange={(event) => {
+                                        setProtocolJson(event.target.value);
+                                        setValidationErrors([]);
+                                    }}
+                                    placeholder={'{\n  "schemaVersion": "intx.protocol/v1",\n  "id": "my-video-provider",\n  "name": "My Video API",\n  "version": "1.0.0",\n  "description": "Custom video protocol",\n  "capabilities": ["video"],\n  "defaultBaseUrl": "https://api.example.com",\n  "auth": { "type": "bearer" },\n  "create": { "method": "POST", "path": "/v1/videos", "body": { "prompt": { "$ref": "request.prompt" } } },\n  "response": { "videoUrlPath": "data.url" }\n}'}
+                                    className="font-mono text-xs"
+                                />
+                                {validationErrors.length > 0 ? (
+                                    <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                                        {validationErrors.map((err) => (
+                                            <div key={err}>• {err}</div>
+                                        ))}
+                                    </div>
+                                ) : null}
+                                <div className="flex justify-end">
+                                    <Button type="primary" disabled={!protocolJson.trim()} icon={<FileJson className="size-4" />} onClick={handleImportProtocol}>
+                                        {t("pluginsCenter.installModal.importProtocol")}
+                                    </Button>
+                                </div>
+                                <input
+                                    ref={fileInputRef}
+                                    type="file"
+                                    accept="application/json,.json"
+                                    className="hidden"
+                                    onChange={(event) => void handlePickFile(event.target.files?.[0])}
+                                />
+                            </div>
+                        ),
+                    },
+                    {
+                        key: "remote-registry",
+                        label: t("pluginsCenter.installModal.tabRemoteRegistry"),
+                        children: (
+                            <div className="space-y-3 pt-1">
+                                <p className="typ-caption text-muted-foreground">{t("pluginsCenter.installModal.remoteRegistryHint")}</p>
+                                <div className="flex gap-2">
+                                    <Input
+                                        prefix={<Globe className="size-4 text-muted-foreground" />}
+                                        placeholder="https://raw.githubusercontent.com/.../protocols-registry.json"
+                                        value={registryUrl}
+                                        onChange={(event) => setRegistryUrl(event.target.value)}
+                                        onPressEnter={() => void handleSyncRegistry()}
+                                        allowClear
+                                    />
+                                    <Button type="primary" loading={syncingRegistry} icon={<RefreshCw className="size-4" />} onClick={() => void handleSyncRegistry()}>
+                                        {t("pluginsCenter.installModal.syncNow")}
+                                    </Button>
+                                </div>
+                            </div>
+                        ),
+                    },
                     {
                         key: "canvas-url",
                         label: t("pluginsCenter.installModal.tabCanvasUrl"),
@@ -102,50 +176,16 @@ export function PluginInstallModal({ open, onClose }: PluginInstallModalProps) {
                                 </div>
                                 <div className="flex gap-2">
                                     <Input
-                                        autoFocus
                                         placeholder={t("canvas.plugins.urlPlaceholder")}
-                                        value={url}
-                                        onChange={(event) => setUrl(event.target.value)}
-                                        onPressEnter={() => void handleInstallUrl()}
+                                        value={canvasUrl}
+                                        onChange={(event) => setCanvasUrl(event.target.value)}
+                                        onPressEnter={() => void handleInstallCanvasUrl()}
                                         allowClear
                                     />
-                                    <Button type="primary" loading={installingUrl} icon={<Puzzle className="size-4" />} onClick={() => void handleInstallUrl()}>
+                                    <Button type="primary" loading={installingCanvas} icon={<Puzzle className="size-4" />} onClick={() => void handleInstallCanvasUrl()}>
                                         {t("canvas.plugins.install")}
                                     </Button>
                                 </div>
-                            </div>
-                        ),
-                    },
-                    {
-                        key: "channel-json",
-                        label: t("pluginsCenter.installModal.tabChannelJson"),
-                        children: (
-                            <div className="space-y-3 pt-1">
-                                <div className="flex items-center justify-between gap-2">
-                                    <p className="typ-caption text-muted-foreground">{t("pluginsCenter.installModal.channelJsonHint")}</p>
-                                    <Button size="small" icon={<Upload className="size-3.5" />} onClick={() => fileInputRef.current?.click()}>
-                                        {t("pluginsCenter.installModal.loadJsonFile")}
-                                    </Button>
-                                </div>
-                                <Input.TextArea
-                                    rows={7}
-                                    value={packageJson}
-                                    onChange={(event) => setPackageJson(event.target.value)}
-                                    placeholder={'{\n  "name": "My Provider",\n  "baseUrl": "https://api.example.com",\n  "apiFormat": "openai",\n  "models": [{ "name": "model-id", "capability": "image" }]\n}'}
-                                    className="font-mono text-xs"
-                                />
-                                <div className="flex justify-end">
-                                    <Button type="primary" disabled={!packageJson.trim()} icon={<FileJson className="size-4" />} onClick={handleImportChannelJson}>
-                                        {t("pluginsCenter.installModal.importChannel")}
-                                    </Button>
-                                </div>
-                                <input
-                                    ref={fileInputRef}
-                                    type="file"
-                                    accept="application/json,.json"
-                                    className="hidden"
-                                    onChange={(event) => void handlePickFile(event.target.files?.[0])}
-                                />
                             </div>
                         ),
                     },

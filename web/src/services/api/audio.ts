@@ -5,6 +5,7 @@ import { audioMimeType, normalizeAudioFormatValue, normalizeAudioSpeedValue, nor
 import { uploadMediaFile, type UploadedFile } from "@/services/file-storage";
 import { buildApiUrl, resolveModelRequestConfig, resolveModelScript, type AiConfig, type ChannelProxyMode } from "@/stores/use-config-store";
 import { runModelPlugin } from "./model-plugin";
+import { executeProtocolAudio, resolveActiveProtocolManifest } from "./protocol-executor";
 import { readApiErrorMessage } from "./provider-errors";
 import { createProviderTransport, ProviderTransportError } from "./provider-transport";
 
@@ -42,6 +43,17 @@ export async function requestAudioGeneration(config: AiConfig, prompt: string, o
                 signal: options?.signal,
             });
             return await audioPluginBlob(result, format, requestConfig.proxyMode);
+        } catch (error) {
+            throw new Error(readRequestError(error, apiText("audioGenerationFailed")));
+        }
+    }
+    const protocol = resolveActiveProtocolManifest(requestConfig.protocolId);
+    if (protocol) {
+        if (!model) throw new Error(apiText("audioModelRequired"));
+        if (!requestConfig.baseUrl.trim()) throw new Error(apiText("baseUrlRequired"));
+        if (!requestConfig.apiKey.trim()) throw new Error(apiText("apiKeyRequired"));
+        try {
+            return await executeProtocolAudio(protocol, requestConfig, prompt, { voice: normalizeAudioVoiceValue(config.audioVoice), speed: normalizeAudioSpeedValue(config.audioSpeed), instructions: config.audioInstructions.trim() }, format, options?.signal);
         } catch (error) {
             throw new Error(readRequestError(error, apiText("audioGenerationFailed")));
         }
