@@ -114,6 +114,24 @@ export function CanvasBackgroundContextMenu({ menu, canPaste, canUndo, canRedo, 
     const { t } = useTranslation();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const [submenuOpen, setSubmenuOpen] = useState(false);
+    const submenuCloseTimerRef = useRef<number | null>(null);
+    const openSubmenu = () => {
+        if (submenuCloseTimerRef.current !== null) {
+            window.clearTimeout(submenuCloseTimerRef.current);
+            submenuCloseTimerRef.current = null;
+        }
+        setSubmenuOpen(true);
+    };
+    const scheduleCloseSubmenu = () => {
+        if (submenuCloseTimerRef.current !== null) window.clearTimeout(submenuCloseTimerRef.current);
+        submenuCloseTimerRef.current = window.setTimeout(() => {
+            submenuCloseTimerRef.current = null;
+            setSubmenuOpen(false);
+        }, 160);
+    };
+    useEffect(() => () => {
+        if (submenuCloseTimerRef.current !== null) window.clearTimeout(submenuCloseTimerRef.current);
+    }, []);
     const definitions = listNodeDefinitions().filter((def) => def.showInCreateMenu !== false);
     const submenuFlipLeft = typeof window !== "undefined" && menu.x + 224 + 216 > window.innerWidth - 12;
     const ctx = buildToolContext({
@@ -175,8 +193,8 @@ export function CanvasBackgroundContextMenu({ menu, canPaste, canUndo, canRedo, 
                         {command.id === "canvas-add-node" && onCreateNode ? (
                             <div
                                 className="relative"
-                                onMouseEnter={() => setSubmenuOpen(true)}
-                                onMouseLeave={() => setSubmenuOpen(false)}
+                                onMouseEnter={openSubmenu}
+                                onMouseLeave={scheduleCloseSubmenu}
                             >
                                 <MenuButton
                                     icon={icon}
@@ -188,42 +206,48 @@ export function CanvasBackgroundContextMenu({ menu, canPaste, canUndo, canRedo, 
                                 />
                                 {submenuOpen ? (
                                     <div
-                                        role="menu"
-                                        className={`absolute top-0 z-[85] w-48 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl ${submenuFlipLeft ? "right-full mr-1.5" : "left-full ml-1.5"}`}
-                                        style={{ background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`, borderColor: theme.toolbar.border, color: theme.node.text }}
+                                        className={`absolute -top-1.5 z-[85] ${submenuFlipLeft ? "right-full pr-2.5" : "left-full pl-2.5"}`}
+                                        onMouseEnter={openSubmenu}
+                                        onMouseLeave={scheduleCloseSubmenu}
                                     >
-                                        {definitions.map((def) => {
-                                            const lower = `${def.type} ${def.title}`.toLowerCase();
-                                            const subIcon =
-                                                typeof def.icon === "string" || lower.includes("markdown") || lower.includes("panorama") || lower.includes("3d") || lower.includes("全景")
-                                                    ? lower.includes("markdown") || lower.includes("md")
-                                                        ? <FileCode2 className="size-3.5" />
-                                                        : lower.includes("panorama") || lower.includes("3d") || lower.includes("全景")
-                                                          ? <Globe className="size-3.5" />
-                                                          : <Puzzle className="size-3.5" />
-                                                    : def.icon;
-                                            const shortcut = NODE_CREATE_SHORTCUTS[def.type];
-                                            return (
-                                                <button
-                                                    key={def.type}
-                                                    type="button"
-                                                    role="menuitem"
-                                                    onClick={() => {
-                                                        onClose();
-                                                        onCreateNode(def.type);
-                                                    }}
-                                                    className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-xs font-medium transition hover:bg-[var(--surface-card-hover)]"
-                                                >
-                                                    <span className="grid size-4 shrink-0 place-items-center opacity-75">{subIcon}</span>
-                                                    <span className="min-w-0 flex-1 truncate">{def.title}</span>
-                                                    {shortcut ? (
-                                                        <kbd className="shrink-0 rounded px-1 font-mono text-[length:var(--fs-micro)] opacity-60" style={{ background: theme.toolbar.activeBg, color: theme.node.muted }}>
-                                                            {shortcut}
-                                                        </kbd>
-                                                    ) : null}
-                                                </button>
-                                            );
-                                        })}
+                                        <div
+                                            role="menu"
+                                            className="w-48 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl"
+                                            style={{ background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`, borderColor: theme.toolbar.border, color: theme.node.text }}
+                                        >
+                                            {definitions.map((def) => {
+                                                const lower = `${def.type} ${def.title}`.toLowerCase();
+                                                const subIcon =
+                                                    typeof def.icon === "string" || lower.includes("markdown") || lower.includes("panorama") || lower.includes("3d") || lower.includes("全景")
+                                                        ? lower.includes("markdown") || lower.includes("md")
+                                                            ? <FileCode2 className="size-3.5" />
+                                                            : lower.includes("panorama") || lower.includes("3d") || lower.includes("全景")
+                                                              ? <Globe className="size-3.5" />
+                                                              : <Puzzle className="size-3.5" />
+                                                        : def.icon;
+                                                const shortcut = NODE_CREATE_SHORTCUTS[def.type];
+                                                return (
+                                                    <button
+                                                        key={def.type}
+                                                        type="button"
+                                                        role="menuitem"
+                                                        onClick={() => {
+                                                            onClose();
+                                                            onCreateNode(def.type);
+                                                        }}
+                                                        className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-xs font-medium transition hover:bg-[var(--surface-card-hover)]"
+                                                    >
+                                                        <span className="grid size-4 shrink-0 place-items-center opacity-75">{subIcon}</span>
+                                                        <span className="min-w-0 flex-1 truncate">{def.title}</span>
+                                                        {shortcut ? (
+                                                            <kbd className="shrink-0 rounded px-1 font-mono text-[length:var(--fs-micro)] opacity-60" style={{ background: theme.toolbar.activeBg, color: theme.node.muted }}>
+                                                                {shortcut}
+                                                            </kbd>
+                                                        ) : null}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
                                     </div>
                                 ) : null}
                             </div>
