@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { Clapperboard, History, ImageIcon, Images, List, Music2, Search, Upload, Video, X } from "lucide-react";
+import { Clapperboard, CloudUpload, Folder, History, ImageIcon, List, Music2, Search, Video, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -152,10 +152,10 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
     const menuRef = useRef<HTMLDivElement>(null);
     const searchRef = useRef<HTMLInputElement>(null);
     const previousFocusRef = useRef<HTMLElement | null>(null);
+    const [searchOpen, setSearchOpen] = useState(false);
     const [query, setQuery] = useState("");
     const reducedMotion = useReducedMotion();
-    // 节点条目统一由工具注册表解析产出：注入生产画布节点（lib 注册表），
-    // 与 domain 内置节点解耦。以后在注册表里加画布动作，菜单无需改代码。
+
     const definitions = listNodeDefinitions().filter((def) => def.showInCreateMenu !== false);
     const inject: AddNodeCommand[] = definitions.map((def, i) => ({
         id: `node:${def.type}`,
@@ -165,25 +165,29 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
         action: "add-node",
         payload: { kind: def.type },
         disabledReason: null,
-        // 快捷键与条目同源：改注册表的 shortcut 字段，菜单提示和键盘处理一起变。
         shortcut: NODE_CREATE_SHORTCUTS[def.type],
     }));
     const ctx = buildToolContext({
         toolMode: "select", selectedCount: 0, nodeCount: 0, clipboardCount: 0,
         canUndo: false, canRedo: false, demoMode: false,
     });
-    // 只渲染能创建节点的条目；画布动作（粘贴 / 整理）在当前菜单无 dispatch，暂不显示。
     const nodeCommands = resolveAddNodeMenuCommands(ctx, inject).filter((cmd) => cmd.action === "add-node");
+
     useEffect(() => {
         previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        searchRef.current?.focus({ preventScroll: true });
+        menuRef.current?.focus({ preventScroll: true });
     }, []);
+
+    useEffect(() => {
+        if (searchOpen) searchRef.current?.focus({ preventScroll: true });
+    }, [searchOpen]);
+
     const closeMenu = useCallback(() => {
         onClose();
         const returnTarget = previousFocusRef.current?.isConnected ? previousFocusRef.current : document.querySelector<HTMLElement>("[data-canvas-root]");
         returnTarget?.focus({ preventScroll: true });
     }, [onClose]);
-    // Close automatically when clicking outside the menu.
+
     useEffect(() => {
         const handlePointerDown = (event: PointerEvent) => {
             if (event.target instanceof Element && event.target.closest('[data-toolbar-id="tool-add-node"]')) return;
@@ -192,6 +196,7 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
         document.addEventListener("pointerdown", handlePointerDown, true);
         return () => document.removeEventListener("pointerdown", handlePointerDown, true);
     }, [closeMenu]);
+
     const items = nodeCommands.flatMap((cmd) => {
         const type = cmd.payload?.kind;
         if (!type) return [];
@@ -199,9 +204,9 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
     });
     items.push({ id: "storyboard", label: t("canvas.storyboard.entry"), icon: <Clapperboard className="size-4" />, shortcut: undefined, run: onOpenStoryboard });
     const imports = [
-        { id: "upload", label: t("canvas.toolbar.upload"), icon: <Upload className="size-4" />, shortcut: undefined, run: onUpload },
+        { id: "upload", label: t("canvas.toolbar.upload"), icon: <CloudUpload className="size-4" />, shortcut: undefined, run: onUpload },
         { id: "history", label: t("canvas.generationHistory.entry"), icon: <History className="size-4" />, shortcut: undefined, run: onOpenHistory },
-        { id: "assets", label: t("canvas.assetPicker.open"), icon: <Images className="size-4" />, shortcut: undefined, run: onOpenAssets },
+        { id: "assets", label: t("canvas.assetPicker.open"), icon: <Folder className="size-4" />, shortcut: undefined, run: onOpenAssets },
     ];
     const trimmedQuery = query.trim().toLocaleLowerCase();
     const matches = (label: string) => !trimmedQuery || label.toLocaleLowerCase().includes(trimmedQuery);
@@ -210,23 +215,41 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
         { label: t("canvas.createMenu.resources"), items: imports.filter((item) => matches(item.label)) },
     ];
     const firstMatchedId = trimmedQuery ? sections.flatMap((section) => section.items)[0]?.id : undefined;
+
     return (
         <motion.div
             ref={menuRef}
-            initial={reducedMotion ? false : { opacity: 0, y: 5 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={reducedMotion ? false : { opacity: 0, y: 5, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.14, ease: "easeOut" }}
             role="dialog"
             aria-label={t("canvas.toolbar.addNode")}
             tabIndex={-1}
-            className="thin-scrollbar absolute z-[90] w-60 max-w-[calc(100%-1rem)] overflow-y-auto rounded-xl border p-2 shadow-xl outline-none"
+            className="thin-scrollbar absolute z-[90] w-60 max-w-[calc(100%-1rem)] overflow-y-auto rounded-2xl border p-2 shadow-2xl backdrop-blur-xl outline-none"
             data-canvas-no-zoom
-            style={{ left: `clamp(8px, ${position.x}px, calc(100% - 248px))`, ...(dockAnchor ? { bottom: position.y } : { top: position.y }), maxHeight: `calc(100% - ${position.y + 8}px)`, background: theme.node.panel, borderColor: theme.node.stroke, color: theme.node.text }}
+            style={{
+                left: `clamp(8px, ${position.x}px, calc(100% - 248px))`,
+                ...(dockAnchor ? { bottom: position.y } : { top: position.y }),
+                maxHeight: `calc(100% - ${position.y + 8}px)`,
+                background: `color-mix(in srgb, ${theme.toolbar.panel} 94%, transparent)`,
+                borderColor: theme.toolbar.border,
+                color: theme.node.text,
+            }}
             onPointerDown={(event) => event.stopPropagation()}
             onKeyDown={(event) => {
                 if (event.key === "Escape") {
                     event.stopPropagation();
+                    if (searchOpen && query) {
+                        setQuery("");
+                        return;
+                    }
                     closeMenu();
+                    return;
+                }
+                if (!searchOpen && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                    setSearchOpen(true);
+                    setQuery(event.key);
+                    event.preventDefault();
                     return;
                 }
                 if (!["ArrowDown", "ArrowUp", "Home", "End", "Enter"].includes(event.key) || event.nativeEvent.isComposing) return;
@@ -243,27 +266,83 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
                 else options[event.key === "Home" ? 0 : options.length - 1].focus();
             }}
         >
-            <div className="mb-1.5 flex items-center justify-between px-1">
-                <Search aria-hidden className="mr-2 size-4 shrink-0" />
-                <input ref={searchRef} className="min-w-0 flex-1 bg-transparent text-sm outline-none" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("canvas.createMenu.search")} aria-label={t("canvas.createMenu.search")} />
-                <button type="button" className="grid size-7 place-items-center rounded-lg opacity-55 transition hover:opacity-100" onClick={closeMenu} aria-label={t("canvas.createMenu.close")}>
-                    <X className="size-4" />
-                </button>
-            </div>
-            {sections.map((section) => section.items.length > 0 && (
-                <div key={section.label} className="mt-1 border-t border-border pt-1">
-                    <div className="px-2 py-1 text-xs" style={{ color: theme.node.muted }}>{section.label}</div>
-                    {section.items.map((item) => (
-                        <button key={item.id} type="button" data-create-option className="flex h-8 w-full items-center gap-2 rounded-[var(--r-sm)] px-2 text-left text-sm hover:bg-[var(--surface-card-hover)] focus-visible:bg-[var(--surface-card-hover)]" style={item.id === firstMatchedId ? { background: theme.toolbar.itemHover } : undefined} onClick={() => { closeMenu(); item.run(); }}>
-                            {item.icon}
-                            <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                            {/* 键位提示：让「菜单里有」和「按一下就出来」对得上。 */}
-                            {item.shortcut ? <kbd className="shrink-0 rounded-[var(--r-sm)] px-1 font-mono text-[length:var(--fs-label)]" style={{ background: theme.toolbar.activeBg, color: theme.node.muted }}>{item.shortcut}</kbd> : null}
+            {/* Header: Clean title + collapsible search toggle */}
+            <div className="mb-1 flex h-8 items-center justify-between gap-2 px-2">
+                {searchOpen ? (
+                    <>
+                        <Search aria-hidden className="size-3.5 shrink-0 opacity-60" />
+                        <input
+                            ref={searchRef}
+                            className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+                            value={query}
+                            onChange={(event) => setQuery(event.target.value)}
+                            placeholder={t("canvas.createMenu.search")}
+                            aria-label={t("canvas.createMenu.search")}
+                        />
+                        <button
+                            type="button"
+                            className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md opacity-60 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
+                            onClick={() => {
+                                setQuery("");
+                                setSearchOpen(false);
+                            }}
+                            aria-label={t("canvas.createMenu.close")}
+                        >
+                            <X className="size-3.5" />
                         </button>
-                    ))}
+                    </>
+                ) : (
+                    <>
+                        <span className="text-xs font-semibold tracking-tight">{t("canvas.toolbar.addNode")}</span>
+                        <button
+                            type="button"
+                            className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md opacity-60 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
+                            onClick={() => setSearchOpen(true)}
+                            aria-label={t("canvas.createMenu.search")}
+                        >
+                            <Search className="size-3.5" />
+                        </button>
+                    </>
+                )}
+            </div>
+
+            {sections.map((section) => section.items.length > 0 && (
+                <div key={section.label} className="mt-1 border-t pt-1.5" style={{ borderColor: theme.toolbar.border }}>
+                    <div className="px-2 pb-1 text-[length:var(--fs-label)]" style={{ color: theme.node.muted }}>
+                        {section.label}
+                    </div>
+                    <div className="space-y-0.5">
+                        {section.items.map((item) => (
+                            <button
+                                key={item.id}
+                                type="button"
+                                data-create-option
+                                className="group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-xs font-medium transition-colors hover:bg-[var(--surface-card-hover)] focus-visible:bg-[var(--surface-card-hover)]"
+                                style={item.id === firstMatchedId ? { background: theme.toolbar.itemHover } : undefined}
+                                onClick={() => { closeMenu(); item.run(); }}
+                            >
+                                <span className="grid size-4 shrink-0 place-items-center opacity-75 transition-opacity group-hover:opacity-100">
+                                    {item.icon}
+                                </span>
+                                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                                {item.shortcut ? (
+                                    <kbd
+                                        className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[length:var(--fs-micro)] opacity-60"
+                                        style={{ background: theme.toolbar.activeBg, color: theme.node.muted }}
+                                    >
+                                        {item.shortcut}
+                                    </kbd>
+                                ) : null}
+                            </button>
+                        ))}
+                    </div>
                 </div>
             ))}
-            {sections.every((section) => !section.items.length) && <p className="px-2 py-3 text-sm" style={{ color: theme.node.muted }}>{t("canvas.createMenu.noResults")}</p>}
+            {sections.every((section) => !section.items.length) && (
+                <p className="px-2 py-4 text-center text-xs" style={{ color: theme.node.muted }}>
+                    {t("canvas.createMenu.noResults")}
+                </p>
+            )}
         </motion.div>
     );
 }
