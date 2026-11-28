@@ -34,12 +34,12 @@ const COPY: Record<Exclude<CanvasEmptyState, 'none'>, CanvasStarterCopy> = {
   guided: {
     title: '从这里开始',
     subtitle: '点一下添加节点，或右键画布任意位置',
-    hint: '也可以从左栏添加 · 当前为本地演示厂商，不出真图',
+    hint: '双击画布或右键添加节点 · 当前为本地演示厂商，不出真图',
   },
   freeform: {
     title: '空白画布',
     subtitle: '点一下添加节点，或右键画布任意位置',
-    hint: '也可以从左栏添加 · Delete 删除 · Ctrl+D 复制 · Shift 加选',
+    hint: '双击画布或右键添加节点 · Delete 删除 · Ctrl+D 复制 · Shift 加选',
   },
   linked: {
     title: '关联项目',

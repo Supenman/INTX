@@ -95,7 +95,7 @@ export function CanvasZoomControls({
             onPointerDown={(event) => event.stopPropagation()}
             onWheel={(event) => event.stopPropagation()}
         >
-            <div className="flex h-12 items-center gap-0.5 rounded-2xl border px-1.5 backdrop-blur-xl" style={dockStyle}>
+            <div className="flex h-10 items-center gap-1" style={{ color: theme.toolbar.item }}>
                 <Popover
                     trigger="click"
                     placement="topLeft"
@@ -142,7 +142,9 @@ export function CanvasZoomControls({
                         </div>
                     }
                 >
-                    <Button type="text" className="!h-8 !w-8 !min-w-8 !p-0" style={assetsOpen ? activeStyle : { color: theme.toolbar.item }} icon={<Images className="size-4" />} aria-expanded={assetsOpen} aria-label={t("canvas.sidePanel.assets")} title={t("canvas.sidePanel.assets")} />
+                    <Button type="text" className="!h-8 !rounded-xl !px-2.5 text-xs font-medium" style={assetsOpen ? activeStyle : { color: theme.toolbar.item }} icon={<span className="relative inline-flex"><Images className="size-4" />{canvasImages.length > 0 ? <span className="absolute -right-2 -top-1.5 rounded-full bg-[var(--surface-card-hover)] px-1 text-xs leading-tight text-foreground">{canvasImages.length}</span> : null}</span>} aria-expanded={assetsOpen} aria-label={t("canvas.sidePanel.assets")} title={t("canvas.sidePanel.assets")}>
+                        <span className="hidden sm:inline">{t("canvas.sidePanel.assets")}</span>
+                    </Button>
                 </Popover>
 
                 <Tooltip title={isMiniMapOpen ? t("canvas.miniMapClose") : t("canvas.miniMapOpen")}>

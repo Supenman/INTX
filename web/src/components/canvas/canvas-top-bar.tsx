@@ -97,11 +97,14 @@ export function CanvasTopBar({
 
     return (
         <>
-            <div className="pointer-events-none absolute left-0 right-0 top-0 z-50 flex h-14 items-start justify-between gap-2 px-2 pt-2" style={{ background: `linear-gradient(to bottom, ${theme.canvas.background} 65%, transparent)` }}>
-                <div className="pointer-events-auto flex min-w-0 items-center gap-1 px-1.5 py-1" style={{ color: theme.node.text }}>
+            <div className="pointer-events-none absolute left-0 right-0 top-0 z-50 flex items-start justify-between gap-3 px-4 pt-3.5">
+                <div
+                    className="pointer-events-auto flex h-11 min-w-0 items-center gap-1.5 rounded-2xl border px-2 shadow-[var(--shadow-lg)] backdrop-blur-xl motion-safe:transition-shadow"
+                    style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
+                >
                     <Tooltip title={t("navigation.home")}>
-                        <button type="button" onClick={onHome} aria-label={t("navigation.home")} className="grid size-8 shrink-0 place-items-center rounded-lg transition duration-150 hover:bg-black/5 dark:hover:bg-white/10 motion-safe:active:scale-95" style={{ color: theme.node.text }}>
-                            <Home className="size-4" />
+                        <button type="button" onClick={onHome} aria-label={t("navigation.home")} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-xl transition duration-150 hover:bg-black/5 dark:hover:bg-white/10 motion-safe:active:scale-95" style={{ color: theme.node.text }}>
+                            <span className="size-4 bg-current" style={{ mask: "url(/logo.svg) center / contain no-repeat", WebkitMask: "url(/logo.svg) center / contain no-repeat" }} />
                         </button>
                     </Tooltip>
                     <Dropdown
@@ -186,7 +189,10 @@ export function CanvasTopBar({
                     </div>
                 </div>
 
-                <div className="pointer-events-auto flex shrink-0 items-center gap-1 p-1" style={{ color: theme.node.text }}>
+                <div
+                    className="pointer-events-auto flex h-11 shrink-0 items-center gap-1 rounded-2xl border px-1.5 shadow-[var(--shadow-lg)] backdrop-blur-xl motion-safe:transition-shadow"
+                    style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
+                >
                     <Dropdown trigger={["click"]} menu={{ items: workflowItems }}>
                         <Button type="text" className="!h-8 !rounded-lg" aria-label={t("canvas.workflow.entry")} title={t("canvas.workflow.entry")} icon={<Workflow className="size-4" />}>
                             <span className="hidden @min-[600px]:inline">{t("canvas.workflow.entry")}</span>

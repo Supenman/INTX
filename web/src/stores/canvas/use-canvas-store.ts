@@ -67,7 +67,7 @@ export function createCanvasStore(repository: ProjectRepository) {
             const id = nanoid();
             const project: CanvasProject = {
                 id, title, createdAt: now, updatedAt: now, nodes: [], connections: [], chatSessions: [], activeChatId: null,
-                backgroundMode: "lines", showImageInfo: false, viewport: { x: 0, y: 0, k: 1 },
+                backgroundMode: "dots", showImageInfo: false, viewport: { x: 0, y: 0, k: 1 },
             };
             set((state) => ({ projects: [project, ...state.projects] }));
             return id;
@@ -78,7 +78,7 @@ export function createCanvasStore(repository: ProjectRepository) {
             const project: CanvasProject = {
                 id: nanoid(), title: source.title || i18n.t("canvas.project.imported"), folder: source.folder?.trim() || undefined, createdAt: source.createdAt || now, updatedAt: now,
                 nodes: source.nodes || [], connections: source.connections || [], chatSessions: source.chatSessions || [], activeChatId: source.activeChatId || null,
-                backgroundMode: source.backgroundMode || "lines", showImageInfo: source.showImageInfo || false, viewport: source.viewport || { x: 0, y: 0, k: 1 },
+                backgroundMode: source.backgroundMode || "dots", showImageInfo: source.showImageInfo || false, viewport: source.viewport || { x: 0, y: 0, k: 1 },
             };
             set((state) => ({ projects: [project, ...state.projects] }));
             return project.id;

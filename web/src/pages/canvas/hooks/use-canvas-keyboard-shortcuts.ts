@@ -4,6 +4,7 @@ import type { TFunction } from "i18next";
 
 import { canGroupSelectedNodes, canUngroupSelectedNodes } from "@/lib/canvas/canvas-node-geometry";
 import { openOverlayOwnsKeyboard } from "@/lib/canvas/keyboard-scope";
+import { useAgentStore } from "@/stores/use-agent-store";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeTypeId, type ConnectionHandle, type ContextMenuState, type Position, type SelectionBox } from "@/types/canvas";
 
 const NODE_CREATE_BY_SHORTCUT: Record<string, CanvasNodeType> = {
@@ -123,6 +124,11 @@ export function useCanvasKeyboardShortcuts(params: UseCanvasKeyboardShortcutsPar
 
             if (isModifierShortcut && key === "c" && window.getSelection()?.toString()) return;
 
+            if (isModifierShortcut && !event.altKey && !event.shiftKey && key === "j") {
+                event.preventDefault();
+                useAgentStore.getState().togglePanel();
+                return;
+            }
             if (isModifierShortcut && !event.altKey && key === "z") {
                 event.preventDefault();
                 if (event.shiftKey) redoCanvas();

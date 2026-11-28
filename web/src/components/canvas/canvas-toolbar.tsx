@@ -186,7 +186,7 @@ export function CanvasToolbar({
                 {visibleIds.has("tool-focus") ? <ToolbarButton id="tool-focus" label={t("canvas.toolbar.focus")} disabled={!selectedCount} hovered={hovered} hoverStyle={hoverStyle} wrapRef={wrapRef} onTipX={setTipX} onHover={setHovered} onClick={onFocusSelected}>
                     <LocateFixed className="size-4.5" />
                 </ToolbarButton> : null}
-                <Divider theme={theme} />
+                {(visibleIds.has("tool-group") || (extensionDefs.length > 0 && visibleIds.has("tool-extensions"))) ? <Divider theme={theme} /> : null}
                 {visibleIds.has("tool-group") ? <ToolbarButton id="tool-group" label={t("canvas.toolbar.group")} hovered={hovered} hoverStyle={hoverStyle} wrapRef={wrapRef} onTipX={setTipX} onHover={setHovered} onClick={onAddGroup}>
                     <Group className="size-4.5" />
                 </ToolbarButton> : null}
@@ -237,7 +237,7 @@ export function CanvasToolbar({
                         </ToolbarButton>
                     </>
                 ) : null}
-                <Divider theme={theme} />
+                {visibleIds.has("tool-clear") ? <Divider theme={theme} /> : null}
                 {visibleIds.has("tool-clear") ? <ToolbarButton id="tool-clear" label={t("canvas.toolbar.clear")} hovered={hovered} hoverStyle={hoverStyle} wrapRef={wrapRef} onTipX={setTipX} onHover={setHovered} onClick={onClear} danger>
                     <Eraser className="size-4.5" />
                 </ToolbarButton> : null}
