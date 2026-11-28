@@ -1,4 +1,4 @@
-import { BookOpen, Clapperboard, HardDrive, Images, ListChecks, Maximize2, Settings2 } from "lucide-react";
+import { BookOpen, Clapperboard, HardDrive, Images, ListChecks, Maximize2, Puzzle, Settings2 } from "lucide-react";
 import type { ConfigTabKey } from "@/stores/use-config-store";
 
 /**
@@ -31,6 +31,10 @@ export const navigationTools = [
     {
         slug: "skills",
         icon: BookOpen,
+    },
+    {
+        slug: "plugins",
+        icon: Puzzle,
     },
     {
         slug: "tasks",
