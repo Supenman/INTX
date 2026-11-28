@@ -48,6 +48,10 @@
 - [修复] BeefTV 画布面部润色：空文本节点隐藏内容操作按钮，减少设计令牌违规（130→106）、结构预算（6442→6372），清理已废弃的 WebDAV i18n 文案，同步 `features.mdx` / `todo.mdx` 的存储描述为本地文件夹备份与 `.intx.zip` 工作区整包。
 - [功能] 画布节点进度/错误状态卡片：新增 `canvas-node-status-cards.tsx`，在节点上直接展示生成进度与失败原因；增强视频预览、活动任务可停止、项目页文件夹卡片；`canvas-node.tsx` 相关逻辑外移以收敛结构预算。
 
+## v0.2.4-beta.8（测试版）
+
+- [发版] INTX v0.2.4-beta.8 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.4-beta.8，推送 `v0.2.4-beta.8` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版打包模型设置页重设计（渠道连接两步式弹窗 + 模型选择步骤）、项目卡片菜单与自定义封面/批量选择栏优化、画布拖拽上传浮层与专用「添加素材」弹窗、右键菜单与添加节点弹窗精修，以及前批次的首页重构、Agent 模型可用性增强、协议插件引擎与 dry-run 调试器（24 协议）。
+
 ## v0.2.4-beta.7（测试版）
 
 - [发版] INTX v0.2.4-beta.7 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.4-beta.7，推送 `v0.2.4-beta.7` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版打包首页视觉重构与智能输入框升级（开放式点阵 Hero、5 项创作入口、16:9 极简画廊、三模式切换/参考图落点/Enter 发送）、Agent 模型可用性增强（优先 OpenCode 实时免费模型 + 注入自有文本渠道与代理、模型加载错误透出），以及上批次的画布两级 hooks 抽取、节点内容渲染器拆分、sidecar 异步启动、插件中心与 16 个声明式协议插件。
