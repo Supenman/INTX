@@ -82,12 +82,6 @@ export default function HomePage() {
         });
     };
 
-    const starterPrompts = [
-        t("home.starters.productAd"),
-        t("home.starters.characterSheet"),
-        t("home.starters.videoStoryboard"),
-    ];
-
     const capabilities: CapabilityItem[] = [
         { id: "canvas", label: t("home.shortcuts.canvas"), detail: t("home.capabilityHints.canvas"), icon: Maximize2, action: () => launchCanvas() },
         { id: "image", label: t("home.shortcuts.image"), detail: t("home.capabilityHints.image"), icon: ImageIcon, action: () => launchCanvas(CanvasNodeType.Image) },
@@ -140,19 +134,6 @@ export default function HomePage() {
                                 </div>
                             ) : null}
 
-                            <div className="mt-3.5 grid w-full grid-cols-1 gap-2 sm:grid-cols-3">
-                                {starterPrompts.map((promptText) => (
-                                    <button
-                                        key={promptText}
-                                        type="button"
-                                        title={promptText}
-                                        onClick={() => setAgentPrompt(promptText)}
-                                        className="focus-ring cursor-pointer truncate rounded-xl border border-border/70 bg-[var(--surface-card)] px-3 py-2 text-left text-xs text-muted-foreground transition-colors hover:border-border hover:bg-[var(--surface-card-hover)] hover:text-foreground"
-                                    >
-                                        {promptText}
-                                    </button>
-                                ))}
-                            </div>
                         </div>
                     </section>
 

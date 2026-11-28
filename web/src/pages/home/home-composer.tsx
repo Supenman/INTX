@@ -49,7 +49,6 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
     const targetAvailable = !targetProjectId || Boolean(targetProject);
     const canSubmit = hydrated && (Boolean(prompt.trim()) || images.length > 0) && targetAvailable;
 
-    // Auto-grow textarea height smoothly up to 160px
     useEffect(() => {
         const el = textareaRef.current;
         if (!el) return;
@@ -133,14 +132,14 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                     if (event.dataTransfer.files?.length) void addImageFiles(event.dataTransfer.files);
                 }}
                 className={cn(
-                    "rounded-2xl border bg-[var(--surface-card)] p-3 shadow-[var(--shadow-lg)] transition-colors focus-within:border-foreground/35",
-                    dragging ? "border-foreground/50 bg-[var(--surface-card-hover)]" : "border-border/80",
+                    "rounded-2xl border bg-[var(--surface-card)] px-4 pt-3.5 pb-3 shadow-[var(--shadow-lg)] transition-colors focus-within:border-foreground/30",
+                    dragging ? "border-foreground/45 bg-[var(--surface-card-hover)]" : "border-border/70",
                 )}
             >
                 {images.length > 0 ? (
-                    <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
+                    <div className="mb-2.5 flex flex-wrap items-center gap-2">
                         {images.map((item) => (
-                            <div key={item.id} className="group relative size-14 overflow-hidden rounded-lg border border-border/70 bg-[var(--surface-sunken)]">
+                            <div key={item.id} className="group relative size-13 overflow-hidden rounded-lg border border-border/70 bg-[var(--surface-sunken)]">
                                 <img src={item.dataUrl} alt={item.name} className="size-full object-cover" />
                                 <button
                                     type="button"
@@ -158,7 +157,7 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                 <textarea
                     ref={textareaRef}
                     aria-labelledby="home-hero-title"
-                    className="focus-ring block max-h-40 min-h-16 w-full resize-none rounded-xl bg-transparent px-2 py-1 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground"
+                    className="block max-h-40 min-h-14 w-full resize-none border-0 bg-transparent p-0 text-sm leading-relaxed text-foreground shadow-none outline-none placeholder:text-muted-foreground focus:border-0 focus:outline-none focus:ring-0"
                     rows={2}
                     value={prompt}
                     placeholder={placeholder}
@@ -176,29 +175,29 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                     }}
                 />
 
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pt-1.5">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <div className="inline-flex items-center rounded-lg border border-border/70 bg-[var(--surface-sunken)] p-0.5">
-                            {modeOptions.map(({ key, label, icon: Icon }) => {
-                                const active = mode === key;
-                                return (
-                                    <button
-                                        key={key}
-                                        type="button"
-                                        onClick={() => setMode(key)}
-                                        className={cn(
-                                            "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
-                                            active
-                                                ? "bg-[var(--surface-card)] text-foreground shadow-xs"
-                                                : "text-muted-foreground hover:text-foreground",
-                                        )}
-                                    >
-                                        <Icon aria-hidden className="size-3.5" />
-                                        <span>{label}</span>
-                                    </button>
-                                );
-                            })}
-                        </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1">
+                        {modeOptions.map(({ key, label, icon: Icon }) => {
+                            const active = mode === key;
+                            return (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    onClick={() => setMode(key)}
+                                    className={cn(
+                                        "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors",
+                                        active
+                                            ? "bg-[var(--surface-card-hover)] text-foreground"
+                                            : "text-muted-foreground hover:bg-[var(--surface-card-hover)]/60 hover:text-foreground",
+                                    )}
+                                >
+                                    <Icon aria-hidden className="size-3.5" />
+                                    <span>{label}</span>
+                                </button>
+                            );
+                        })}
+
+                        <span aria-hidden className="mx-1 h-3.5 w-px bg-border/60" />
 
                         <Tooltip title={t("home.composer.attachImage")} mouseEnterDelay={0.2}>
                             <button
@@ -206,7 +205,7 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                                 disabled={images.length >= MAX_ATTACHMENTS}
                                 onClick={() => fileInputRef.current?.click()}
                                 aria-label={t("home.composer.attachImage")}
-                                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border/70 bg-[var(--surface-sunken)] text-muted-foreground transition-colors hover:bg-[var(--surface-card-hover)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--surface-card-hover)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                             >
                                 <ImagePlus aria-hidden className="size-4" />
                             </button>
@@ -216,31 +215,30 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                             <button
                                 type="button"
                                 disabled={!hydrated}
-                                className="inline-flex h-8 max-w-44 cursor-pointer items-center gap-1.5 rounded-lg border border-border/70 bg-[var(--surface-sunken)] px-2.5 text-xs text-muted-foreground transition-colors hover:bg-[var(--surface-card-hover)] hover:text-foreground"
+                                className="inline-flex h-7 max-w-44 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground transition-colors hover:bg-[var(--surface-card-hover)] hover:text-foreground"
                             >
                                 <FolderKanban aria-hidden className="size-3.5 shrink-0" />
                                 <span className="truncate">{targetProject?.title || t("home.newCanvasShort")}</span>
-                                <ChevronDown aria-hidden className="size-3.5 shrink-0 opacity-70" />
+                                <ChevronDown aria-hidden className="size-3 shrink-0 opacity-70" />
                             </button>
                         </Dropdown>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        <span className="hidden text-xs text-muted-foreground/70 sm:inline">{t("home.composer.enterToSend")}</span>
+                    <Tooltip title={t("home.composer.enterToSend")} mouseEnterDelay={0.3}>
                         <button
                             type="submit"
                             disabled={!canSubmit}
                             aria-label={t("home.continueWithAgent")}
                             className={cn(
-                                "focus-ring inline-flex size-8 cursor-pointer items-center justify-center rounded-full motion-safe:transition motion-safe:enabled:active:scale-95",
+                                "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full motion-safe:transition motion-safe:enabled:active:scale-95",
                                 canSubmit
-                                    ? "bg-foreground text-background hover:opacity-90"
+                                    ? "bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)] hover:opacity-90"
                                     : "cursor-not-allowed bg-[var(--surface-sunken)] text-muted-foreground",
                             )}
                         >
                             <ArrowUp aria-hidden className="size-4" strokeWidth={2.2} />
                         </button>
-                    </div>
+                    </Tooltip>
                 </div>
             </div>
 
