@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { App, Button, Checkbox, Dropdown, Input, Modal, Segmented, Select } from "antd";
-import { ArrowLeft, Download, Ellipsis, FileUp, Folder, FolderPlus, LayoutGrid, List, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { App, Button, Checkbox, Dropdown, Input, Modal, Select, Tooltip } from "antd";
+import { ArrowLeft, ArrowUpDown, Check, Download, Ellipsis, FileUp, Folder, FolderPlus, LayoutGrid, List, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useSaveNotice } from "@/hooks/use-save-file";
@@ -10,7 +10,7 @@ import { setMediaBlob } from "@/services/file-storage";
 import { setImageBlob } from "@/services/image-storage";
 import { CanvasDeleteProjectsDialog } from "@/components/canvas/canvas-delete-projects-dialog";
 import { CanvasProjectCard } from "@/components/canvas/canvas-project-card";
-import { PageHeader, PageShell } from "@/components/layout/page-header";
+import { PageShell } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/layout/empty-state";
 import type { CanvasExportFile } from "@/types/canvas-export";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
@@ -45,6 +45,7 @@ export default function CanvasPage() {
     const setDeleteIds = useCanvasUiStore((state) => state.setDeleteProjectIds);
     const [folderFilter, setFolderFilter] = useState<string>();
     const [keyword, setKeyword] = useState("");
+    const [searchExpanded, setSearchExpanded] = useState(false);
     const [sortOrder, setSortOrder] = useState<ProjectSortOrder>("recent");
     const [viewMode, setViewMode] = useState<LibraryViewMode>(() => readViewMode(VIEW_MODE_KEY, "grid"));
     const [batchFolder, setBatchFolder] = useState<string[]>([]);
@@ -54,6 +55,7 @@ export default function CanvasPage() {
     const [newFolderName, setNewFolderName] = useState("");
     const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
     const [renameFolderValue, setRenameFolderValue] = useState("");
+
     const folderNames = useMemo(() => [...new Set([...customFolders, ...projects.map((project) => project.folder?.trim()).filter((folder): folder is string => Boolean(folder))])].sort((a, b) => a.localeCompare(b)), [customFolders, projects]);
     const folderCards = useMemo(
         () =>
@@ -236,108 +238,162 @@ export default function CanvasPage() {
 
     if (hydrated && (mode === "new" || mode === "recent")) return <main className="flex h-full items-center justify-center bg-background typ-caption text-muted-foreground">{t("canvas.opening")}</main>;
 
+    const headerPillClass =
+        "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border/70 bg-[var(--surface-card)] px-3 text-xs font-medium text-foreground transition-colors hover:bg-[var(--surface-card-hover)] disabled:cursor-not-allowed disabled:opacity-50";
+    const headerIconClass =
+        "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-[var(--surface-card-hover)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50";
+
+    const nextViewMode: LibraryViewMode = viewMode === "grid" ? "list" : "grid";
+    const showCreateCard = !showTrash && !keyword.trim() && viewMode === "grid";
+
     return (
         <PageShell wide>
             <main className="min-h-0 flex-1 overflow-y-auto">
-                <div className="pb-4">
-                    <PageHeader
-                        title={t("navigation.canvas")}
-                        description={t("canvas.description")}
-                        actions={
-                            <>
-                                {!showTrash && visibleSelectedIds.length ? (
-                                    <>
-                                        <Button
-                                            disabled={!hydrated}
-                                            icon={<Download className="size-4" />}
-                                            onClick={() => {
-                                                void exportCanvasProjects(projects.filter((project) => visibleSelectedIds.includes(project.id)), `${t("canvas.title")}-${visibleSelectedIds.length}`)
-                                                    .then(saveNotice)
-                                                    .catch((error) => saveNotice({ status: "failed", error }));
+                <div className="pb-8">
+                    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 pb-5">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                            {showTrash ? (
+                                <h1 className="typ-heading text-foreground">{t("canvas.trash.title")}</h1>
+                            ) : folderFilter ? (
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setFolderFilter(undefined)}
+                                        className="cursor-pointer text-base font-semibold text-muted-foreground transition-colors hover:text-foreground"
+                                    >
+                                        {t("canvas.allProjects")}
+                                    </button>
+                                    <span className="text-muted-foreground">/</span>
+                                    <h1 className="inline-flex min-w-0 items-center gap-1.5 truncate text-base font-semibold text-foreground">
+                                        <Folder aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                                        <span className="truncate">{folderFilter}</span>
+                                    </h1>
+                                </div>
+                            ) : (
+                                <h1 className="text-base font-semibold text-foreground">{t("canvas.allProjects")}</h1>
+                            )}
+                            <div className="hidden sm:block">
+                                <SnapshotStorageStatus kind="projects" />
+                            </div>
+                        </div>
+
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            {!showTrash ? (
+                                <>
+                                    {searchExpanded || keyword ? (
+                                        <Input
+                                            autoFocus
+                                            allowClear
+                                            size="small"
+                                            aria-label={t("canvas.projectSearch")}
+                                            placeholder={t("canvas.projectSearch")}
+                                            className="!h-8 !w-48"
+                                            prefix={<Search className="size-3.5 text-muted-foreground" />}
+                                            value={keyword}
+                                            onChange={(event) => setKeyword(event.target.value)}
+                                            onBlur={() => {
+                                                if (!keyword.trim()) setSearchExpanded(false);
                                             }}
-                                        >
-                                            {t("canvas.exportSelected")}
-                                        </Button>
-                                        <Button disabled={!hydrated} onClick={() => setDeleteIds(visibleSelectedIds)}>
-                                            {t("canvas.deleteSelected")}
-                                        </Button>
-                                    </>
-                                ) : null}
-                                {showTrash && trashProjects.length ? (
-                                    <Button danger disabled={!hydrated} icon={<Trash2 className="size-4" />} onClick={emptyTrash}>
-                                        {t("canvas.trash.emptyTrash")}
-                                    </Button>
-                                ) : null}
-                                <Button type="text" disabled={!hydrated} icon={<Trash2 className="size-4" />} onClick={() => setShowTrash((value) => !value)}>
-                                    {showTrash ? t("canvas.trash.backToLibrary") : t("canvas.trash.entry", { count: trashProjects.length })}
-                                </Button>
-                                {!showTrash ? <>
-                                    <Button type="text" disabled={!hydrated} icon={<FolderPlus className="size-4" />} onClick={() => setFolderModalOpen(true)}>
-                                        {t("canvas.newFolder")}
-                                    </Button>
-                                    <Button type="text" disabled={!hydrated} icon={<FileUp className="size-4" />} onClick={() => inputRef.current?.click()}>
-                                        {t("canvas.import")}
-                                    </Button>
-                                    <Button disabled={!hydrated} type="primary" icon={<Plus className="size-4" />} onClick={createAndEnter}>
-                                        {t("canvas.create")}
-                                    </Button>
-                                </> : null}
-                            </>
-                        }
-                    />
+                                            onKeyDown={(event) => {
+                                                if (event.key === "Escape") {
+                                                    setKeyword("");
+                                                    setSearchExpanded(false);
+                                                }
+                                            }}
+                                        />
+                                    ) : (
+                                        <Tooltip title={t("canvas.projectSearch")} mouseEnterDelay={0.2}>
+                                            <button
+                                                type="button"
+                                                disabled={!hydrated}
+                                                className={headerIconClass}
+                                                onClick={() => setSearchExpanded(true)}
+                                                aria-label={t("canvas.projectSearch")}
+                                            >
+                                                <Search aria-hidden className="size-4" />
+                                            </button>
+                                        </Tooltip>
+                                    )}
 
-                    <div className="workspace-toolbar">
-                    {!showTrash && projects.length ? <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <Input allowClear aria-label={t("canvas.projectSearch")} placeholder={t("canvas.projectSearch")} className="!w-48" prefix={<Search className="size-4 text-muted-foreground" />} value={keyword} onChange={(event) => setKeyword(event.target.value)} />
-                        <Select
-                            aria-label={t("canvas.folderFilter")}
-                            className="min-w-40"
-                            allowClear
-                            placeholder={t("canvas.allFolders")}
-                            value={folderFilter}
-                            onChange={setFolderFilter}
-                            options={folderNames.map((folder) => ({ value: folder, label: folder }))}
-                        />
-                        <Select<ProjectSortOrder>
-                            aria-label={t("canvas.sortLabel")}
-                            className="w-36"
-                            value={sortOrder}
-                            onChange={setSortOrder}
-                            options={PROJECT_SORT_OPTIONS.map((value) => ({ value, label: t(`canvas.sort.${value}`) }))}
-                        />
-                        <Segmented<LibraryViewMode>
-                            aria-label={t("canvas.viewMode.label")}
-                            value={viewMode}
-                            onChange={(next) => {
-                                setViewMode(next);
-                                writeViewMode(VIEW_MODE_KEY, next);
-                            }}
-                            options={[
-                                { value: "grid", icon: <LayoutGrid className="size-3.5" />, title: t("canvas.viewMode.grid") },
-                                { value: "list", icon: <List className="size-3.5" />, title: t("canvas.viewMode.list") },
-                            ]}
-                        />
-                        {visibleSelectedIds.length ? <Select
-                            mode="tags"
-                            aria-label={t("canvas.moveToFolder")}
-                            className="min-w-48"
-                            maxTagCount={1}
-                            placeholder={t("canvas.moveToFolder")}
-                            value={batchFolder}
-                            onChange={(folders) => {
-                                setBatchFolder(folders.slice(-1));
-                                if (folders.length) void moveSelectedToFolder(folders.at(-1));
-                                else void moveSelectedToFolder();
-                            }}
-                            options={folderNames.map((folder) => ({ value: folder, label: folder }))}
-                            suffixIcon={<Folder className="size-4" />}
-                        /> : null}
-                    </div> : null}
-                        <div className="ml-auto min-w-0"><SnapshotStorageStatus kind="projects" /></div>
-                    </div>
+                                    {projects.length > 0 ? (
+                                        <>
+                                            <Dropdown
+                                                trigger={["click"]}
+                                                placement="bottomRight"
+                                                menu={{
+                                                    items: PROJECT_SORT_OPTIONS.map((value) => ({
+                                                        key: value,
+                                                        icon: sortOrder === value ? <Check className="size-3.5" /> : <span className="inline-block size-3.5" />,
+                                                        label: t(`canvas.sort.${value}`),
+                                                        onClick: () => setSortOrder(value),
+                                                    })),
+                                                }}
+                                            >
+                                                <Tooltip title={t("canvas.sortLabel")} mouseEnterDelay={0.2}>
+                                                    <button
+                                                        type="button"
+                                                        disabled={!hydrated}
+                                                        className={headerIconClass}
+                                                        aria-label={t("canvas.sortLabel")}
+                                                    >
+                                                        <ArrowUpDown aria-hidden className="size-4" />
+                                                    </button>
+                                                </Tooltip>
+                                            </Dropdown>
+                                            <Tooltip title={t(`canvas.viewMode.${nextViewMode}`)} mouseEnterDelay={0.2}>
+                                                <button
+                                                    type="button"
+                                                    disabled={!hydrated}
+                                                    className={headerIconClass}
+                                                    onClick={() => {
+                                                        setViewMode(nextViewMode);
+                                                        writeViewMode(VIEW_MODE_KEY, nextViewMode);
+                                                    }}
+                                                    aria-label={t(`canvas.viewMode.${nextViewMode}`)}
+                                                >
+                                                    {viewMode === "grid" ? <List aria-hidden className="size-4" /> : <LayoutGrid aria-hidden className="size-4" />}
+                                                </button>
+                                            </Tooltip>
+                                        </>
+                                    ) : null}
 
-                    {!showTrash && visibleProjects.length > 0 ? (
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                                    {viewMode === "list" ? (
+                                        <button type="button" disabled={!hydrated} className={headerPillClass} onClick={createAndEnter}>
+                                            <Plus aria-hidden className="size-3.5" />
+                                            <span>{t("canvas.create")}</span>
+                                        </button>
+                                    ) : null}
+                                    <button type="button" disabled={!hydrated} className={headerPillClass} onClick={() => inputRef.current?.click()}>
+                                        <FileUp aria-hidden className="size-3.5" />
+                                        <span>{t("canvas.import")}</span>
+                                    </button>
+                                    <button type="button" disabled={!hydrated} className={headerPillClass} onClick={() => setShowTrash(true)}>
+                                        <Trash2 aria-hidden className="size-3.5" />
+                                        <span>{trashProjects.length > 0 ? t("canvas.trash.entry", { count: trashProjects.length }) : t("canvas.trash.title")}</span>
+                                    </button>
+                                    <button type="button" disabled={!hydrated} className={headerPillClass} onClick={() => setFolderModalOpen(true)}>
+                                        <FolderPlus aria-hidden className="size-3.5" />
+                                        <span>{t("canvas.newFolder")}</span>
+                                    </button>
+                                </>
+                            ) : (
+                                <>
+                                    {trashProjects.length ? (
+                                        <Button danger size="small" disabled={!hydrated} icon={<Trash2 className="size-3.5" />} onClick={emptyTrash}>
+                                            {t("canvas.trash.emptyTrash")}
+                                        </Button>
+                                    ) : null}
+                                    <button type="button" disabled={!hydrated} className={headerPillClass} onClick={() => setShowTrash(false)}>
+                                        <ArrowLeft aria-hidden className="size-3.5" />
+                                        <span>{t("canvas.trash.backToLibrary")}</span>
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    </header>
+
+                    {!showTrash && visibleSelectedIds.length > 0 ? (
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-[var(--surface-card)] px-3.5 py-2">
                             <div className="flex flex-wrap items-center gap-3">
                                 <Checkbox
                                     checked={allVisibleSelected}
@@ -346,63 +402,89 @@ export default function CanvasPage() {
                                 >
                                     {t("canvas.selectAllVisible")}
                                 </Checkbox>
-                                <span className="typ-caption text-muted-foreground">{t("canvas.resultCount", { count: visibleProjects.length })}</span>
-                                {visibleSelectedIds.length > 0 ? (
-                                    <Button size="small" type="text" onClick={() => setSelectedIds([])}>
-                                        {t("canvas.clearSelection")}
-                                    </Button>
-                                ) : null}
+                                <span className="typ-caption text-muted-foreground">{t("canvas.resultCount", { count: visibleSelectedIds.length })}</span>
+                                <Button size="small" type="text" onClick={() => setSelectedIds([])}>
+                                    {t("canvas.clearSelection")}
+                                </Button>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Select
+                                    mode="tags"
+                                    size="small"
+                                    aria-label={t("canvas.moveToFolder")}
+                                    className="min-w-44"
+                                    maxTagCount={1}
+                                    placeholder={t("canvas.moveToFolder")}
+                                    value={batchFolder}
+                                    onChange={(folders) => {
+                                        setBatchFolder(folders.slice(-1));
+                                        if (folders.length) void moveSelectedToFolder(folders.at(-1));
+                                        else void moveSelectedToFolder();
+                                    }}
+                                    options={folderNames.map((folder) => ({ value: folder, label: folder }))}
+                                    suffixIcon={<Folder className="size-3.5" />}
+                                />
+                                <Button
+                                    size="small"
+                                    disabled={!hydrated}
+                                    icon={<Download className="size-3.5" />}
+                                    onClick={() => {
+                                        void exportCanvasProjects(projects.filter((project) => visibleSelectedIds.includes(project.id)), `${t("canvas.title")}-${visibleSelectedIds.length}`)
+                                            .then(saveNotice)
+                                            .catch((error) => saveNotice({ status: "failed", error }));
+                                    }}
+                                >
+                                    {t("canvas.exportSelected")}
+                                </Button>
+                                <Button size="small" danger disabled={!hydrated} onClick={() => setDeleteIds(visibleSelectedIds)}>
+                                    {t("canvas.deleteSelected")}
+                                </Button>
                             </div>
                         </div>
                     ) : null}
 
                     {!hydrated ? (
-                        <section className="surface-card mt-4 flex min-h-64 items-center justify-center">
+                        <section className="surface-card flex min-h-64 items-center justify-center">
                             <SnapshotStorageStatus kind="projects" />
                         </section>
                     ) : showTrash ? (
                         <>
-                            {unavailableTrashCount ? <p className="mt-4 text-xs text-muted-foreground">{t("canvas.trash.unavailable", { count: unavailableTrashCount })}</p> : null}
-                            {trashProjects.length ? <div className="mt-4 grid grid-cols-1 gap-4 @min-[480px]/workspace:grid-cols-2 @min-[760px]/workspace:grid-cols-3">
-                                {trashProjects.map((item) => <article key={item.id} className="surface-card-interactive flex min-h-40 flex-col justify-between p-4">
-                                    <div>
-                                        <h2 className="typ-heading line-clamp-1">{item.project!.title}</h2>
-                                        <p className="typ-caption mt-2 text-muted-foreground">{t("canvas.project.stats", { nodes: item.project!.nodes.length, connections: item.project!.connections.length })}</p>
-                                        <p className="typ-caption mt-1 text-muted-foreground">{t("canvas.trash.deletedAt", { date: new Date(item.deletedAt).toLocaleString() })}</p>
-                                    </div>
-                                    <div className="mt-5 flex flex-wrap justify-end gap-2">
-                                        <Button icon={<RotateCcw className="size-4" />} onClick={() => void restoreProject(item.id)}>{t("canvas.trash.restore")}</Button>
-                                        <Button danger icon={<Trash2 className="size-4" />} onClick={() => permanentlyDeleteProject(item.id, item.project!.title)}>{t("canvas.trash.permanentDelete")}</Button>
-                                    </div>
-                                </article>)}
-                            </div> : <EmptyState icon={Trash2} title={t("canvas.trash.empty")} className="mt-4" />}
+                            {unavailableTrashCount ? <p className="mb-3 text-xs text-muted-foreground">{t("canvas.trash.unavailable", { count: unavailableTrashCount })}</p> : null}
+                            {trashProjects.length ? (
+                                <div className="grid grid-cols-1 gap-4 @min-[480px]/workspace:grid-cols-2 @min-[760px]/workspace:grid-cols-3 @min-[1120px]/workspace:grid-cols-4">
+                                    {trashProjects.map((item) => (
+                                        <article key={item.id} className="surface-card-interactive flex min-h-40 flex-col justify-between p-4">
+                                            <div>
+                                                <h2 className="typ-heading line-clamp-1">{item.project!.title}</h2>
+                                                <p className="typ-caption mt-2 text-muted-foreground">{t("canvas.project.stats", { nodes: item.project!.nodes.length, connections: item.project!.connections.length })}</p>
+                                                <p className="typ-caption mt-1 text-muted-foreground">{t("canvas.trash.deletedAt", { date: new Date(item.deletedAt).toLocaleString() })}</p>
+                                            </div>
+                                            <div className="mt-5 flex flex-wrap justify-end gap-2">
+                                                <Button size="small" icon={<RotateCcw className="size-3.5" />} onClick={() => void restoreProject(item.id)}>{t("canvas.trash.restore")}</Button>
+                                                <Button size="small" danger icon={<Trash2 className="size-3.5" />} onClick={() => permanentlyDeleteProject(item.id, item.project!.title)}>{t("canvas.trash.permanentDelete")}</Button>
+                                            </div>
+                                        </article>
+                                    ))}
+                                </div>
+                            ) : (
+                                <EmptyState icon={Trash2} title={t("canvas.trash.empty")} />
+                            )}
                         </>
                     ) : (
                         <>
-                            {folderFilter ? (
-                                <div className="mt-4 flex items-center gap-2 text-sm">
-                                    <Button type="text" size="small" icon={<ArrowLeft className="size-3.5" />} onClick={() => setFolderFilter(undefined)}>
-                                        {t("canvas.allFolders")}
-                                    </Button>
-                                    <span className="text-muted-foreground">/</span>
-                                    <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                                        <Folder className="size-4 text-muted-foreground" />
-                                        {folderFilter}
-                                    </span>
-                                </div>
-                            ) : !keyword.trim() && folderCards.length > 0 ? (
-                                <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                            {!folderFilter && !keyword.trim() && folderCards.length > 0 ? (
+                                <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                                     {folderCards.map((folder) => (
                                         <div
                                             key={folder.name}
-                                            className="surface-card-interactive group flex items-center gap-2 rounded-xl border border-border px-3 py-2.5 transition hover:bg-[var(--surface-card-hover)]"
+                                            className="surface-card-interactive group flex items-center gap-2 rounded-xl border border-border/70 px-3 py-2.5 transition hover:bg-[var(--surface-card-hover)]"
                                         >
                                             <button
                                                 type="button"
                                                 onClick={() => setFolderFilter(folder.name)}
                                                 className="focus-ring flex min-w-0 flex-1 items-center gap-3 rounded-md text-left"
                                             >
-                                                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--surface-sunken)] text-muted-foreground">
+                                                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--surface-sunken)] text-muted-foreground">
                                                     <Folder className="size-4" />
                                                 </span>
                                                 <span className="min-w-0 flex-1">
@@ -439,31 +521,53 @@ export default function CanvasPage() {
                                     ))}
                                 </div>
                             ) : null}
-                            {visibleProjects.length ? (
+
+                            {visibleProjects.length > 0 || showCreateCard ? (
                                 viewMode === "list" ? (
-                                    <div className="mt-4 space-y-2">
+                                    <div className="space-y-2">
                                         {visibleProjects.map((project) => (
                                             <CanvasProjectCard key={project.id} project={project} folderNames={folderNames} layout="list" />
                                         ))}
                                     </div>
                                 ) : (
-                                    <div className="mt-4 grid grid-cols-1 gap-4 @min-[480px]/workspace:grid-cols-2 @min-[760px]/workspace:grid-cols-3">
+                                    <div className="grid grid-cols-1 gap-x-5 gap-y-7 @min-[480px]/workspace:grid-cols-2 @min-[760px]/workspace:grid-cols-3 @min-[1120px]/workspace:grid-cols-4">
+                                        {showCreateCard ? (
+                                            <button
+                                                type="button"
+                                                onClick={createAndEnter}
+                                                className="group flex cursor-pointer flex-col text-left"
+                                            >
+                                                <div className="flex aspect-[16/9] w-full flex-col items-center justify-center gap-2 rounded-xl border border-border/70 bg-[var(--surface-card)] text-foreground transition-colors group-hover:border-border group-hover:bg-[var(--surface-card-hover)]">
+                                                    <Plus aria-hidden className="size-5 text-muted-foreground transition-transform group-hover:scale-110 group-hover:text-foreground" />
+                                                    <span className="text-sm font-medium">{t("canvas.startCreating")}</span>
+                                                </div>
+                                                <span className="mt-2.5 px-0.5 text-xs text-muted-foreground">{t("canvas.startCreatingHint")}</span>
+                                            </button>
+                                        ) : null}
                                         {visibleProjects.map((project) => (
-                                            <CanvasProjectCard key={project.id} project={project} folderNames={folderNames} layout="grid" />
+                                            <CanvasProjectCard
+                                                key={project.id}
+                                                project={project}
+                                                folderNames={folderNames}
+                                                layout="grid"
+                                                showFolderBadge={!folderFilter}
+                                            />
                                         ))}
                                     </div>
                                 )
-                            ) : projects.length ? (
-                                <EmptyState icon={keyword.trim() ? Search : Folder} title={t(keyword.trim() ? "canvas.projectNoResults" : "canvas.emptyFolder")} className="mt-4" action={<Button onClick={() => { setKeyword(""); setFolderFilter(undefined); }}>{t("assets.clearFilters")}</Button>} />
                             ) : (
                                 <EmptyState
-                                    icon={Plus}
-                                    title={t("canvas.empty")}
-                                    description={t("canvas.emptyDescription")}
-                                    className="mt-4"
+                                    icon={keyword.trim() ? Search : Folder}
+                                    title={t(keyword.trim() ? "canvas.projectNoResults" : "canvas.emptyFolder")}
                                     action={
-                                        <Button type="primary" icon={<Plus className="size-4" />} onClick={createAndEnter}>
-                                            {t("canvas.create")}
+                                        <Button
+                                            onClick={() => {
+                                                setKeyword("");
+                                                setSearchExpanded(false);
+                                                setFolderFilter(undefined);
+                                            }}
+                                        >
+                                            {t("assets.clearFilters")}
                                         </Button>
                                     }
                                 />

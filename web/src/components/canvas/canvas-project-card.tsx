@@ -1,7 +1,7 @@
-import { Check, Copy, Download, Ellipsis, FolderKanban, Pencil, Trash2, X } from "lucide-react";
+import { Check, Copy, Download, Ellipsis, Folder, Pencil, Trash2, Workflow, X } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { App, Button, Dropdown, Input, Select } from "antd";
+import { App, Button, Dropdown, Input, Select, type MenuProps } from "antd";
 import { useTranslation } from "react-i18next";
 
 import { useSaveNotice } from "@/hooks/use-save-file";
@@ -13,6 +13,15 @@ import { hasAgentUrlBootstrap } from "@/lib/agent/agent-url-bootstrap";
 import { cn } from "@/lib/utils";
 import { ensureImagePreview, getImagePreviewRevision, previewUrlFor, subscribeImagePreviews } from "@/services/image-storage";
 import { CanvasNodeType } from "@/types/canvas";
+
+function formatProjectDate(value: string) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
 
 export function CanvasProjectPreview({ project, compact = false }: { project: CanvasProject; compact?: boolean }) {
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
@@ -26,16 +35,38 @@ export function CanvasProjectPreview({ project, compact = false }: { project: Ca
     return (
         <div
             className={cn(
-                "grid place-items-center overflow-hidden rounded-lg bg-[var(--surface-sunken)] text-muted-foreground",
-                compact ? "h-12 w-20 shrink-0" : "aspect-[16/9] w-full",
+                "grid place-items-center overflow-hidden bg-[var(--surface-card)] text-muted-foreground/70",
+                compact ? "h-12 w-20 shrink-0 rounded-lg border border-border/70" : "aspect-[16/9] w-full",
             )}
         >
-            {src ? <img src={src} alt="" loading="lazy" className="size-full object-cover" /> : <FolderKanban aria-hidden className={compact ? "size-4" : "size-6"} />}
+            {src ? (
+                <img
+                    src={src}
+                    alt=""
+                    loading="lazy"
+                    className={cn(
+                        "size-full object-cover",
+                        !compact && "motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.02]",
+                    )}
+                />
+            ) : (
+                <Workflow aria-hidden className={compact ? "size-4" : "size-6"} />
+            )}
         </div>
     );
 }
 
-export function CanvasProjectCard({ project, folderNames, layout = "grid" }: { project: CanvasProject; folderNames: string[]; layout?: LibraryViewMode }) {
+export function CanvasProjectCard({
+    project,
+    folderNames,
+    layout = "grid",
+    showFolderBadge = true,
+}: {
+    project: CanvasProject;
+    folderNames: string[];
+    layout?: LibraryViewMode;
+    showFolderBadge?: boolean;
+}) {
     const { message } = App.useApp();
     const { i18n, t } = useTranslation();
     const saveNotice = useSaveNotice();
@@ -54,6 +85,7 @@ export function CanvasProjectCard({ project, folderNames, layout = "grid" }: { p
     const setDeleteIds = useCanvasUiStore((state) => state.setDeleteProjectIds);
     const editing = editingId === project.id;
     const selected = selectedIds.includes(project.id);
+    const hasAnySelection = selectedIds.length > 0;
     const open = () => {
         const agentHash = hasAgentUrlBootstrap(window.location.hash) ? window.location.hash : "";
         navigate(`/canvas/${project.id}${searchParams.toString() ? `?${searchParams.toString()}` : ""}${agentHash}`, { replace: Boolean(agentHash) });
@@ -62,8 +94,8 @@ export function CanvasProjectCard({ project, folderNames, layout = "grid" }: { p
         renameProject(project.id, editingTitle);
         stopEditing();
     };
-    const saveFolder = async (folders: string[]) => {
-        moveProjectsToFolder([project.id], folders.at(-1));
+    const saveFolder = async (folder?: string) => {
+        moveProjectsToFolder([project.id], folder);
         try {
             await useCanvasStore.getState().confirmSave();
         } catch {
@@ -80,20 +112,52 @@ export function CanvasProjectCard({ project, folderNames, layout = "grid" }: { p
         }
     };
 
-    const updatedText = new Date(project.updatedAt).toLocaleString(i18n.resolvedLanguage, {
+    const dateText = formatProjectDate(project.updatedAt);
+    const updatedDetail = new Date(project.updatedAt).toLocaleString(i18n.resolvedLanguage, {
         month: "2-digit",
         day: "2-digit",
         hour: "2-digit",
         minute: "2-digit",
     });
+    const statsTooltip = `${t("canvas.project.stats", { nodes: project.nodes.length, connections: project.connections.length })} · ${t("canvas.project.updated", { date: updatedDetail })}`;
 
-    const menuItems = [
+    const folderMenuChildren: NonNullable<MenuProps["items"]> = [
+        ...folderNames.map((folder) => ({
+            key: `folder:${folder}`,
+            icon: project.folder === folder ? <Check className="size-3.5" /> : <Folder className="size-3.5" />,
+            label: folder,
+            onClick: () => void saveFolder(folder),
+        })),
+        ...(project.folder
+            ? [
+                  ...(folderNames.length ? [{ type: "divider" as const }] : []),
+                  {
+                      key: "folder:none",
+                      icon: <X className="size-3.5" />,
+                      label: t("canvas.project.removeFromFolder"),
+                      onClick: () => void saveFolder(undefined),
+                  },
+              ]
+            : []),
+    ];
+
+    const menuItems: NonNullable<MenuProps["items"]> = [
         {
             key: "duplicate",
             icon: <Copy className="size-3.5" />,
             label: t("canvas.project.duplicate"),
             onClick: () => void duplicate(),
         },
+        ...(folderMenuChildren.length
+            ? [
+                  {
+                      key: "folder",
+                      icon: <Folder className="size-3.5" />,
+                      label: t("canvas.project.folder"),
+                      children: folderMenuChildren,
+                  },
+              ]
+            : []),
         {
             key: "export",
             icon: <Download className="size-3.5" />,
@@ -130,7 +194,7 @@ export function CanvasProjectCard({ project, folderNames, layout = "grid" }: { p
                     checked={selected}
                     onClick={(event) => event.stopPropagation()}
                     onChange={(event) => toggleSelected(project.id, event.target.checked)}
-                    className={cn("size-4 shrink-0 accent-foreground transition-opacity", selected ? "opacity-100" : "opacity-60 group-hover:opacity-100 group-focus-within:opacity-100")}
+                    className={cn("size-4 shrink-0 accent-foreground transition-opacity", selected || hasAnySelection ? "opacity-100" : "opacity-60 group-hover:opacity-100 group-focus-within:opacity-100")}
                     aria-label={t("canvas.project.select", { name: project.title })}
                 />
                 <CanvasProjectPreview project={project} compact />
@@ -147,9 +211,7 @@ export function CanvasProjectCard({ project, folderNames, layout = "grid" }: { p
                             }}
                         >
                             <h2 className="typ-body-compact truncate font-medium text-foreground">{project.title}</h2>
-                            <p className="typ-caption mt-0.5 truncate text-muted-foreground">
-                                {t("canvas.project.stats", { nodes: project.nodes.length, connections: project.connections.length })} · {t("canvas.project.updated", { date: updatedText })}
-                            </p>
+                            <p className="typ-caption mt-0.5 truncate text-muted-foreground">{statsTooltip}</p>
                         </button>
                     )}
                 </div>
@@ -163,7 +225,7 @@ export function CanvasProjectCard({ project, folderNames, layout = "grid" }: { p
                         allowClear
                         placeholder={t("canvas.project.addFolder")}
                         value={project.folder ? [project.folder] : []}
-                        onChange={(folders) => void saveFolder(folders)}
+                        onChange={(folders) => void saveFolder(folders.at(-1))}
                         options={folderNames.map((folder) => ({ value: folder, label: folder }))}
                     />
                 </div>
@@ -185,67 +247,82 @@ export function CanvasProjectCard({ project, folderNames, layout = "grid" }: { p
 
     return (
         <article
-            className={cn(
-                "surface-card-interactive group flex min-h-44 cursor-pointer flex-col justify-between p-4 hover:bg-[var(--surface-card-hover)] focus-within:bg-[var(--surface-card-hover)]",
-                selected && "ring-1 ring-inset ring-[var(--ring)]",
-            )}
+            className="group flex cursor-pointer flex-col"
             onClick={() => !editing && open()}
         >
-            <div className="mb-3 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.015] motion-safe:group-focus-within:scale-[1.015]"><CanvasProjectPreview project={project} /></div>
-            <div className="flex items-start gap-3">
-                <input
-                    type="checkbox"
-                    checked={selected}
-                    onClick={(event) => event.stopPropagation()}
-                    onChange={(event) => toggleSelected(project.id, event.target.checked)}
-                    className={cn("mt-1 size-4 accent-foreground transition-opacity", selected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100")}
-                    aria-label={t("canvas.project.select", { name: project.title })}
-                />
-                {editing ? (
-                    <Input className="min-w-0" value={editingTitle} onClick={(event) => event.stopPropagation()} onChange={(event) => setEditingTitle(event.target.value)} onKeyDown={(event) => event.key === "Enter" && saveTitle()} autoFocus />
-                ) : (
-                    <button
-                        type="button"
-                        className="focus-ring min-w-0 cursor-pointer rounded-sm text-left"
-                        onClick={(event) => {
-                            event.stopPropagation();
-                            open();
-                        }}
-                    >
-                        <h2 className="typ-heading line-clamp-1 text-foreground">{project.title}</h2>
-                        <p className="typ-caption mt-2 text-muted-foreground">{t("canvas.project.stats", { nodes: project.nodes.length, connections: project.connections.length })}</p>
-                    </button>
+            <div
+                className={cn(
+                    "relative overflow-hidden rounded-xl border border-border/70 bg-[var(--surface-card)] transition-colors group-hover:border-border",
+                    selected && "ring-2 ring-[var(--ring)] ring-offset-1 ring-offset-background",
                 )}
-            </div>
-            <div className="mt-4 flex flex-wrap items-end justify-between gap-2">
-                <div className="min-w-0 space-y-2">
-                    <p className="typ-caption text-muted-foreground">{t("canvas.project.updated", { date: updatedText })}</p>
-                    <Select
-                        aria-label={t("canvas.project.folder")}
-                        mode="tags"
-                        size="small"
-                        className="w-36"
-                        maxTagCount={1}
-                        allowClear
-                        placeholder={t("canvas.project.addFolder")}
-                        value={project.folder ? [project.folder] : []}
-                        onClick={(event) => event.stopPropagation()}
-                        onChange={(folders) => void saveFolder(folders)}
-                        options={folderNames.map((folder) => ({ value: folder, label: folder }))}
-                    />
-                </div>
-                <div className="flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
-                    {editing ? (
-                        <>
-                            <Button type="text" size="small" shape="circle" icon={<Check className="size-4" />} onClick={saveTitle} aria-label={t("canvas.project.saveName")} />
-                            <Button type="text" size="small" shape="circle" icon={<X className="size-4" />} onClick={stopEditing} aria-label={t("canvas.project.cancelRename")} />
-                        </>
-                    ) : (
-                        <Dropdown trigger={["click"]} menu={{ items: menuItems }}>
-                            <Button type="text" size="small" shape="circle" icon={<Ellipsis className="size-4" />} aria-label={t("common.more")} />
-                        </Dropdown>
+            >
+                <CanvasProjectPreview project={project} />
+                <div
+                    className={cn(
+                        "absolute left-2.5 top-2.5 flex items-center transition-opacity",
+                        selected || hasAnySelection ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
                     )}
+                    onClick={(event) => event.stopPropagation()}
+                >
+                    <label className="grid size-7 cursor-pointer place-items-center rounded-lg border border-border/70 bg-background/80 backdrop-blur-sm">
+                        <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={(event) => toggleSelected(project.id, event.target.checked)}
+                            className="size-3.5 cursor-pointer accent-foreground"
+                            aria-label={t("canvas.project.select", { name: project.title })}
+                        />
+                    </label>
                 </div>
+                <div
+                    className="absolute right-2.5 top-2.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                    onClick={(event) => event.stopPropagation()}
+                >
+                    <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: menuItems }}>
+                        <button
+                            type="button"
+                            aria-label={t("common.more")}
+                            className="grid size-7 cursor-pointer place-items-center rounded-lg border border-border/70 bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-[var(--surface-card-hover)]"
+                        >
+                            <Ellipsis aria-hidden className="size-4" />
+                        </button>
+                    </Dropdown>
+                </div>
+            </div>
+
+            <div className="mt-2.5 min-w-0 px-0.5">
+                {editing ? (
+                    <div className="flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
+                        <Input
+                            size="small"
+                            className="min-w-0 flex-1"
+                            value={editingTitle}
+                            onChange={(event) => setEditingTitle(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter") saveTitle();
+                                if (event.key === "Escape") stopEditing();
+                            }}
+                            autoFocus
+                        />
+                        <Button type="text" size="small" shape="circle" icon={<Check className="size-3.5" />} onClick={saveTitle} aria-label={t("canvas.project.saveName")} />
+                        <Button type="text" size="small" shape="circle" icon={<X className="size-3.5" />} onClick={stopEditing} aria-label={t("canvas.project.cancelRename")} />
+                    </div>
+                ) : (
+                    <>
+                        <h2 className="truncate text-sm font-semibold text-foreground" title={project.title}>
+                            {project.title}
+                        </h2>
+                        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground" title={statsTooltip}>
+                            <span className="shrink-0">{dateText}</span>
+                            {showFolderBadge && project.folder ? (
+                                <span className="inline-flex min-w-0 items-center gap-1 truncate rounded-md bg-[var(--surface-card)] px-1.5 py-0.5 text-muted-foreground">
+                                    <Folder aria-hidden className="size-3 shrink-0" />
+                                    <span className="truncate">{project.folder}</span>
+                                </span>
+                            ) : null}
+                        </div>
+                    </>
+                )}
             </div>
         </article>
     );

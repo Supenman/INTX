@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Modal, Progress, Tag, Timeline, App as AntApp, Button } from "antd";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -18,12 +18,20 @@ function releaseTypeLabel(type: string, t: TFunction) {
     return key ? t(`version.types.${key}`) : type;
 }
 
+export type VersionTriggerContext = {
+    openReleaseModal: () => void;
+    currentVersion: string;
+    hasNewVersion: boolean;
+    updatable: boolean;
+};
+
 type VersionReleaseModalProps = {
     className?: string;
     style?: CSSProperties;
+    renderTrigger?: (ctx: VersionTriggerContext) => ReactNode;
 };
 
-export function VersionReleaseModal({ className, style }: VersionReleaseModalProps) {
+export function VersionReleaseModal({ className, style, renderTrigger }: VersionReleaseModalProps) {
     const { t } = useTranslation();
     const { message, modal } = AntApp.useApp();
     const { open, setOpen, openReleaseModal, currentVersion, latestVersion, releases, checking, hasNewVersion, checkLatestRelease, updatable, updatableVersion, updateError, installing, progress, installUpdate } = useVersionCheck();
@@ -47,18 +55,22 @@ export function VersionReleaseModal({ className, style }: VersionReleaseModalPro
 
     return (
         <>
-            <button
-                type="button"
-                className={cn("shrink-0 cursor-pointer text-xs font-medium text-muted-foreground transition duration-150 hover:text-foreground", className)}
-                style={style}
-                onClick={openReleaseModal}
-                title={t("version.viewUpdates")}
-            >
-                <span className="relative inline-flex">
-                    {currentVersion}
-                    {hasNewVersion ? <span className="absolute -right-1.5 -top-1 size-1.5 rounded-full bg-green-500" /> : null}
-                </span>
-            </button>
+            {renderTrigger ? (
+                renderTrigger({ openReleaseModal, currentVersion, hasNewVersion, updatable })
+            ) : (
+                <button
+                    type="button"
+                    className={cn("shrink-0 cursor-pointer text-xs font-medium text-muted-foreground transition duration-150 hover:text-foreground", className)}
+                    style={style}
+                    onClick={openReleaseModal}
+                    title={t("version.viewUpdates")}
+                >
+                    <span className="relative inline-flex">
+                        {currentVersion}
+                        {hasNewVersion ? <span className="absolute -right-1.5 -top-1 size-1.5 rounded-full bg-green-500" /> : null}
+                    </span>
+                </button>
+            )}
             <Modal destroyOnHidden title={t("version.title")} open={open} width={680} centered footer={null} onCancel={() => setOpen(false)}>
                 <div className="mb-5 grid grid-cols-2 gap-3">
                     <div className="rounded-[var(--r-lg)] border border-border p-3">
