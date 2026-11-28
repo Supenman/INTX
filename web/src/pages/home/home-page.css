@@ -1,37 +1,35 @@
-/* 首页氛围点阵与骨架屏动效（纯设计令牌，零裸色值） */
-.intx-home-hero {
+/* 首页开放式点阵氛围与骨架屏动效（纯设计令牌，零裸色值） */
+.intx-home-stage {
     position: relative;
-    overflow: hidden;
-    background: var(--surface-sunken);
 }
 
 .intx-home-dot-grid {
     position: absolute;
-    inset: 0;
+    inset: -24px -16px -12px;
     pointer-events: none;
-    background-image: radial-gradient(circle, color-mix(in srgb, var(--foreground) 14%, transparent) 1px, transparent 1.4px);
-    background-size: 20px 20px;
-    mask-image: radial-gradient(ellipse 80% 75% at 50% 45%, var(--foreground) 35%, transparent 100%);
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--foreground) 15%, transparent) 1px, transparent 1.4px);
+    background-size: 22px 22px;
+    mask-image: radial-gradient(ellipse 68% 72% at 50% 42%, var(--foreground) 18%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 68% 72% at 50% 42%, var(--foreground) 18%, transparent 100%);
 }
 
 .intx-home-dot-glow {
     position: absolute;
     left: 50%;
-    top: 38%;
-    width: 680px;
-    height: 680px;
-    margin: -340px 0 0 -340px;
+    top: 34%;
+    width: 640px;
+    height: 420px;
+    margin: -210px 0 0 -320px;
     border-radius: var(--r-full);
     pointer-events: none;
     background: radial-gradient(
-        circle,
-        transparent 18%,
-        color-mix(in srgb, var(--foreground) 7%, transparent) 46%,
-        color-mix(in srgb, var(--foreground) 12%, transparent) 56%,
-        transparent 74%
+        ellipse,
+        color-mix(in srgb, var(--foreground) 9%, transparent) 0%,
+        color-mix(in srgb, var(--foreground) 3%, transparent) 48%,
+        transparent 75%
     );
-    opacity: 0.22;
-    animation: intx-home-ripple 3.6s cubic-bezier(0.33, 0, 0.2, 1) 1 forwards;
+    opacity: 0.45;
+    animation: intx-home-ripple 2.4s cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
 }
 
 .intx-home-skeleton {
@@ -48,13 +46,10 @@
 @keyframes intx-home-ripple {
     0% {
         opacity: 0;
-        transform: scale(0.22);
-    }
-    35% {
-        opacity: 0.34;
+        transform: scale(0.75);
     }
     100% {
-        opacity: 0.2;
+        opacity: 0.45;
         transform: scale(1);
     }
 }

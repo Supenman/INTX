@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [体验] 主页视觉重构与项目库画廊风格统一：移除顶部 Agent 主舞台厚重外框改为开放式径向点阵氛围，示例提示词收口为三列对称卡片，中段精简为 5 项纯净创作入口（自由画布 / 图片 / 视频 / 音频 / 剪辑台，去掉与左侧栏重复的「项目」「资产」），底部「最近项目」升级为与项目库一致的 16:9 无外框极简画廊卡片，未配模型引导直达插件中心。
+
 - [架构/功能] 落地完整的 INTX 声明式模型协议插件体系（`intx.protocol/v1`）：在领域层新增零 IO 协议清单规范与表达式求值引擎（`protocol-manifest.ts` / `protocol-template.ts`），服务层新增基于唯一出口 `provider-transport.ts` 的通用协议执行器（`protocol-executor.ts`，支持同步/异步轮询、文本/图片/视频/音频四模态与视频任务台账断点续查），内置 16 套纯 JSON 声明式主流厂商协议（Anthropic Messages、OpenAI Chat、DashScope Qwen/Wan、MiniMax Text/Image/Hailuo/T2A、火山方舟 Seedream/Seedance、可灵 Kling 图片/视频、BFL FLUX、Vidu、OpenAI Audio）；打通插件中心四模态协议开关/一键填 Key 接入/JSON 导入导出/远程清单热更新，以及模型配置抽屉的动态协议选择（新增 11 项契约单测，总计 93 文件 / 970 用例全过，`structure-budget` 收敛至 4,515）。
 
 - [功能] 新增侧边栏「插件中心」（`/plugins`）统一工作台入口：收口展示画布节点插件（官方注册表一键安装/更新/启停/卸载、本地与第三方 URL 安装）、主流服务商渠道一键预设（OpenAI、Gemini、DeepSeek、SiliconFlow、ModelScope、OpenRouter、RunningHub，填一个 API Key 自动写入地址与推荐模型）与自定义协议脚本（支持导出不含 Key 的 `.json` 渠道预设包与粘贴/上传导入），同步接入 `Ctrl+K` 命令面板。
