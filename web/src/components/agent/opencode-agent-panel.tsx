@@ -14,7 +14,7 @@ import { activateAgentClient, createOpencodeThread, deleteOpencodeThread, fetchO
 import type { AgentSkillSummary } from "@/services/api/canvas-agent";
 import { useAgentSkillStore } from "@/stores/use-agent-skill-store";
 import { useAgentStore, type AgentCanvasContext, type AgentCanvasReference, type AgentChatItem } from "@/stores/use-agent-store";
-import { useConfigStore } from "@/stores/use-config-store";
+import { decodeChannelModel, useConfigStore } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { AgentChatTimeline, AgentUsageBar } from "./agent-chat";
 import { AgentChatComposer } from "./agent-chat-composer";
@@ -98,6 +98,7 @@ export function OpencodeAgentPanel() {
     const [modelsUnavailable, setModelsUnavailable] = useState(false);
     const [modelsError, setModelsError] = useState("");
     const configChannels = useConfigStore((state) => state.config.channels);
+    const assistantModel = useConfigStore((state) => state.config.assistantModel);
     const proxyEnabled = useConfigStore((state) => state.config.proxyEnabled);
     const proxyUrl = useConfigStore((state) => state.config.proxyUrl);
     const [modelsReloadTick, setModelsReloadTick] = useState(0);
@@ -339,12 +340,28 @@ export function OpencodeAgentPanel() {
                     return;
                 }
                 const saved = typeof window === "undefined" ? "" : localStorage.getItem("canvas-agent-opencode-model") || "";
-                const current = models.find((item) => item.id === saved)?.id || (data.defaultId && models.some((item) => item.id === data.defaultId) ? data.defaultId : "") || models[0].id;
+                const lastAppliedAssistant = typeof window === "undefined" ? "" : localStorage.getItem("canvas-agent-assistant-model-applied") || "";
+                const trimmedAssistant = (assistantModel || "").trim();
+                const decodedAssistant = trimmedAssistant ? decodeChannelModel(trimmedAssistant) : null;
+                const assistantMatch = decodedAssistant
+                    ? models.find((item) => item.modelID === decodedAssistant.model && (item.providerID === decodedAssistant.channelId || item.providerID.includes(decodedAssistant.channelId)))?.id
+                        || models.find((item) => item.modelID === decodedAssistant.model || item.id === decodedAssistant.model || item.id.endsWith(`/${decodedAssistant.model}`))?.id
+                        || ""
+                    : "";
+                const savedMatch = models.find((item) => item.id === saved)?.id || "";
+                const defaultMatch = data.defaultId && models.some((item) => item.id === data.defaultId) ? data.defaultId : "";
+                const assistantChanged = trimmedAssistant !== lastAppliedAssistant;
+                const current = assistantChanged
+                    ? (trimmedAssistant ? assistantMatch || savedMatch || defaultMatch || models[0].id : defaultMatch || models[0].id)
+                    : savedMatch || assistantMatch || defaultMatch || models[0].id;
                 setOpencodeModels(models);
                 setOpencodeModel(current);
                 setModelsUnavailable(false);
                 setModelsError("");
-                localStorage.setItem("canvas-agent-opencode-model", current);
+                if (typeof window !== "undefined") {
+                    localStorage.setItem("canvas-agent-opencode-model", current);
+                    localStorage.setItem("canvas-agent-assistant-model-applied", trimmedAssistant);
+                }
             })
             .catch((error) => {
                 if (disposed) return;
@@ -357,7 +374,7 @@ export function OpencodeAgentPanel() {
         return () => {
             disposed = true;
         };
-    }, [addEventLog, configChannels, connected, endpoint, modelsReloadTick, proxyEnabled, proxyUrl, token]);
+    }, [addEventLog, assistantModel, configChannels, connected, endpoint, modelsReloadTick, proxyEnabled, proxyUrl, token]);
 
     // 画布变化只更新 ref，并按 300ms 节流回报，避免拖动时整块面板重渲染。
     useEffect(() => {

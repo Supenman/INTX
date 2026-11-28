@@ -387,10 +387,10 @@ export default function AssetsPage() {
                 }}
             >
                 {draggingFiles ? (
-                    <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/75 backdrop-blur-sm">
-                        <div className="rounded-2xl border-2 border-dashed border-primary bg-[var(--surface-card)] px-8 py-6 text-center shadow-lg">
-                            <Upload className="mx-auto size-7 text-primary" />
-                            <p className="mt-2 text-sm font-medium text-foreground">{t("assets.dropHint")}</p>
+                    <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/70 backdrop-blur-md">
+                        <div className="rounded-2xl border border-dashed border-border/80 bg-[var(--surface-card)]/90 px-10 py-8 text-center shadow-2xl">
+                            <Upload className="mx-auto size-7 text-foreground/80" />
+                            <p className="mt-2.5 text-sm font-medium text-foreground">{t("assets.dropHint")}</p>
                         </div>
                     </div>
                 ) : null}
@@ -526,8 +526,8 @@ export default function AssetsPage() {
                     ) : null}
 
                     {selectedAssets.length > 0 && (
-                        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-[var(--surface-card)] px-3 py-2">
-                            <span className="mr-auto text-sm font-medium" aria-live="polite">{t("assets.selectedCount", { count: selectedAssets.length })}</span>
+                        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-[var(--surface-card)]/85 px-3.5 py-2 backdrop-blur-sm">
+                            <span className="mr-auto text-xs font-medium text-foreground" aria-live="polite">{t("assets.selectedCount", { count: selectedAssets.length })}</span>
                             <Button size="small" type="text" onClick={() => setSelectedIds(new Set())}>{t("assets.clearSelection")}</Button>
                             <Button size="small" loading={exportPending} onClick={() => void exportAssetSelection(selectedAssets)}>{t("assets.exportSelected")}</Button>
                             <Button size="small" danger onClick={() => setDeletingAssets(selectedAssets)}>{t("assets.deleteSelected")}</Button>

@@ -96,7 +96,7 @@ export function Minimap({ nodes, selectedNodeIds, viewport, viewportSize, onView
     };
 
     return (
-        <div className="absolute bottom-24 left-6 z-50 overflow-hidden rounded-lg border shadow-2xl backdrop-blur-sm" style={{ width, height, background: theme.toolbar.panel, borderColor: theme.toolbar.border }} data-canvas-no-zoom onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+        <div className="absolute bottom-16 left-4 z-50 overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl" style={{ width, height, background: `color-mix(in srgb, ${theme.toolbar.panel} 90%, transparent)`, borderColor: theme.toolbar.border }} data-canvas-no-zoom onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
             <div
                 ref={containerRef}
                 className="relative h-full w-full touch-none cursor-crosshair"
@@ -134,7 +134,7 @@ export function Minimap({ nodes, selectedNodeIds, viewport, viewportSize, onView
                         />
                     );
                 })}
-                <div className="pointer-events-none absolute border" style={{ left: viewportRect.x, top: viewportRect.y, width: viewportRect.w, height: viewportRect.h, borderColor: theme.node.activeStroke, background: `${theme.node.activeStroke}18` }} />
+                <div className="pointer-events-none absolute rounded-sm border" style={{ left: viewportRect.x, top: viewportRect.y, width: viewportRect.w, height: viewportRect.h, borderColor: theme.node.activeStroke, background: `${theme.node.activeStroke}18` }} />
             </div>
         </div>
     );

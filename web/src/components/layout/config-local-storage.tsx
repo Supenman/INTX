@@ -136,7 +136,7 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
     return (
         <div className="space-y-4">
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <section className="flex flex-col justify-between rounded-[var(--r-lg)] border border-border bg-[var(--surface-card)] p-4">
+                <section className="flex flex-col justify-between rounded-2xl border border-border/70 bg-[var(--surface-card)]/70 p-5">
                     <div>
                         <div className="flex items-center gap-2 text-sm font-semibold">
                             <FolderUp className="size-4" />
@@ -154,7 +154,7 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
                     </div>
                 </section>
 
-                <section className="flex flex-col justify-between rounded-[var(--r-lg)] border border-border bg-[var(--surface-card)] p-4">
+                <section className="flex flex-col justify-between rounded-2xl border border-border/70 bg-[var(--surface-card)]/70 p-5">
                     <div>
                         <div className="flex items-center gap-2 text-sm font-semibold">
                             <Archive className="size-4" />
@@ -186,7 +186,7 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
                 </div>
             ) : null}
 
-            <section className="rounded-[var(--r-lg)] border border-border bg-[var(--surface-card)] p-4">
+            <section className="rounded-2xl border border-border/70 bg-[var(--surface-card)]/70 p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <div className="flex items-center gap-2 text-sm font-semibold">
@@ -227,17 +227,17 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
             </section>
 
             {usage?.databases.map((database) => (
-                <section key={database.name} className="overflow-hidden rounded-[var(--r-lg)] border border-border bg-[var(--surface-card)]">
-                    <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+                <section key={database.name} className="overflow-hidden rounded-2xl border border-border/70 bg-[var(--surface-card)]/70">
+                    <div className="flex items-center justify-between gap-3 border-b border-border/60 px-5 py-3.5">
                         <div className="min-w-0">
                             <div className="truncate text-sm font-semibold">{t("config.localStorage.mainDatabase")}</div>
                             <div className="mt-0.5 truncate text-xs text-muted-foreground">{t("config.localStorage.mainDatabaseHint")}</div>
                         </div>
                         <div className="shrink-0 text-sm font-medium tabular-nums">{formatStorageBytes(database.bytes)}</div>
                     </div>
-                    <div className="divide-y divide-border">
+                    <div className="divide-y divide-border/60">
                         {database.stores.map((store) => (
-                            <div key={store.name} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 px-4 py-3 text-sm">
+                            <div key={store.name} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 px-5 py-3 text-sm">
                                 <div className="min-w-0 truncate font-medium">{storeLabel(store.name, t)}</div>
                                 <div className="text-right text-xs text-muted-foreground tabular-nums">{t("config.localStorage.records", { count: store.records })}</div>
                                 <div className="w-20 text-right font-medium tabular-nums">{formatStorageBytes(store.bytes)}</div>
@@ -252,7 +252,7 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
 
 function StorageMetric({ icon, label, value, hint }: { icon: ReactNode; label: string; value: string; hint: string }) {
     return (
-        <div className="rounded-lg bg-[var(--surface-sunken)] p-3">
+        <div className="rounded-xl bg-[var(--surface-sunken)]/80 px-4 py-3.5">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">{icon}{label}</div>
             <div className="mt-2 text-xl font-semibold tabular-nums">{value}</div>
             <div className="mt-1 typ-label text-muted-foreground">{hint}</div>
