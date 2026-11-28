@@ -2,7 +2,6 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, RefObject
 import { useEffect, useRef, useState } from "react";
 import { Button, Modal, Switch } from "antd";
 import {
-    Cable,
     Check,
     CircleDot,
     Clock,
@@ -12,7 +11,6 @@ import {
     Hand,
     Info,
     Keyboard,
-    LocateFixed,
     Moon,
     MousePointer2,
     Palette,
@@ -42,11 +40,9 @@ export function CanvasToolbar({
     selectedCount,
     canvasTool,
     backgroundMode,
-    snapToGrid,
     showImageInfo,
     addMenuActive,
     onOpenCreateMenu,
-    onOpenAssets,
     onOpenHistory,
     onAddGroup,
     onAddExtensionNode,
@@ -54,9 +50,7 @@ export function CanvasToolbar({
     onClear,
     onCanvasToolChange,
     onBackgroundModeChange,
-    onSnapToGridChange,
     onShowImageInfoChange,
-    onFitCanvas,
 }: {
     selectedCount: number;
     canvasTool: "select" | "pan";
@@ -214,29 +208,6 @@ export function CanvasToolbar({
                 >
                     {canvasTool === "select" ? <MousePointer2 className="size-4" /> : <Hand className="size-4" />}
                 </ToolbarButton>
-
-                {onOpenAssets ? (
-                    <>
-                        <Divider theme={theme} />
-                        <ToolbarButton
-                            id="tool-assets"
-                            label={t("canvas.assetManager")}
-                            hovered={hovered}
-                            hoverStyle={hoverStyle}
-                            wrapRef={wrapRef}
-                            onTipX={setTipX}
-                            onHover={setHovered}
-                            onClick={() => {
-                                setToolMenuOpen(false);
-                                setAppearanceOpen(false);
-                                setExtensionsOpen(false);
-                                onOpenAssets();
-                            }}
-                        >
-                            <Cable className="size-4" />
-                        </ToolbarButton>
-                    </>
-                ) : null}
 
                 <Divider theme={theme} />
 
@@ -462,10 +433,6 @@ export function CanvasToolbar({
 
                     <div className="mt-2.5 space-y-1.5">
                         <div className="flex items-center justify-between gap-3 rounded-xl px-3 py-2" style={{ background: theme.node.fill }}>
-                            <span className="text-xs font-medium">{t("canvas.toolbar.snapToGrid", { size: 16 })}</span>
-                            <Switch size="small" checked={snapToGrid} onChange={onSnapToGridChange} aria-label={t("canvas.toolbar.snapToGrid", { size: 16 })} />
-                        </div>
-                        <div className="flex items-center justify-between gap-3 rounded-xl px-3 py-2" style={{ background: theme.node.fill }}>
                             <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium">
                                 <Info className="size-3.5 opacity-70" />
                                 <span className="truncate">{t("canvas.toolbar.imageInfo")}</span>
@@ -475,18 +442,6 @@ export function CanvasToolbar({
                     </div>
 
                     <div className="mt-2.5 flex items-center gap-1 border-t pt-2" style={{ borderColor: theme.toolbar.border }}>
-                        <button
-                            type="button"
-                            className="flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs transition hover:bg-[var(--surface-card-hover)]"
-                            style={{ color: theme.node.muted }}
-                            onClick={() => {
-                                setAppearanceOpen(false);
-                                onFitCanvas();
-                            }}
-                        >
-                            <LocateFixed className="size-3.5 shrink-0" />
-                            <span>{t("canvas.toolbar.fitAll")}</span>
-                        </button>
                         <button
                             type="button"
                             className="flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs transition hover:bg-[var(--surface-card-hover)]"
@@ -675,7 +630,6 @@ function DockTip({ label, x, theme }: { label: string; x: number; theme: CanvasT
 function toolLabel(id: string, t: (key: string) => string) {
     if (id === "tool-add-node") return t("canvas.toolbar.addNode");
     if (id === "tool-mode") return t("canvas.toolbar.select");
-    if (id === "tool-assets") return t("canvas.assetManager");
     if (id === "tool-style") return t("canvas.toolbar.appearance");
     if (id === "tool-history") return t("canvas.generationHistory.entry");
     if (id === "tool-shortcuts") return t("canvas.shortcuts");
