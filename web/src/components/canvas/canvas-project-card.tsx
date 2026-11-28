@@ -1,5 +1,5 @@
-import { Check, Copy, Download, Ellipsis, Folder, Pencil, Trash2, Workflow, X } from "lucide-react";
-import { useEffect, useSyncExternalStore } from "react";
+import { Check, Copy, Download, Ellipsis, Folder, FolderOpen, ImagePlus, Pencil, RotateCcw, Trash2, Workflow, X } from "lucide-react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { App, Button, Dropdown, Input, Select, type MenuProps } from "antd";
 import { useTranslation } from "react-i18next";
@@ -11,7 +11,7 @@ import { exportCanvasProjects } from "@/lib/canvas/canvas-export";
 import { buildDuplicateProjectInput, type LibraryViewMode } from "@/lib/canvas/project-library";
 import { hasAgentUrlBootstrap } from "@/lib/agent/agent-url-bootstrap";
 import { cn } from "@/lib/utils";
-import { ensureImagePreview, getImagePreviewRevision, previewUrlFor, subscribeImagePreviews } from "@/services/image-storage";
+import { ensureImagePreview, getImagePreviewRevision, previewUrlFor, subscribeImagePreviews, uploadImage } from "@/services/image-storage";
 import { CanvasNodeType } from "@/types/canvas";
 
 function formatProjectDate(value: string) {
@@ -25,12 +25,12 @@ function formatProjectDate(value: string) {
 
 export function CanvasProjectPreview({ project, compact = false }: { project: CanvasProject; compact?: boolean }) {
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
-    const cover = project.nodes.find((node) => node.type === CanvasNodeType.Image && (node.metadata?.storageKey || node.metadata?.content))?.metadata;
-    const storageKey = cover?.storageKey;
+    const nodeCover = project.nodes.find((node) => node.type === CanvasNodeType.Image && (node.metadata?.storageKey || node.metadata?.content))?.metadata;
+    const storageKey = project.coverStorageKey || nodeCover?.storageKey;
     useEffect(() => {
         if (storageKey) void ensureImagePreview(storageKey).catch(() => {});
     }, [storageKey]);
-    const src = previewUrlFor(storageKey) || (cover?.content?.startsWith("image:") ? undefined : cover?.content);
+    const src = previewUrlFor(storageKey) || (!project.coverStorageKey && nodeCover?.content && !nodeCover.content.startsWith("image:") ? nodeCover.content : undefined);
 
     return (
         <div
@@ -72,7 +72,9 @@ export function CanvasProjectCard({
     const saveNotice = useSaveNotice();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
+    const coverInputRef = useRef<HTMLInputElement>(null);
     const renameProject = useCanvasStore((state) => state.renameProject);
+    const setProjectCover = useCanvasStore((state) => state.setProjectCover);
     const importProject = useCanvasStore((state) => state.importProject);
     const moveProjectsToFolder = useCanvasStore((state) => state.moveProjectsToFolder);
     const selectedIds = useCanvasUiStore((state) => state.selectedProjectIds);
@@ -102,6 +104,28 @@ export function CanvasProjectCard({
             message.error(t("canvas.project.folderSaveFailed"));
         }
     };
+    const handleCoverUpload = async (file?: File) => {
+        if (!file) return;
+        try {
+            const uploaded = await uploadImage(file);
+            setProjectCover(project.id, uploaded.storageKey);
+            await useCanvasStore.getState().confirmSave();
+            message.success(t("canvas.project.coverUpdated"));
+        } catch {
+            message.error(t("canvas.project.coverUpdateFailed"));
+        } finally {
+            if (coverInputRef.current) coverInputRef.current.value = "";
+        }
+    };
+    const resetCover = async () => {
+        setProjectCover(project.id, undefined);
+        try {
+            await useCanvasStore.getState().confirmSave();
+            message.success(t("canvas.project.coverReset"));
+        } catch {
+            message.error(t("canvas.project.coverUpdateFailed"));
+        }
+    };
     const duplicate = async () => {
         importProject(buildDuplicateProjectInput(project, t("canvas.project.copySuffix")));
         try {
@@ -121,48 +145,40 @@ export function CanvasProjectCard({
     });
     const statsTooltip = `${t("canvas.project.stats", { nodes: project.nodes.length, connections: project.connections.length })} · ${t("canvas.project.updated", { date: updatedDetail })}`;
 
-    const folderMenuChildren: NonNullable<MenuProps["items"]> = [
-        ...folderNames.map((folder) => ({
-            key: `folder:${folder}`,
-            icon: project.folder === folder ? <Check className="size-3.5" /> : <Folder className="size-3.5" />,
-            label: folder,
-            onClick: () => void saveFolder(folder),
-        })),
-        ...(project.folder
-            ? [
-                  ...(folderNames.length ? [{ type: "divider" as const }] : []),
-                  {
-                      key: "folder:none",
-                      icon: <X className="size-3.5" />,
-                      label: t("canvas.project.removeFromFolder"),
-                      onClick: () => void saveFolder(undefined),
-                  },
-              ]
-            : []),
-    ];
+    const folderMenuChildren: NonNullable<MenuProps["items"]> = folderNames.length
+        ? [
+              ...folderNames.map((folder) => ({
+                  key: `folder:${folder}`,
+                  icon: project.folder === folder ? <Check className="size-3.5" /> : <Folder className="size-3.5" />,
+                  label: folder,
+                  onClick: () => void saveFolder(folder),
+              })),
+              ...(project.folder
+                  ? [
+                        { type: "divider" as const },
+                        {
+                            key: "folder:none",
+                            icon: <X className="size-3.5" />,
+                            label: t("canvas.project.removeFromFolder"),
+                            onClick: () => void saveFolder(undefined),
+                        },
+                    ]
+                  : []),
+          ]
+        : [
+              {
+                  key: "folder:empty",
+                  disabled: true,
+                  label: t("canvas.project.noFoldersYet"),
+              },
+          ];
 
     const menuItems: NonNullable<MenuProps["items"]> = [
         {
-            key: "duplicate",
-            icon: <Copy className="size-3.5" />,
-            label: t("canvas.project.duplicate"),
-            onClick: () => void duplicate(),
-        },
-        ...(folderMenuChildren.length
-            ? [
-                  {
-                      key: "folder",
-                      icon: <Folder className="size-3.5" />,
-                      label: t("canvas.project.folder"),
-                      children: folderMenuChildren,
-                  },
-              ]
-            : []),
-        {
-            key: "export",
-            icon: <Download className="size-3.5" />,
-            label: t("canvas.project.export"),
-            onClick: () => void exportCanvasProjects([project], project.title || t("canvas.title")).then(saveNotice).catch((error) => saveNotice({ status: "failed", error })),
+            key: "open",
+            icon: <FolderOpen className="size-3.5" />,
+            label: t("canvas.project.open"),
+            onClick: () => open(),
         },
         {
             key: "rename",
@@ -170,25 +186,71 @@ export function CanvasProjectCard({
             label: t("canvas.project.rename"),
             onClick: () => startEditing(project.id, project.title),
         },
+        {
+            key: "cover",
+            icon: <ImagePlus className="size-3.5" />,
+            label: t("canvas.project.changeCover"),
+            onClick: () => coverInputRef.current?.click(),
+        },
+        ...(project.coverStorageKey
+            ? [
+                  {
+                      key: "reset-cover",
+                      icon: <RotateCcw className="size-3.5" />,
+                      label: t("canvas.project.resetCover"),
+                      onClick: () => void resetCover(),
+                  },
+              ]
+            : []),
+        {
+            key: "duplicate",
+            icon: <Copy className="size-3.5" />,
+            label: t("canvas.project.duplicate"),
+            onClick: () => void duplicate(),
+        },
+        {
+            key: "export",
+            icon: <Download className="size-3.5" />,
+            label: t("canvas.project.exportProject"),
+            onClick: () => void exportCanvasProjects([project], project.title || t("canvas.title")).then(saveNotice).catch((error) => saveNotice({ status: "failed", error })),
+        },
+        {
+            key: "folder",
+            icon: <Folder className="size-3.5" />,
+            label: t("canvas.project.moveToFolderMenu"),
+            children: folderMenuChildren,
+        },
         { type: "divider" as const },
         {
             key: "delete",
             danger: true,
             icon: <Trash2 className="size-3.5" />,
-            label: t("canvas.project.delete"),
+            label: t("canvas.project.deleteProject"),
             onClick: () => setDeleteIds([project.id]),
         },
     ];
+
+    const hiddenCoverInput = (
+        <input
+            ref={coverInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onClick={(event) => event.stopPropagation()}
+            onChange={(event) => void handleCoverUpload(event.target.files?.[0])}
+        />
+    );
 
     if (layout === "list") {
         return (
             <article
                 className={cn(
                     "surface-card-interactive group flex cursor-pointer items-center gap-3 px-3.5 py-2.5 hover:bg-[var(--surface-card-hover)] focus-within:bg-[var(--surface-card-hover)]",
-                    selected && "ring-1 ring-inset ring-[var(--ring)]",
+                    selected && "bg-[var(--surface-card-hover)]",
                 )}
                 onClick={() => !editing && open()}
             >
+                {hiddenCoverInput}
                 <input
                     type="checkbox"
                     checked={selected}
@@ -250,10 +312,11 @@ export function CanvasProjectCard({
             className="group flex cursor-pointer flex-col"
             onClick={() => !editing && open()}
         >
+            {hiddenCoverInput}
             <div
                 className={cn(
-                    "relative overflow-hidden rounded-xl border border-border/70 bg-[var(--surface-card)] transition-colors group-hover:border-border",
-                    selected && "ring-2 ring-[var(--ring)] ring-offset-1 ring-offset-background",
+                    "relative overflow-hidden rounded-xl border bg-[var(--surface-card)] transition-colors",
+                    selected ? "border-foreground/35" : "border-border/60 group-hover:border-border",
                 )}
             >
                 <CanvasProjectPreview project={project} />
@@ -264,7 +327,7 @@ export function CanvasProjectCard({
                     )}
                     onClick={(event) => event.stopPropagation()}
                 >
-                    <label className="grid size-7 cursor-pointer place-items-center rounded-lg border border-border/70 bg-background/80 backdrop-blur-sm">
+                    <label className="grid size-6 cursor-pointer place-items-center rounded-md border border-border/70 bg-background/80 backdrop-blur-sm">
                         <input
                             type="checkbox"
                             checked={selected}
@@ -274,25 +337,11 @@ export function CanvasProjectCard({
                         />
                     </label>
                 </div>
-                <div
-                    className="absolute right-2.5 top-2.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-                    onClick={(event) => event.stopPropagation()}
-                >
-                    <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: menuItems }}>
-                        <button
-                            type="button"
-                            aria-label={t("common.more")}
-                            className="grid size-7 cursor-pointer place-items-center rounded-lg border border-border/70 bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-[var(--surface-card-hover)]"
-                        >
-                            <Ellipsis aria-hidden className="size-4" />
-                        </button>
-                    </Dropdown>
-                </div>
             </div>
 
-            <div className="mt-2.5 min-w-0 px-0.5">
+            <div className="mt-2.5 flex min-w-0 items-start justify-between gap-2 px-0.5">
                 {editing ? (
-                    <div className="flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
+                    <div className="flex min-w-0 flex-1 items-center gap-1" onClick={(event) => event.stopPropagation()}>
                         <Input
                             size="small"
                             className="min-w-0 flex-1"
@@ -309,17 +358,33 @@ export function CanvasProjectCard({
                     </div>
                 ) : (
                     <>
-                        <h2 className="truncate text-sm font-semibold text-foreground" title={project.title}>
-                            {project.title}
-                        </h2>
-                        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground" title={statsTooltip}>
-                            <span className="shrink-0">{dateText}</span>
-                            {showFolderBadge && project.folder ? (
-                                <span className="inline-flex min-w-0 items-center gap-1 truncate rounded-md bg-[var(--surface-card)] px-1.5 py-0.5 text-muted-foreground">
-                                    <Folder aria-hidden className="size-3 shrink-0" />
-                                    <span className="truncate">{project.folder}</span>
-                                </span>
-                            ) : null}
+                        <div className="min-w-0 flex-1">
+                            <h2 className="truncate text-sm font-semibold text-foreground" title={project.title}>
+                                {project.title}
+                            </h2>
+                            <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground" title={statsTooltip}>
+                                <span className="shrink-0">{dateText}</span>
+                                {showFolderBadge && project.folder ? (
+                                    <span className="inline-flex min-w-0 items-center gap-1 truncate rounded-md bg-[var(--surface-card)] px-1.5 py-0.5 text-muted-foreground">
+                                        <Folder aria-hidden className="size-3 shrink-0" />
+                                        <span className="truncate">{project.folder}</span>
+                                    </span>
+                                ) : null}
+                            </div>
+                        </div>
+                        <div
+                            className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                            onClick={(event) => event.stopPropagation()}
+                        >
+                            <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: menuItems }}>
+                                <button
+                                    type="button"
+                                    aria-label={t("common.more")}
+                                    className="focus-ring grid size-7 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--surface-card-hover)] hover:text-foreground"
+                                >
+                                    <Ellipsis aria-hidden className="size-4" />
+                                </button>
+                            </Dropdown>
                         </div>
                     </>
                 )}

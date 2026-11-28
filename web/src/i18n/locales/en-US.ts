@@ -293,6 +293,7 @@ export default {
         selectAllVisible: "Select visible",
         clearSelection: "Clear selection",
         resultCount: "{{count}} projects",
+        selectedCount: "{{count}} selected",
         projectNoResults: "No matching canvases",
         moveToFolder: "Move selected to folder",
         import: "Import canvas",
@@ -339,7 +340,7 @@ export default {
             themeMode: "Theme", light: "Light", dark: "Dark", gridStyle: "Grid style", dots: "Dots", lines: "Lines", blank: "Blank", snapToGrid: "Snap to grid ({{size}}px)", imageInfo: "Image info",
         },
         project: {
-            removeFromFolder: "Remove from folder",
+            open: "Open", changeCover: "Change cover", resetCover: "Reset cover", coverUpdated: "Project cover updated", coverReset: "Restored default cover", coverUpdateFailed: "Failed to save cover", exportProject: "Export project", moveToFolderMenu: "Move to folder", noFoldersYet: "No folders yet", deleteProject: "Delete project", removeFromFolder: "Remove from folder",
             untitled: "Untitled canvas", imported: "Imported canvas",
             select: "Select {{name}}", stats: "{{nodes}} nodes · {{connections}} connections", updated: "Updated {{date}}", saveName: "Save name", cancelRename: "Cancel rename", duplicate: "Duplicate", copySuffix: "Copy", duplicated: "Duplicated “{{name}}”", duplicateFailed: "Duplicate added to draft, but local save failed. Retry saving.", export: "Export", rename: "Rename", delete: "Delete",
             folder: "Canvas folder", addFolder: "Organize into folder", folderSaveFailed: "Folder assignment was not saved locally. Please retry saving.",

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { App, Button, Checkbox, Dropdown, Input, Modal, Select, Tooltip } from "antd";
+import { App, Button, Dropdown, Input, Modal, Select, Tooltip } from "antd";
 import { ArrowLeft, ArrowUpDown, Check, Download, Ellipsis, FileUp, Folder, FolderPlus, LayoutGrid, List, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -393,52 +393,57 @@ export default function CanvasPage() {
                     </header>
 
                     {!showTrash && visibleSelectedIds.length > 0 ? (
-                        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-[var(--surface-card)] px-3.5 py-2">
+                        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/50 bg-[var(--surface-card)] px-4 py-2.5">
                             <div className="flex flex-wrap items-center gap-3">
-                                <Checkbox
-                                    checked={allVisibleSelected}
-                                    indeterminate={!allVisibleSelected && visibleSelectedIds.length > 0}
-                                    onChange={(event) => toggleSelectAllVisible(event.target.checked)}
+                                <span className="text-sm font-medium text-foreground">{t("canvas.selectedCount", { count: visibleSelectedIds.length })}</span>
+                                <button
+                                    type="button"
+                                    className="cursor-pointer text-xs text-muted-foreground transition hover:text-foreground"
+                                    onClick={() => toggleSelectAllVisible(!allVisibleSelected)}
                                 >
-                                    {t("canvas.selectAllVisible")}
-                                </Checkbox>
-                                <span className="typ-caption text-muted-foreground">{t("canvas.resultCount", { count: visibleSelectedIds.length })}</span>
-                                <Button size="small" type="text" onClick={() => setSelectedIds([])}>
-                                    {t("canvas.clearSelection")}
-                                </Button>
+                                    {t(allVisibleSelected ? "canvas.clearSelection" : "canvas.selectAllVisible")}
+                                </button>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
-                                <Select
-                                    mode="tags"
-                                    size="small"
-                                    aria-label={t("canvas.moveToFolder")}
-                                    className="min-w-44"
-                                    maxTagCount={1}
-                                    placeholder={t("canvas.moveToFolder")}
-                                    value={batchFolder}
-                                    onChange={(folders) => {
-                                        setBatchFolder(folders.slice(-1));
-                                        if (folders.length) void moveSelectedToFolder(folders.at(-1));
-                                        else void moveSelectedToFolder();
-                                    }}
-                                    options={folderNames.map((folder) => ({ value: folder, label: folder }))}
-                                    suffixIcon={<Folder className="size-3.5" />}
-                                />
-                                <Button
-                                    size="small"
+                                {folderNames.length > 0 ? (
+                                    <Select
+                                        mode="tags"
+                                        size="small"
+                                        aria-label={t("canvas.moveToFolder")}
+                                        className="min-w-36"
+                                        maxTagCount={1}
+                                        placeholder={t("canvas.moveToFolder")}
+                                        value={batchFolder}
+                                        onChange={(folders) => {
+                                            setBatchFolder(folders.slice(-1));
+                                            if (folders.length) void moveSelectedToFolder(folders.at(-1));
+                                            else void moveSelectedToFolder();
+                                        }}
+                                        options={folderNames.map((folder) => ({ value: folder, label: folder }))}
+                                        suffixIcon={<Folder className="size-3.5" />}
+                                    />
+                                ) : null}
+                                <button
+                                    type="button"
                                     disabled={!hydrated}
-                                    icon={<Download className="size-3.5" />}
+                                    className="focus-ring inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--surface-sunken)] px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-[var(--surface-card-hover)] disabled:opacity-50"
                                     onClick={() => {
                                         void exportCanvasProjects(projects.filter((project) => visibleSelectedIds.includes(project.id)), `${t("canvas.title")}-${visibleSelectedIds.length}`)
                                             .then(saveNotice)
                                             .catch((error) => saveNotice({ status: "failed", error }));
                                     }}
                                 >
-                                    {t("canvas.exportSelected")}
-                                </Button>
-                                <Button size="small" danger disabled={!hydrated} onClick={() => setDeleteIds(visibleSelectedIds)}>
-                                    {t("canvas.deleteSelected")}
-                                </Button>
+                                    <Download className="size-3.5" />
+                                    <span>{t("canvas.project.export")}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={!hydrated}
+                                    className="focus-ring inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-destructive/15 px-3 py-1.5 text-xs font-medium text-destructive transition hover:bg-destructive/25 disabled:opacity-50"
+                                    onClick={() => setDeleteIds(visibleSelectedIds)}
+                                >
+                                    <span>{t("canvas.project.delete")}</span>
+                                </button>
                             </div>
                         </div>
                     ) : null}

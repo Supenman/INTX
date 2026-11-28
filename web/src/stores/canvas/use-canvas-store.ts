@@ -22,6 +22,7 @@ type CanvasStore = ProjectSnapshot & {
     importProject: (project: Partial<CanvasProject>) => string;
     openProject: (id: string) => CanvasProject | null;
     renameProject: (id: string, title: string) => void;
+    setProjectCover: (id: string, coverStorageKey?: string) => void;
     deleteProjects: (ids: string[]) => void;
     restoreDeletedProjects: (ids: string[]) => void;
     permanentlyDeleteProjects: (ids: string[]) => void;
@@ -87,6 +88,14 @@ export function createCanvasStore(repository: ProjectRepository) {
         renameProject: (id, title) => {
             ensureReady();
             set((state) => ({ projects: state.projects.map((project) => project.id === id ? { ...project, title: title.trim() || project.title, updatedAt: new Date().toISOString() } : project) }));
+        },
+        setProjectCover: (id, coverStorageKey) => {
+            ensureReady();
+            set((state) => ({
+                projects: state.projects.map((project) =>
+                    project.id === id ? { ...project, coverStorageKey: coverStorageKey || undefined, updatedAt: new Date().toISOString() } : project,
+                ),
+            }));
         },
         deleteProjects: (ids) => {
             ensureReady();

@@ -7,6 +7,7 @@ export type CanvasProject = {
   id: string;
   title: string;
   folder?: string;
+  coverStorageKey?: string;
   createdAt: string;
   updatedAt: string;
   nodes: CanvasNodeData[];

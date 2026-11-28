@@ -293,6 +293,7 @@ export default {
         selectAllVisible: "全选当前",
         clearSelection: "取消选中",
         resultCount: "共 {{count}} 个项目",
+        selectedCount: "已选 {{count}} 个项目",
         projectNoResults: "没有匹配的画布",
         moveToFolder: "批量归类到文件夹",
         import: "导入画布",
@@ -338,7 +339,7 @@ export default {
             themeMode: "主题模式", light: "浅色", dark: "深色", gridStyle: "网格样式", dots: "点", lines: "线", blank: "空白", snapToGrid: "网格吸附（{{size}}px）", imageInfo: "图片信息",
         },
         project: {
-            removeFromFolder: "移出文件夹",
+            open: "打开", changeCover: "修改封面", resetCover: "恢复默认封面", coverUpdated: "项目封面已更新", coverReset: "已恢复默认封面", coverUpdateFailed: "封面保存失败，请重试", exportProject: "导出项目", moveToFolderMenu: "移动至文件夹", noFoldersYet: "暂无文件夹（可先在右上角新建）", deleteProject: "删除项目", removeFromFolder: "移出文件夹",
             untitled: "未命名画布", imported: "导入画布",
             select: "选择 {{name}}", stats: "{{nodes}} 个节点 · {{connections}} 条连线", updated: "更新于 {{date}}", saveName: "保存名称", cancelRename: "取消重命名", duplicate: "复制副本", copySuffix: "副本", duplicated: "已复制「{{name}}」", duplicateFailed: "副本已加入草稿，但本地保存失败；请重试保存", export: "导出", rename: "重命名", delete: "删除",
             folder: "画布文件夹", addFolder: "归类到文件夹", folderSaveFailed: "文件夹归类尚未写入本地，请重试保存",
