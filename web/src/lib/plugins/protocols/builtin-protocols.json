@@ -1254,5 +1254,540 @@
         "0"
       ]
     }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "volcengine-jimeng-image",
+    "name": "即梦 Jimeng 图片",
+    "version": "1.0.0",
+    "description": "即梦 AI 图像生成兼容协议（支持高清海报与写实人像）。",
+    "author": "INTX",
+    "capabilities": [
+      "image"
+    ],
+    "defaultBaseUrl": "https://ark.cn-beijing.volces.com",
+    "defaultModels": [
+      {
+        "name": "jimeng-3.0",
+        "label": "Jimeng 3.0",
+        "capability": "image"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/api/v3/images/generations",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "prompt": {
+          "$ref": "request.prompt"
+        },
+        "size": {
+          "$omitEmpty": {
+            "$ref": "request.params.size"
+          }
+        },
+        "image": {
+          "$omitEmpty": {
+            "$ref": "request.images.0"
+          }
+        },
+        "response_format": "url"
+      }
+    },
+    "response": {
+      "imagesPath": "data",
+      "imageUrlField": "url",
+      "imageBase64Field": "b64_json",
+      "errorCodePath": "error.code",
+      "errorMessagePath": "error.message"
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "ideogram-image",
+    "name": "Ideogram v3 图片",
+    "version": "1.0.0",
+    "description": "Ideogram 官方生图协议（擅长精准文字排版与平面海报，Api-Key 鉴权）。",
+    "author": "INTX",
+    "capabilities": [
+      "image"
+    ],
+    "defaultBaseUrl": "https://api.ideogram.ai",
+    "defaultModels": [
+      {
+        "name": "V_3",
+        "label": "Ideogram 3.0",
+        "capability": "image"
+      },
+      {
+        "name": "V_2_TURBO",
+        "label": "Ideogram 2 Turbo",
+        "capability": "image"
+      }
+    ],
+    "auth": {
+      "type": "header",
+      "headerName": "Api-Key"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/generate",
+      "body": {
+        "image_request": {
+          "model": {
+            "$ref": "request.model"
+          },
+          "prompt": {
+            "$ref": "request.prompt"
+          },
+          "aspect_ratio": {
+            "$omitEmpty": {
+              "$ref": "request.params.ratio"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "imagesPath": "data",
+      "imageUrlField": "url",
+      "errorMessagePath": [
+        "message",
+        "error.message"
+      ]
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "recraft-image",
+    "name": "Recraft v3 设计图",
+    "version": "1.0.0",
+    "description": "Recraft 官方生图协议（适合品牌视觉、插画与矢量图标）。",
+    "author": "INTX",
+    "capabilities": [
+      "image"
+    ],
+    "defaultBaseUrl": "https://external.api.recraft.ai",
+    "defaultModels": [
+      {
+        "name": "recraftv3",
+        "label": "Recraft V3",
+        "capability": "image"
+      },
+      {
+        "name": "recraftv2",
+        "label": "Recraft V2",
+        "capability": "image"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v1/images/generations",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "prompt": {
+          "$ref": "request.prompt"
+        },
+        "n": {
+          "$coalesce": [
+            {
+              "$number": {
+                "$ref": "request.params.count"
+              }
+            },
+            1
+          ]
+        },
+        "size": {
+          "$omitEmpty": {
+            "$ref": "request.params.size"
+          }
+        }
+      }
+    },
+    "response": {
+      "imagesPath": "data",
+      "imageUrlField": "url",
+      "imageBase64Field": "b64_json",
+      "errorCodePath": "code",
+      "errorMessagePath": "message"
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "zhipu-cogview",
+    "name": "智谱 CogView 图片",
+    "version": "1.0.0",
+    "description": "智谱开放平台 CogView-4 同步生图协议。",
+    "author": "INTX",
+    "capabilities": [
+      "image"
+    ],
+    "defaultBaseUrl": "https://open.bigmodel.cn/api/paas",
+    "defaultModels": [
+      {
+        "name": "cogview-4-250304",
+        "label": "CogView-4",
+        "capability": "image"
+      },
+      {
+        "name": "cogview-3-flash",
+        "label": "CogView-3 Flash",
+        "capability": "image"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v4/images/generations",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "prompt": {
+          "$ref": "request.prompt"
+        },
+        "size": {
+          "$omitEmpty": {
+            "$ref": "request.params.size"
+          }
+        }
+      }
+    },
+    "response": {
+      "imagesPath": "data",
+      "imageUrlField": "url",
+      "errorCodePath": "error.code",
+      "errorMessagePath": "error.message"
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "volcengine-jimeng-video",
+    "name": "即梦 Jimeng 视频",
+    "version": "1.0.0",
+    "description": "即梦 AI 异步视频生成协议（支持文生视频与首帧参考）。",
+    "author": "INTX",
+    "capabilities": [
+      "video"
+    ],
+    "defaultBaseUrl": "https://ark.cn-beijing.volces.com",
+    "defaultModels": [
+      {
+        "name": "jimeng-video-3.0",
+        "label": "Jimeng Video 3.0",
+        "capability": "video"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/api/v3/contents/generations/tasks",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "$ref": "request.prompt"
+            }
+          },
+          {
+            "$if": {
+              "test": {
+                "$ref": "request.images.0"
+              },
+              "then": {
+                "type": "image_url",
+                "image_url": {
+                  "url": {
+                    "$ref": "request.images.0"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "poll": {
+      "method": "GET",
+      "path": "/api/v3/contents/generations/tasks/{{taskId}}",
+      "intervalMs": 3000,
+      "timeoutMs": 600000,
+      "statusPath": "status",
+      "succeededValues": [
+        "succeeded"
+      ],
+      "failedValues": [
+        "failed",
+        "cancelled"
+      ],
+      "pendingValues": [
+        "queued",
+        "running"
+      ]
+    },
+    "response": {
+      "taskIdPath": "id",
+      "videoUrlPath": [
+        "content.video_url",
+        "output.video_url"
+      ],
+      "errorCodePath": "error.code",
+      "errorMessagePath": "error.message"
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "runway-gen4-video",
+    "name": "Runway Gen-4 视频",
+    "version": "1.0.0",
+    "description": "Runway 官方异步图生视频协议（含 X-Runway-Version 请求头）。",
+    "author": "INTX",
+    "capabilities": [
+      "video"
+    ],
+    "defaultBaseUrl": "https://api.dev.runwayml.com",
+    "defaultModels": [
+      {
+        "name": "gen4_turbo",
+        "label": "Gen-4 Turbo",
+        "capability": "video"
+      },
+      {
+        "name": "gen3a_turbo",
+        "label": "Gen-3 Alpha Turbo",
+        "capability": "video"
+      }
+    ],
+    "auth": {
+      "type": "bearer",
+      "extraHeaders": {
+        "X-Runway-Version": "2024-11-06"
+      }
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v1/image_to_video",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "promptText": {
+          "$ref": "request.prompt"
+        },
+        "promptImage": {
+          "$omitEmpty": {
+            "$ref": "request.images.0"
+          }
+        },
+        "duration": {
+          "$number": {
+            "$coalesce": [
+              {
+                "$ref": "request.params.seconds"
+              },
+              5
+            ]
+          }
+        },
+        "ratio": {
+          "$omitEmpty": {
+            "$ref": "request.params.ratio"
+          }
+        }
+      }
+    },
+    "poll": {
+      "method": "GET",
+      "path": "/v1/tasks/{{taskId}}",
+      "intervalMs": 3000,
+      "timeoutMs": 600000,
+      "statusPath": "status",
+      "succeededValues": [
+        "SUCCEEDED"
+      ],
+      "failedValues": [
+        "FAILED",
+        "CANCELLED"
+      ],
+      "pendingValues": [
+        "PENDING",
+        "THROTTLED",
+        "RUNNING"
+      ]
+    },
+    "response": {
+      "taskIdPath": "id",
+      "videoUrlPath": "output.0",
+      "errorMessagePath": [
+        "failure",
+        "error"
+      ]
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "luma-dream-machine",
+    "name": "Luma Dream Machine",
+    "version": "1.0.0",
+    "description": "Luma Labs Ray 2 异步视频生成协议（支持首帧参考与画幅控制）。",
+    "author": "INTX",
+    "capabilities": [
+      "video"
+    ],
+    "defaultBaseUrl": "https://api.lumalabs.ai",
+    "defaultModels": [
+      {
+        "name": "ray-2",
+        "label": "Luma Ray 2",
+        "capability": "video"
+      },
+      {
+        "name": "ray-flash-2",
+        "label": "Luma Ray Flash 2",
+        "capability": "video"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/dream-machine/v1/generations",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "prompt": {
+          "$ref": "request.prompt"
+        },
+        "aspect_ratio": {
+          "$omitEmpty": {
+            "$ref": "request.params.ratio"
+          }
+        },
+        "keyframes": {
+          "$if": {
+            "test": {
+              "$ref": "request.images.0"
+            },
+            "then": {
+              "frame0": {
+                "type": "image",
+                "url": {
+                  "$ref": "request.images.0"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "poll": {
+      "method": "GET",
+      "path": "/dream-machine/v1/generations/{{taskId}}",
+      "intervalMs": 3000,
+      "timeoutMs": 600000,
+      "statusPath": "state",
+      "succeededValues": [
+        "completed"
+      ],
+      "failedValues": [
+        "failed"
+      ],
+      "pendingValues": [
+        "queued",
+        "dreaming"
+      ]
+    },
+    "response": {
+      "taskIdPath": "id",
+      "videoUrlPath": "assets.video",
+      "errorMessagePath": "failure_reason"
+    }
+  },
+  {
+    "schemaVersion": "intx.protocol/v1",
+    "id": "zhipu-cogvideox",
+    "name": "智谱 CogVideoX 视频",
+    "version": "1.0.0",
+    "description": "智谱开放平台 CogVideoX 异步视频生成协议。",
+    "author": "INTX",
+    "capabilities": [
+      "video"
+    ],
+    "defaultBaseUrl": "https://open.bigmodel.cn/api/paas",
+    "defaultModels": [
+      {
+        "name": "cogvideox-2",
+        "label": "CogVideoX-2",
+        "capability": "video"
+      },
+      {
+        "name": "cogvideox-flash",
+        "label": "CogVideoX Flash",
+        "capability": "video"
+      }
+    ],
+    "auth": {
+      "type": "bearer"
+    },
+    "create": {
+      "method": "POST",
+      "path": "/v4/videos/generations",
+      "body": {
+        "model": {
+          "$ref": "request.model"
+        },
+        "prompt": {
+          "$ref": "request.prompt"
+        },
+        "image_url": {
+          "$omitEmpty": {
+            "$ref": "request.images.0"
+          }
+        }
+      }
+    },
+    "poll": {
+      "method": "GET",
+      "path": "/v4/async-result/{{taskId}}",
+      "intervalMs": 3000,
+      "timeoutMs": 600000,
+      "statusPath": "task_status",
+      "succeededValues": [
+        "SUCCESS"
+      ],
+      "failedValues": [
+        "FAIL"
+      ],
+      "pendingValues": [
+        "PROCESSING"
+      ]
+    },
+    "response": {
+      "taskIdPath": "id",
+      "videoUrlPath": "video_result.0.url",
+      "errorCodePath": "error.code",
+      "errorMessagePath": "error.message"
+    }
   }
 ]

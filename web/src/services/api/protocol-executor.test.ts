@@ -51,7 +51,7 @@ describe("builtin declarative protocol plugins", () => {
     });
 
     it("validates every single built-in protocol manifest against schema", () => {
-        expect(BUILTIN_PROTOCOL_PLUGINS.length).toBeGreaterThanOrEqual(16);
+        expect(BUILTIN_PROTOCOL_PLUGINS.length).toBeGreaterThanOrEqual(24);
         for (const manifest of BUILTIN_PROTOCOL_PLUGINS) {
             const checked = validateProtocolManifest(manifest);
             expect(checked.ok, `${manifest.id}: ${checked.ok ? "" : checked.errors.join("; ")}`).toBe(true);

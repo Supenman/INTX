@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Alert, App, Button, Input, Modal, Spin } from "antd";
-import { FileUp, Pencil, Plus, RefreshCw, Search, Sparkles, Trash2 } from "lucide-react";
+import { Download, FileUp, Pencil, Plus, RefreshCw, Search, Sparkles, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 
@@ -34,6 +34,17 @@ export function AgentSkillManagerView({ theme, endpoint, token, connected, fullP
     }, [connected, endpoint, token, loadSkills]);
 
     const refresh = () => void loadSkills(endpoint, token, true);
+    const exportDraftMarkdown = (draft: SkillDraft) => {
+        const fm = ["---", `name: ${draft.name || "custom-skill"}`, `description: ${draft.description || ""}`, ...(draft.displayName ? [`displayName: ${draft.displayName}`] : []), ...(draft.shortDescription ? [`shortDescription: ${draft.shortDescription}`] : []), ...(draft.defaultPrompt ? [`defaultPrompt: ${draft.defaultPrompt}`] : []), "---", "", draft.instructions || ""].join("\n");
+        const blob = new Blob([fm], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${(draft.name || "skill").replace(/[^\w-]+/g, "-")}.md`;
+        a.click();
+        URL.revokeObjectURL(url);
+        message.success(t("agent.skillManager.exported"));
+    };
     const openTemplate = (tpl: BuiltinSkillTemplate) => {
         setRevisionConflict(false);
         setEditing({ ...tpl, revision: "" });
@@ -168,6 +179,12 @@ export function AgentSkillManagerView({ theme, endpoint, token, connected, fullP
                 title={editing?.revision ? t("agent.skillManager.editTitle") : t("agent.skillManager.createTitle")}
                 open={Boolean(editing)}
                 okText={t("common.save")}
+            footer={(_, { OkBtn, CancelBtn }) => (
+                <div className="flex items-center justify-between gap-2">
+                    {editing ? <Button icon={<Download className="size-3.5" />} onClick={() => exportDraftMarkdown(editing)}>{t("agent.skillManager.exportMd")}</Button> : <span />}
+                    <div className="flex gap-2"><CancelBtn /><OkBtn /></div>
+                </div>
+            )}
                 cancelText={t("common.cancel")}
                 confirmLoading={saving}
                 okButtonProps={{ disabled: !editing?.name.trim() || !editing.description.trim() || !editing.instructions.trim() }}

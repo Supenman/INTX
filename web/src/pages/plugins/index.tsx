@@ -14,6 +14,7 @@ import {
     Search,
     Settings2,
     Share2,
+    Terminal,
     Trash2,
     type LucideIcon,
 } from "lucide-react";
@@ -35,6 +36,7 @@ import {
 } from "@/stores/use-protocol-plugin-store";
 import { PluginInstallModal } from "@/pages/plugins/plugin-install-modal";
 import { findMatchingProtocolChannel, ProtocolConfigModal } from "@/pages/plugins/protocol-config-modal";
+import { ProtocolDryRunModal } from "@/pages/plugins/protocol-dry-run-modal";
 
 type PluginCategory = "all" | ProtocolCapability | "canvas" | "scripts";
 type StatusFilter = "all" | "active" | "inactive";
@@ -98,6 +100,7 @@ export default function PluginsPage() {
     const [busyId, setBusyId] = useState<string | null>(null);
     const [installOpen, setInstallOpen] = useState(false);
     const [activeProtocol, setActiveProtocol] = useState<ProtocolPluginManifest | null>(null);
+    const [dryRunProtocol, setDryRunProtocol] = useState<ProtocolPluginManifest | null>(null);
 
     const protocolRecords = useMemo(
         () => selectAllProtocolPlugins({ disabledIds, customProtocols, remoteProtocols }),
@@ -273,6 +276,7 @@ export default function PluginsPage() {
                     </span>
                     <div className="flex items-center gap-1.5">
                         <Switch size="small" checked={record.enabled} onChange={(checked) => setProtocolEnabled(manifest.id, checked)} />
+                        <Button size="small" type="text" icon={<Terminal className="size-3.5" />} title={t("pluginsCenter.dryRun.button")} onClick={() => setDryRunProtocol(manifest)} />
                         <Button size="small" icon={<Settings2 className="size-3.5" />} onClick={() => setActiveProtocol(manifest)}>
                             {t("pluginsCenter.actions.configure")}
                         </Button>
@@ -537,6 +541,7 @@ export default function PluginsPage() {
 
                 <PluginInstallModal open={installOpen} onClose={() => setInstallOpen(false)} />
                 <ProtocolConfigModal manifest={activeProtocol} onClose={() => setActiveProtocol(null)} />
+                <ProtocolDryRunModal manifest={dryRunProtocol} onClose={() => setDryRunProtocol(null)} />
             </main>
         </PageShell>
     );

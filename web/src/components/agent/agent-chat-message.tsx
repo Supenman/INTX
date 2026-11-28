@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { App, Button, Image, Modal, Popover } from "antd";
-import { Brain, CheckCircle2, ChevronDown, ChevronRight, Circle, CircleAlert, Copy, ExternalLink, FilePenLine, FilePlus2, FileText, FolderOpen, ListChecks, LoaderCircle, Search, ShieldAlert, TerminalSquare, Wrench, XCircle } from "lucide-react";
+import { Brain, CheckCircle2, ChevronDown, ChevronRight, Circle, CircleAlert, Copy, ExternalLink, FilePenLine, FilePlus2, FileText, Layers, FolderOpen, ListChecks, LoaderCircle, Search, ShieldAlert, TerminalSquare, Wrench, XCircle } from "lucide-react";
 import { Streamdown, type LinkSafetyModalProps } from "streamdown";
 import { useTranslation } from "react-i18next";
 
@@ -60,6 +60,20 @@ function AgentLinkModal({ isOpen, onClose, onConfirm, url }: LinkSafetyModalProp
             </div>
         </Modal>
     );
+}
+
+function splitResponseToNodes(text: string): Array<{ title: string; content: string }> {
+    const trimmed = text.trim();
+    if (!trimmed) return [];
+    const byHeading = trimmed.split(/(?=^#{2,3}\s+)/m).map((s) => s.trim()).filter((s) => s.length >= 12);
+    const rawParts = byHeading.length >= 2
+        ? byHeading
+        : trimmed.split(/(?=^(?:\d+[.、)]|镜\s*\d+|镜头\s*\d+|Shot\s*\d+))/im).map((s) => s.trim()).filter((s) => s.length >= 12);
+    if (rawParts.length < 2) return [];
+    return rawParts.slice(0, 12).map((part, idx) => ({
+        title: part.split(/\r?\n/)[0]?.replace(/^[#*\-\s]+/, "").slice(0, 24) || `节点 ${idx + 1}`,
+        content: part,
+    }));
 }
 
 function localFilePath(value: string) {
@@ -163,6 +177,30 @@ export function AgentChatMessage({ item, theme, onRejectTool, onApproveTool }: {
                             >
                                 <FilePlus2 className="size-3" />
                                 <span>{t("agent.message.insertToCanvas")}</span>
+                            </button>
+                        ) : null}
+                        {hasCanvas && splitResponseToNodes(item.text).length >= 2 ? (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const ctx = useAgentStore.getState().canvasContext;
+                                    if (!ctx) return;
+                                    const blocks = splitResponseToNodes(item.text);
+                                    ctx.applyOps(blocks.map((block, idx) => ({
+                                        type: "add_node" as const,
+                                        nodeType: CanvasNodeType.Text,
+                                        title: block.title,
+                                        x: (idx % 3) * 340,
+                                        y: Math.floor(idx / 3) * 260,
+                                        metadata: { content: block.content, status: "success" as const },
+                                    })));
+                                    message.success(t("agent.message.splitInserted", { count: blocks.length }));
+                                }}
+                                className="focus-ring inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs transition hover:bg-[var(--surface-card-hover)]"
+                                style={{ color: theme.node.muted }}
+                            >
+                                <Layers className="size-3" />
+                                <span>{t("agent.message.splitToNodes", { count: splitResponseToNodes(item.text).length })}</span>
                             </button>
                         ) : null}
                     </div>
