@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [重构] `canvas-node.tsx` 按内容渲染职责拆出独立 `canvas-node-content.tsx`（文本/图片/视频/音频/分组及多图展开卡片），`canvas-node.tsx` 从 1,121 行降至 ~608 行彻底退出超长预算，`structure-budget` 由 4,845 进一步降至 4,523（累计净减 1,365 行）。
+
 - [重构] `project.tsx` 深度解耦：继续拆出媒体后处理与资产保存 hook（`use-canvas-node-media-ops.ts`，涵盖下载、视频截帧、提音频、存资产、裁剪、切图、蒙版、超分、多角度与预设）及节点生成/重试编排 hook（`use-canvas-generation.ts`），`project.tsx` 从 3,975 行降至 2,932 行，`structure-budget` 由 5,888 大幅收敛至 4,845（净减 1,043 行）。
 
 - [重构] `project.tsx` 模块化拆分与构建分包瘦身：将视口聚焦缩放（`use-canvas-viewport.ts`）、拖拽框选连线手势（`use-canvas-pointer-gestures.ts`）与全局画布快捷键（`use-canvas-keyboard-shortcuts.ts`）拆出为独立 hooks，`project.tsx` 减少 470+ 行（`structure-budget` 6357→5887）；`use-asset-store.ts` 改为静态导入 `useCanvasStore` 消除 Vite 动静混导告警，`vite.config.ts` 拆分 `vendor-icons` / `vendor-i18n` 分包。

@@ -1,11 +1,6 @@
 {
-    "total": 4845,
+    "total": 4523,
     "files": {
-        "src/components/canvas/canvas-node.tsx": {
-            "overLines": 322,
-            "vendorUrls": 0,
-            "total": 322
-        },
         "src/lib/opencut/animation/keyframes.ts": {
             "overLines": 562,
             "vendorUrls": 0,
