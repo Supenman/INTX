@@ -127,6 +127,7 @@ export default {
         importFailed: "Import failed. Select a valid asset package.",
         deleted: "Asset deleted",
         packageName: "my-assets.zip",
+        kindFilter: "Media type",
         kinds: { text: "Text", image: "Image", video: "Video" },
         fields: {
             title: "Title",

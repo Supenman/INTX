@@ -2689,6 +2689,8 @@ function InfiniteCanvasPage() {
                         setNodeCreateDockAnchor({ x: button.left - rect.left, y: rect.bottom - button.top + 12 });
                         setNodeCreatePosition(nodeCreatePosition ? null : getCanvasCenter());
                     }}
+                    onOpenAssets={() => { assetPickerPositionRef.current = null; setAssetPickerOpen(true); }}
+                    onOpenHistory={() => setGenerationHistoryOpen(true)}
                     onAddGroup={() => createNode(CanvasNodeType.Group)}
                     onAddExtensionNode={(type) => createNode(type)}
                     onUndo={undoCanvas}

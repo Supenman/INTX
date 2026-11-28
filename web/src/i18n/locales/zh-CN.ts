@@ -127,6 +127,7 @@ export default {
         importFailed: "导入失败，请选择有效的资产压缩包",
         deleted: "资产已删除",
         packageName: "我的资产.zip",
+        kindFilter: "媒体类型",
         kinds: { text: "文本", image: "图片", video: "视频" },
         fields: {
             title: "标题",
