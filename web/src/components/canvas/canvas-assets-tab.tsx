@@ -1,22 +1,15 @@
-import { memo, useMemo, useRef, useState } from "react";
-import { App, Empty, Input, Popconfirm, Tag } from "antd";
-import { ChevronRight, FileText, Image as ImageIcon, Plus, Search, Square, Trash2, Video } from "lucide-react";
+import { memo, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { App, Empty } from "antd";
+import { FileText, Plus, Search, Upload, Video } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { SnapshotStorageStatus } from "@/components/layout/snapshot-storage-status";
 import type { CanvasTheme } from "@/lib/canvas-theme";
-import { cn } from "@/lib/utils";
 import { uploadMediaFile } from "@/services/file-storage";
-import { uploadImage } from "@/services/image-storage";
-import { useAssetStore, type Asset, type AssetKind } from "@/stores/use-asset-store";
+import { getImagePreviewRevision, subscribeImagePreviews, uploadImage } from "@/services/image-storage";
+import { assetCoverUrl, useAssetStore, type Asset } from "@/stores/use-asset-store";
 
 import type { InsertAssetPayload } from "./asset-picker-modal";
-
-const ASSET_GROUPS: { kind: AssetKind; icon: typeof Square }[] = [
-    { kind: "image", icon: ImageIcon },
-    { kind: "video", icon: Video },
-    { kind: "text", icon: FileText },
-];
 
 function buildInsertPayload(asset: Asset): InsertAssetPayload {
     if (asset.kind === "text") return { kind: "text", content: asset.data.content, title: asset.title };
@@ -27,24 +20,18 @@ function buildInsertPayload(asset: Asset): InsertAssetPayload {
 export const CanvasAssetsTab = memo(function CanvasAssetsTab({ onInsert, theme }: { onInsert: (payload: InsertAssetPayload) => void; theme: CanvasTheme }) {
     const { message } = App.useApp();
     const { t } = useTranslation();
+    useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
     const hydrated = useAssetStore((state) => state.hydrated);
     const assets = useAssetStore((state) => state.assets);
     const addAsset = useAssetStore((state) => state.addAsset);
-    const removeAsset = useAssetStore((state) => state.removeAsset);
     const [keyword, setKeyword] = useState("");
-    const [tagFilter, setTagFilter] = useState<string>("all");
-    const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
     const [uploading, setUploading] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const allTags = useMemo(() => Array.from(new Set(assets.flatMap((asset) => asset.tags || []))).slice(0, 20), [assets]);
-
     const filtered = useMemo(() => {
         const query = keyword.trim().toLowerCase();
-        return assets.filter((asset) => (tagFilter === "all" || (asset.tags || []).includes(tagFilter)) && (!query || [asset.title, ...(asset.tags || [])].join(" ").toLowerCase().includes(query)));
-    }, [assets, keyword, tagFilter]);
-
-    const groups = useMemo(() => ASSET_GROUPS.map((group) => ({ ...group, items: filtered.filter((asset) => asset.kind === group.kind) })).filter((group) => group.items.length > 0), [filtered]);
+        return assets.filter((asset) => !query || [asset.title, ...(asset.tags || [])].join(" ").toLowerCase().includes(query));
+    }, [assets, keyword]);
 
     const handleFiles = async (fileList: FileList | null) => {
         const files = Array.from(fileList || []);
@@ -78,116 +65,83 @@ export const CanvasAssetsTab = memo(function CanvasAssetsTab({ onInsert, theme }
         }
     };
 
-    const remove = async (id: string) => {
-        removeAsset(id);
-        try {
-            await useAssetStore.getState().confirmSave();
-            message.success(t("canvas.sidePanel.assetRemoved"));
-        } catch {
-            message.error(t("canvas.sidePanel.assetRemoveFailed"));
-        }
-    };
-
-    if (!hydrated) return <div className="px-3 py-4"><SnapshotStorageStatus kind="assets" /></div>;
+    if (!hydrated) return <div className="px-2 py-4"><SnapshotStorageStatus kind="assets" /></div>;
 
     return (
-        <div className="flex h-full flex-col">
-            <div className="px-3 pb-2"><SnapshotStorageStatus kind="assets" /></div>
-            <div className="flex items-center gap-2 px-3 pb-2 pt-1">
-                <Input size="small" allowClear prefix={<Search className="size-3.5 text-muted-foreground" />} placeholder={t("canvas.sidePanel.searchAssets")} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+        <div className="flex h-full flex-col gap-2.5">
+            <div className="flex items-center gap-1.5">
+                <label
+                    className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border px-2.5 text-xs"
+                    style={{ background: theme.node.fill, borderColor: theme.toolbar.border, color: theme.node.text }}
+                >
+                    <Search className="size-3.5 shrink-0 opacity-55" aria-hidden />
+                    <input
+                        type="text"
+                        value={keyword}
+                        onChange={(e) => setKeyword(e.target.value)}
+                        placeholder={t("canvas.sidePanel.searchAssets")}
+                        className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+                    />
+                </label>
                 <button
                     type="button"
                     disabled={uploading}
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-white/10"
-                    style={{ color: theme.node.text }}
+                    title={t("canvas.sidePanel.add")}
+                    aria-label={t("canvas.sidePanel.add")}
+                    className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl border transition hover:bg-[var(--surface-card-hover)] disabled:opacity-50"
+                    style={{ background: theme.node.fill, borderColor: theme.toolbar.border, color: theme.node.text }}
                 >
-                    <Plus className="size-3.5" />
-                    {t("canvas.sidePanel.add")}
+                    <Upload className="size-3.5" />
                 </button>
                 <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => void handleFiles(e.target.files)} />
             </div>
-            {allTags.length ? (
-                <div className="flex flex-wrap gap-1.5 px-3 pb-2">
-                    <Tag.CheckableTag checked={tagFilter === "all"} className={cn("prompt-filter-tag", tagFilter === "all" && "is-active")} onChange={() => setTagFilter("all")}>
-                        {t("common.all")}
-                    </Tag.CheckableTag>
-                    {allTags.map((tag) => (
-                        <Tag.CheckableTag key={tag} checked={tagFilter === tag} className={cn("prompt-filter-tag", tagFilter === tag && "is-active")} onChange={() => setTagFilter((prev) => (prev === tag ? "all" : tag))}>
-                            {tag}
-                        </Tag.CheckableTag>
-                    ))}
-                </div>
-            ) : null}
-            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-                {groups.length ? (
-                    <div className="space-y-1">
-                        {groups.map((group) => {
-                            const isCollapsed = collapsed[group.kind];
-                            return (
-                                <div key={group.kind}>
-                                    <button
-                                        type="button"
-                                        onClick={() => setCollapsed((prev) => ({ ...prev, [group.kind]: !prev[group.kind] }))}
-                                        className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-xs font-semibold opacity-75 transition hover:opacity-100"
-                                    >
-                                        <ChevronRight className={cn("size-3.5 transition-transform", !isCollapsed && "rotate-90")} />
-                                        <group.icon className="size-3.5" />
-                                        <span>{t(`assets.kinds.${group.kind}`)}</span>
-                                        <span className="opacity-50">{group.items.length}</span>
-                                    </button>
-                                    {isCollapsed ? null : (
-                                        <div className="grid grid-cols-2 gap-2 px-1 pb-2 pt-1">
-                                            {group.items.map((asset) => (
-                                                <AssetCard key={asset.id} asset={asset} theme={theme} onInsert={() => onInsert(buildInsertPayload(asset))} onRemove={() => remove(asset.id)} />
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
+
+            <div className="thin-scrollbar min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+                {filtered.length ? (
+                    filtered.map((asset) => (
+                        <div
+                            key={asset.id}
+                            className="group flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-[var(--surface-card-hover)]"
+                            style={{ background: theme.node.fill }}
+                        >
+                            <AssetThumb asset={asset} theme={theme} />
+                            <span className="min-w-0 flex-1 truncate text-xs font-semibold" style={{ color: theme.node.text }} title={asset.title}>
+                                {asset.title}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => onInsert(buildInsertPayload(asset))}
+                                aria-label={t("canvas.sidePanel.inserted")}
+                                title={t("canvas.sidePanel.inserted")}
+                                className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full transition hover:scale-105"
+                                style={{ background: theme.toolbar.activeBg, color: theme.node.text }}
+                            >
+                                <Plus className="size-3.5" />
+                            </button>
+                        </div>
+                    ))
                 ) : (
-                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("canvas.sidePanel.noAssets")} className="pt-16" />
+                    <div className="py-12">
+                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("canvas.sidePanel.noAssets")} />
+                    </div>
                 )}
             </div>
         </div>
     );
 });
 
-function AssetCard({ asset, theme, onInsert, onRemove }: { asset: Asset; theme: CanvasTheme; onInsert: () => void; onRemove: () => Promise<void> }) {
-    const { t } = useTranslation();
+function AssetThumb({ asset, theme }: { asset: Asset; theme: CanvasTheme }) {
+    const cover = assetCoverUrl(asset);
     return (
-        <div className="group relative aspect-square overflow-hidden rounded-xl border transition duration-200 hover:-translate-y-0.5 hover:shadow-lg" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
-            <AssetCover asset={asset} />
-            <div className="absolute inset-0 flex items-center justify-center gap-2.5 opacity-0 transition duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
-                <button
-                    type="button"
-                    onClick={onInsert}
-                    className="grid size-8 place-items-center rounded-full bg-popover/90 text-foreground shadow-[var(--shadow-sm)] backdrop-blur transition hover:bg-popover hover:text-foreground"
-                    aria-label={t("canvas.sidePanel.inserted")}
-                >
-                    <Plus className="size-4" />
-                </button>
-                <Popconfirm title={t("canvas.sidePanel.removeAssetTitle")} okText={t("canvas.sidePanel.remove")} cancelText={t("common.cancel")} okButtonProps={{ danger: true }} onConfirm={onRemove}>
-                    <button
-                        type="button"
-                        className="grid size-8 place-items-center rounded-full bg-popover/90 text-foreground shadow-[var(--shadow-sm)] backdrop-blur transition hover:bg-popover hover:text-destructive"
-                        aria-label={t("canvas.sidePanel.removeAsset")}
-                    >
-                        <Trash2 className="size-4" />
-                    </button>
-                </Popconfirm>
-            </div>
+        <div className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg border" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}>
+            {cover ? (
+                <img src={cover} alt="" className="size-full object-cover" />
+            ) : asset.kind === "video" ? (
+                <Video className="size-4 opacity-60" />
+            ) : (
+                <FileText className="size-4 opacity-60" />
+            )}
         </div>
     );
-}
-
-function AssetCover({ asset }: { asset: Asset }) {
-    if (asset.kind === "text") return <div className="size-full overflow-hidden whitespace-pre-wrap break-words p-2.5 typ-label leading-snug opacity-80">{asset.data.content}</div>;
-    if (asset.kind === "video") {
-        if (asset.coverUrl) return <img src={asset.coverUrl} alt="" className="size-full object-cover transition duration-300 group-hover:scale-[1.04]" />;
-        return <video src={`${asset.data.url}#t=0.1`} muted playsInline preload="metadata" className="size-full object-cover transition duration-300 group-hover:scale-[1.04]" />;
-    }
-    return <img src={asset.coverUrl || asset.data.dataUrl} alt="" className="size-full object-cover transition duration-300 group-hover:scale-[1.04]" />;
 }

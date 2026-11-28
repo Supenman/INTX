@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, Popover, Tooltip } from "antd";
-import { Focus, Grid3X3, Images, LayoutGrid, Link2, Map as MapIcon } from "lucide-react";
+import { ChevronDown, Focus, Grid3X3, Images, LayoutGrid, Link2, Map as MapIcon, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { CanvasAssetsTab } from "@/components/canvas/canvas-assets-tab";
@@ -8,6 +8,8 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { requestCanvasAutoArrange } from "@/lib/canvas/canvas-auto-arrange";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import { useThemeStore } from "@/stores/use-theme-store";
+import { useAssetStore } from "@/stores/use-asset-store";
+import { getImagePreviewRevision, previewUrlFor, subscribeImagePreviews } from "@/services/image-storage";
 import type { CanvasNodeData } from "@/types/canvas";
 
 const IS_MAC = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
@@ -54,6 +56,10 @@ export function CanvasZoomControls({
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const [assetsOpen, setAssetsOpen] = useState(false);
     const [showCanvasImages, setShowCanvasImages] = useState(false);
+    const [canvasKeyword, setCanvasKeyword] = useState("");
+    const drawerRootRef = useRef<HTMLDivElement>(null);
+    useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
+    const personalAssetCount = useAssetStore((state) => state.assets.length);
     const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
     const [percentDraft, setPercentDraft] = useState(() => String(Math.round(scale * 100)));
     const inputRef = useRef<HTMLInputElement>(null);
@@ -69,6 +75,24 @@ export function CanvasZoomControls({
     useEffect(() => {
         if (!zoomMenuOpen) setPercentDraft(String(percent));
     }, [percent, zoomMenuOpen]);
+
+    useEffect(() => {
+        if (!assetsOpen) return;
+        const onPointerDown = (event: PointerEvent) => {
+            if (drawerRootRef.current && !drawerRootRef.current.contains(event.target as Node)) {
+                setAssetsOpen(false);
+            }
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setAssetsOpen(false);
+        };
+        document.addEventListener("pointerdown", onPointerDown, true);
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => {
+            document.removeEventListener("pointerdown", onPointerDown, true);
+            window.removeEventListener("keydown", onKeyDown, true);
+        };
+    }, [assetsOpen]);
 
     const commitScale = (next: number) => {
         const clamped = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(next * 100) / 100));
@@ -94,81 +118,116 @@ export function CanvasZoomControls({
                 data-canvas-no-zoom
                 style={{ color: theme.toolbar.item }}
             >
-                {/* 1. 资产管理 */}
-                <Popover
-                    trigger="click"
-                    placement="topLeft"
-                    open={assetsOpen}
-                    onOpenChange={setAssetsOpen}
-                    destroyOnHidden
-                    content={
-                        <div className="flex h-[min(52dvh,390px)] w-[min(320px,calc(100vw-56px))] flex-col">
-                            <div className="mb-2 flex items-center justify-between gap-2">
-                                <div className="inline-flex rounded-lg border border-border bg-[var(--surface-sunken)] p-0.5 text-xs">
-                                    <button
-                                        type="button"
-                                        className={`cursor-pointer rounded-md px-2 py-1 ${!showCanvasImages ? "bg-[var(--surface-card)] font-medium text-foreground" : "text-muted-foreground"}`}
-                                        onClick={() => setShowCanvasImages(false)}
-                                    >
-                                        {t("canvas.sidePanel.assets")}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className={`cursor-pointer rounded-md px-2 py-1 ${showCanvasImages ? "bg-[var(--surface-card)] font-medium text-foreground" : "text-muted-foreground"}`}
-                                        onClick={() => setShowCanvasImages(true)}
-                                    >
-                                        {t("canvas.sidePanel.canvasImages")} ({canvasImages.length})
-                                    </button>
-                                </div>
-                                {onOpenAssets ? (
-                                    <Button
-                                        size="small"
-                                        type="link"
-                                        onClick={() => {
-                                            setAssetsOpen(false);
-                                            onOpenAssets();
-                                        }}
-                                    >
-                                        {t("canvas.assetPicker.open")}
-                                    </Button>
-                                ) : null}
+                {/* 1. 资产管理（上方悬浮暗色玻璃抽屉） */}
+                <div ref={drawerRootRef} className="relative">
+                    {assetsOpen ? (
+                        <div
+                            className="absolute bottom-12 left-0 z-[70] flex h-[min(58dvh,470px)] w-[min(296px,calc(100vw-32px))] flex-col rounded-2xl border p-3 shadow-2xl backdrop-blur-xl"
+                            style={{
+                                background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`,
+                                borderColor: theme.toolbar.border,
+                                color: theme.node.text,
+                            }}
+                        >
+                            {/* Top grab handle + collapse chevron */}
+                            <div className="relative mb-2.5 flex items-center justify-center pt-0.5">
+                                <span aria-hidden className="h-1 w-9 rounded-full opacity-25" style={{ background: theme.node.text }} />
+                                <button
+                                    type="button"
+                                    onClick={() => setAssetsOpen(false)}
+                                    aria-label={t("common.close")}
+                                    className="absolute right-0 grid size-6 cursor-pointer place-items-center rounded-full transition hover:bg-[var(--surface-card-hover)]"
+                                    style={{ background: theme.node.fill, color: theme.node.muted }}
+                                >
+                                    <ChevronDown className="size-3.5" />
+                                </button>
                             </div>
+
+                            {/* 2-Tab Segmented Bar: 个人资产库 N | 当前画布 M */}
+                            <div className="mb-2.5 grid grid-cols-2 gap-1 rounded-xl p-1" style={{ background: theme.node.fill }}>
+                                <button
+                                    type="button"
+                                    className="h-8 cursor-pointer rounded-lg text-xs font-semibold transition"
+                                    style={!showCanvasImages ? { background: theme.toolbar.activeBg, color: theme.node.text } : { color: theme.node.muted }}
+                                    onClick={() => setShowCanvasImages(false)}
+                                >
+                                    {t("canvas.personalAssets")} {personalAssetCount}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="h-8 cursor-pointer rounded-lg text-xs font-semibold transition"
+                                    style={showCanvasImages ? { background: theme.toolbar.activeBg, color: theme.node.text } : { color: theme.node.muted }}
+                                    onClick={() => setShowCanvasImages(true)}
+                                >
+                                    {t("canvas.currentCanvasAssets")} {canvasImages.length}
+                                </button>
+                            </div>
+
                             <div className="min-h-0 flex-1">
                                 {showCanvasImages ? (
-                                    <div className="thin-scrollbar h-full overflow-auto">
-                                        {canvasImages.map((node) => (
-                                            <button
-                                                key={node.id}
-                                                type="button"
-                                                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-[var(--surface-card-hover)]"
-                                                onClick={() => {
-                                                    setAssetsOpen(false);
-                                                    onFocusImage(node.id);
-                                                }}
-                                            >
-                                                <Focus aria-hidden className="size-4 shrink-0" />
-                                                <span className="truncate">{node.title || t("canvas.node.untitled")}</span>
-                                            </button>
-                                        ))}
-                                        {!canvasImages.length && <p className="px-2 py-4 text-sm text-muted-foreground">{t("canvas.projectPage.noImageToSave")}</p>}
+                                    <div className="flex h-full flex-col gap-2.5">
+                                        <label
+                                            className="flex h-9 items-center gap-2 rounded-xl border px-2.5 text-xs"
+                                            style={{ background: theme.node.fill, borderColor: theme.toolbar.border, color: theme.node.text }}
+                                        >
+                                            <Search className="size-3.5 shrink-0 opacity-55" aria-hidden />
+                                            <input
+                                                type="text"
+                                                value={canvasKeyword}
+                                                onChange={(e) => setCanvasKeyword(e.target.value)}
+                                                placeholder={t("canvas.sidePanel.searchAssets")}
+                                                className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+                                            />
+                                        </label>
+                                        <div className="thin-scrollbar min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+                                            {canvasImages
+                                                .filter((node) => !canvasKeyword.trim() || (node.title || "").toLowerCase().includes(canvasKeyword.trim().toLowerCase()))
+                                                .map((node) => {
+                                                    const thumb = previewUrlFor(node.metadata?.storageKey) || (node.metadata?.content && !node.metadata.content.startsWith("image:") ? node.metadata.content : undefined);
+                                                    return (
+                                                        <button
+                                                            key={node.id}
+                                                            type="button"
+                                                            className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-[var(--surface-card-hover)]"
+                                                            style={{ background: theme.node.fill }}
+                                                            onClick={() => {
+                                                                setAssetsOpen(false);
+                                                                onFocusImage(node.id);
+                                                            }}
+                                                        >
+                                                            <div className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg border" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}>
+                                                                {thumb ? <img src={thumb} alt="" className="size-full object-cover" /> : <Images className="size-4 opacity-55" />}
+                                                            </div>
+                                                            <span className="min-w-0 flex-1 truncate text-xs font-semibold" style={{ color: theme.node.text }}>
+                                                                {node.title || t("canvas.node.untitled")}
+                                                            </span>
+                                                            <Focus aria-hidden className="size-3.5 shrink-0 opacity-60" />
+                                                        </button>
+                                                    );
+                                                })}
+                                            {!canvasImages.length ? (
+                                                <p className="px-2 py-10 text-center text-xs text-muted-foreground">{t("canvas.projectPage.noImageToSave")}</p>
+                                            ) : null}
+                                        </div>
                                     </div>
                                 ) : (
                                     <CanvasAssetsTab theme={theme} onInsert={onInsertAsset} />
                                 )}
                             </div>
                         </div>
-                    }
-                >
+                    ) : null}
+
                     <Button
                         type="text"
-                        className="!mr-1 !h-8 !rounded-xl !px-2 text-xs font-medium"
+                        className="!mr-1 !h-8 !rounded-xl !px-2.5 text-xs font-medium"
                         style={assetsOpen ? activeStyle : { color: theme.toolbar.item }}
+                        onClick={() => setAssetsOpen((prev) => !prev)}
                         icon={
                             <span className="relative inline-flex">
                                 <Images className="size-4" />
-                                {canvasImages.length > 0 ? (
+                                {personalAssetCount + canvasImages.length > 0 ? (
                                     <span className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-foreground px-1 text-center text-[length:var(--fs-micro)] font-semibold leading-4 text-background">
-                                        {canvasImages.length}
+                                        {personalAssetCount + canvasImages.length}
                                     </span>
                                 ) : null}
                             </span>
@@ -178,7 +237,7 @@ export function CanvasZoomControls({
                     >
                         <span className="hidden sm:inline">{t("canvas.assetManager")}</span>
                     </Button>
-                </Popover>
+                </div>
 
                 {/* 2. 隐藏 / 显示节点连线 */}
                 {onToggleConnections ? (

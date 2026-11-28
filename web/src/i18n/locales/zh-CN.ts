@@ -342,6 +342,8 @@ export default {
         renameHint: "双击修改画布名称",
         shortcuts: "画布快捷键",
         assetManager: "资产管理",
+        personalAssets: "个人资产库",
+        currentCanvasAssets: "当前画布",
         hideConnections: "隐藏节点连线",
         showConnections: "显示节点连线",
         toggleMiniMap: "切换小地图",

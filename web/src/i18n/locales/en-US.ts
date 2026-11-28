@@ -343,6 +343,8 @@ export default {
         renameHint: "Double-click to rename the canvas",
         shortcuts: "Canvas shortcuts",
         assetManager: "Assets",
+        personalAssets: "Library",
+        currentCanvasAssets: "This canvas",
         hideConnections: "Hide connections",
         showConnections: "Show connections",
         toggleMiniMap: "Toggle minimap",
