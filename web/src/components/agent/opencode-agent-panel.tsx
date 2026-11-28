@@ -10,10 +10,11 @@ import i18n from "@/i18n";
 import { acquireAgentClientId, AGENT_PROTOCOL_VERSION, isDesktopApp } from "@/lib/agent/agent-client";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { randomId } from "@/lib/utils";
-import { activateAgentClient, createOpencodeThread, deleteOpencodeThread, fetchOpencodeModels, fetchOpencodeThread, fetchOpencodeThreads, interruptOpencodeTurn, postState, renameOpencodeThread, sendOpencodeTurn, type OpencodeModelOption } from "@/services/api/canvas-agent";
+import { activateAgentClient, createOpencodeThread, deleteOpencodeThread, fetchOpencodeModels, fetchOpencodeThread, syncOpencodeProviders, fetchOpencodeThreads, interruptOpencodeTurn, postState, renameOpencodeThread, sendOpencodeTurn, type OpencodeModelOption } from "@/services/api/canvas-agent";
 import type { AgentSkillSummary } from "@/services/api/canvas-agent";
 import { useAgentSkillStore } from "@/stores/use-agent-skill-store";
 import { useAgentStore, type AgentCanvasContext, type AgentCanvasReference, type AgentChatItem } from "@/stores/use-agent-store";
+import { useConfigStore } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { AgentChatTimeline, AgentUsageBar } from "./agent-chat";
 import { AgentChatComposer } from "./agent-chat-composer";
@@ -95,6 +96,10 @@ export function OpencodeAgentPanel() {
     const [opencodeModels, setOpencodeModels] = useState<OpencodeModelOption[]>([]);
     const [opencodeModel, setOpencodeModel] = useState("");
     const [modelsUnavailable, setModelsUnavailable] = useState(false);
+    const [modelsError, setModelsError] = useState("");
+    const configChannels = useConfigStore((state) => state.config.channels);
+    const proxyEnabled = useConfigStore((state) => state.config.proxyEnabled);
+    const proxyUrl = useConfigStore((state) => state.config.proxyUrl);
     const [modelsReloadTick, setModelsReloadTick] = useState(0);
 
     useEffect(() => {
@@ -304,11 +309,24 @@ export function OpencodeAgentPanel() {
         };
     }, [addEventLog, clientReady, enabled, endpoint, handleAgentEvent, loadThreads, message, setAgentState, token]);
 
-    // 连上后读取 opencode 可用模型；列表为空或请求失败只提示不可用，不阻断对话（后端按默认模型发送）。
+    // 连上后先同步 INTX 已配文本渠道与代理设置（保留 opencode 自带免费模型），再拉取可用模型列表。
     useEffect(() => {
         if (!connected) return;
         let disposed = false;
-        void fetchOpencodeModels(endpoint, token)
+        const synced = configChannels
+            .filter((ch) => ch.apiKey.trim() && ch.models.some((m) => m.capability === "text"))
+            .map((ch) => ({
+                id: ch.id,
+                name: ch.name,
+                baseUrl: ch.baseUrl,
+                apiKey: ch.apiKey,
+                apiFormat: ch.apiFormat,
+                protocolId: ch.protocolId,
+                models: ch.models.filter((m) => m.capability === "text").map((m) => ({ id: m.name, name: m.label || m.name })),
+            }));
+        void syncOpencodeProviders(endpoint, token, { providers: synced, proxyUrl: proxyEnabled ? proxyUrl : "" })
+            .catch(() => null)
+            .then(() => fetchOpencodeModels(endpoint, token))
             .then((data) => {
                 if (disposed) return;
                 const models = Array.isArray(data.models) ? data.models : [];
@@ -316,6 +334,8 @@ export function OpencodeAgentPanel() {
                     setOpencodeModels([]);
                     setOpencodeModel("");
                     setModelsUnavailable(true);
+                    setModelsError(data.error || "");
+                    if (data.error) addEventLog(rt("modelListFailed"), data.error);
                     return;
                 }
                 const saved = typeof window === "undefined" ? "" : localStorage.getItem("canvas-agent-opencode-model") || "";
@@ -323,6 +343,7 @@ export function OpencodeAgentPanel() {
                 setOpencodeModels(models);
                 setOpencodeModel(current);
                 setModelsUnavailable(false);
+                setModelsError("");
                 localStorage.setItem("canvas-agent-opencode-model", current);
             })
             .catch((error) => {
@@ -330,12 +351,13 @@ export function OpencodeAgentPanel() {
                 setOpencodeModels([]);
                 setOpencodeModel("");
                 setModelsUnavailable(true);
+                setModelsError(error instanceof Error ? error.message : String(error));
                 addEventLog(rt("modelListFailed"), error);
             });
         return () => {
             disposed = true;
         };
-    }, [addEventLog, connected, endpoint, modelsReloadTick, token]);
+    }, [addEventLog, configChannels, connected, endpoint, modelsReloadTick, proxyEnabled, proxyUrl, token]);
 
     // 画布变化只更新 ref，并按 300ms 节流回报，避免拖动时整块面板重渲染。
     useEffect(() => {
@@ -647,6 +669,7 @@ export function OpencodeAgentPanel() {
                             ) : modelsUnavailable ? (
                                 <button
                                         type="button"
+                                        title={modelsError || t("agent.kind.retryModels")}
                                         onClick={() => {
                                             setModelsUnavailable(false);
                                             setModelsReloadTick((tick) => tick + 1);

@@ -43,10 +43,17 @@ export function parseOpencodeModelList(payload: unknown): OpencodeModelList {
     return { models, defaultId: pickDefaultId(models, defaults) };
 }
 
-/** 优先沿用今天的固定免费模型；其次按 opencode 配置的 default 映射；再退到第一项。 */
+/** 优先选 opencode 当前在线可用免费模型（不死磕可能下线的单个旧模型名），再退到其他渠道默认项。 */
 function pickDefaultId(models: readonly OpencodeModelOption[], defaults: Record<string, unknown>): string {
     if (!models.length) return "";
+    const opencodeDefault = text(defaults.opencode);
+    if (opencodeDefault) {
+        const liveOpencodeDefault = models.find((item) => item.providerID === "opencode" && item.modelID === opencodeDefault);
+        if (liveOpencodeDefault) return liveOpencodeDefault.id;
+    }
     if (models.some((item) => item.id === DEFAULT_OPENCODE_MODEL_ID)) return DEFAULT_OPENCODE_MODEL_ID;
+    const anyFree = models.find((item) => item.providerID === "opencode" || /-free$/i.test(item.modelID));
+    if (anyFree) return anyFree.id;
     for (const item of models) {
         if (text(defaults[item.providerID]) === item.modelID) return item.id;
     }

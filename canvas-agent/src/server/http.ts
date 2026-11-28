@@ -4,7 +4,7 @@ import path from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
 
 import { messageMetadataStore } from "../agent/message-metadata.js";
-import { createOpencodeThread, deleteOpencodeThread, interruptOpencodeTurn, listOpencodeModels, listOpencodeThreads, readOpencodeThread, renameOpencodeThread, runOpencodeTurn } from "../agent/opencode.js";
+import { createOpencodeThread, deleteOpencodeThread, interruptOpencodeTurn, listOpencodeModels, listOpencodeThreads, readOpencodeThread, renameOpencodeThread, runOpencodeTurn, syncOpencodeProviders } from "../agent/opencode.js";
 import { AGENT_PROTOCOL_VERSION, CanvasSession } from "../canvas/session.js";
 import { SkillStore, SkillStoreError } from "../skills/store.js";
 import { DEFAULT_PORT, ensureSiteWorkspace, loadConfig, saveConfig, type CanvasAgentConfig } from "../config.js";
@@ -124,6 +124,10 @@ export function startHttpServer() {
         });
     }
     /** opencode 模型列表：服务或接口异常时返回空列表，前端提示不可用并回退默认模型，不阻断连接。 */
+    app.post("/agent/opencode/providers", route(async (req, res) => {
+        const result = syncOpencodeProviders(req.body?.providers, req.body?.proxyUrl);
+        res.json({ ok: true, ...result });
+    }));
     app.get("/agent/opencode/models", route(async (_req, res) => {
         const workspace = ensureSiteWorkspace(config);
         res.json({ ok: true, ...(await listOpencodeModels(workspace.workspacePath)) });

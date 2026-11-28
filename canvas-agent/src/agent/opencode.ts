@@ -14,8 +14,19 @@ import type { AgentEmit } from "./types.js";
 const OPENCODE_VERSION = "1.19.5";
 export { DEFAULT_OPENCODE_MODEL } from "./opencode-models.js";
 
-type OpencodeServer = { base: string; child: ChildProcess; cwd: string };
+type OpencodeServer = { base: string; child: ChildProcess; cwd: string; configFingerprint: string };
+export type SyncedOpencodeProvider = {
+    id: string;
+    name: string;
+    baseUrl: string;
+    apiKey: string;
+    apiFormat?: string;
+    protocolId?: string;
+    models: Array<{ id: string; name?: string }>;
+};
 
+let syncedProviders: SyncedOpencodeProvider[] = [];
+let syncedProxyUrl = "";
 let server: OpencodeServer | null = null;
 let serverStarting: Promise<OpencodeServer> | null = null;
 let active: { base: string; sessionId: string; state: OpencodeMapperState; controller: AbortController } | null = null;
@@ -24,6 +35,39 @@ let queue: Promise<void> = Promise.resolve();
 
 export function opencodeBusy() {
     return Boolean(active);
+}
+
+/** 同步 INTX 已配置的文本渠道与可选代理；保留 opencode 自带免费渠道，配置变化时下次自动重启生效。 */
+export function syncOpencodeProviders(providers: unknown, proxyUrl?: unknown) {
+    const cleanProviders: SyncedOpencodeProvider[] = Array.isArray(providers)
+        ? providers
+              .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+              .map((item) => ({
+                  id: String(item.id || "").trim(),
+                  name: String(item.name || "").trim(),
+                  baseUrl: String(item.baseUrl || "").trim(),
+                  apiKey: String(item.apiKey || "").trim(),
+                  apiFormat: typeof item.apiFormat === "string" ? item.apiFormat : undefined,
+                  protocolId: typeof item.protocolId === "string" ? item.protocolId : undefined,
+                  models: Array.isArray(item.models)
+                      ? item.models
+                            .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === "object" && m.id))
+                            .map((m) => ({ id: String(m.id).trim(), name: typeof m.name === "string" ? m.name.trim() : undefined }))
+                            .filter((m) => Boolean(m.id))
+                      : [],
+              }))
+              .filter((item) => item.id && item.apiKey && item.models.length > 0)
+        : [];
+    const cleanProxy = typeof proxyUrl === "string" && /^https?:\/\//i.test(proxyUrl.trim()) ? proxyUrl.trim() : "";
+    const nextFp = JSON.stringify({ providers: cleanProviders, proxy: cleanProxy });
+    const prevFp = JSON.stringify({ providers: syncedProviders, proxy: syncedProxyUrl });
+    syncedProviders = cleanProviders;
+    syncedProxyUrl = cleanProxy;
+    if (nextFp !== prevFp && server && !active) {
+        server.child.kill();
+        server = null;
+    }
+    return { count: cleanProviders.length, restarted: nextFp !== prevFp };
 }
 
 /** 新建 opencode 会话，返回的 session id 直接作为线程 id。 */
@@ -117,7 +161,7 @@ function historyItems(threadId: string, entries: Array<{ info?: Record<string, u
 }
 
 /** 读取 opencode 当前可用模型；服务或接口异常时返回空列表，由前端提示不可用并回退默认模型。 */
-export async function listOpencodeModels(cwd: string): Promise<OpencodeModelList> {
+export async function listOpencodeModels(cwd: string): Promise<OpencodeModelList & { error?: string }> {
     try {
         const { base } = await ensureServer(cwd);
         const response = await fetch(`${base}/config/providers`);
@@ -125,7 +169,7 @@ export async function listOpencodeModels(cwd: string): Promise<OpencodeModelList
         return parseOpencodeModelList(await response.json().catch(() => ({})));
     } catch (error) {
         logger.warn("Failed to list opencode models", { error });
-        return { models: [], defaultId: "" };
+        return { models: [], defaultId: "", error: errorMessage(error) };
     }
 }
 
@@ -231,7 +275,8 @@ async function readEvents(base: string, state: OpencodeMapperState, signal: Abor
 
 /** 启动并复用一个本地 opencode 服务；同一个工作空间只起一个。 */
 async function ensureServer(cwd: string): Promise<OpencodeServer> {
-    if (server?.cwd === cwd && server.child.exitCode === null) return server;
+    const fp = JSON.stringify({ providers: syncedProviders, proxy: syncedProxyUrl });
+    if (server?.cwd === cwd && server.configFingerprint === fp && server.child.exitCode === null) return server;
     if (server) {
         server.child.kill();
         server = null;
@@ -244,19 +289,21 @@ async function startServer(cwd: string): Promise<OpencodeServer> {
     const args = ["-y", `opencode-ai@${OPENCODE_VERSION}`, "serve", "--port", "0", "--hostname", "127.0.0.1"];
     const npxCli = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npx-cli.js");
     const bundledNpx = !process.env.OPENCODE_BIN && fs.existsSync(npxCli);
+    const proxyEnv = syncedProxyUrl ? { HTTP_PROXY: syncedProxyUrl, HTTPS_PROXY: syncedProxyUrl, http_proxy: syncedProxyUrl, https_proxy: syncedProxyUrl } : {};
+    const childEnv = { ...process.env, ...proxyEnv, OPENCODE_CONFIG_CONTENT: JSON.stringify(canvasConfig()) };
     const child = bundledNpx
         ? spawn(process.execPath, [npxCli, ...args], {
             cwd,
             windowsHide: true,
             stdio: ["ignore", "pipe", "pipe"],
-            env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(canvasConfig()) },
+            env: childEnv,
         })
         : spawn(`${process.env.OPENCODE_BIN || "npx"} ${args.join(" ")}`, {
             cwd,
             shell: true,
             windowsHide: true,
             stdio: ["ignore", "pipe", "pipe"],
-            env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(canvasConfig()) },
+            env: childEnv,
         });
     let stderr = "";
     child.stderr?.setEncoding("utf8");
@@ -277,13 +324,44 @@ async function startServer(cwd: string): Promise<OpencodeServer> {
         else child.kill();
     });
     logger.info("opencode server started", { base, cwd });
-    server = { base, child, cwd };
+    const configFingerprint = JSON.stringify({ providers: syncedProviders, proxy: syncedProxyUrl });
+    server = { base, child, cwd, configFingerprint };
     return server;
 }
 
-/** 让 opencode 连回本进程的 MCP；源码/未构建时返回空配置，不阻断纯对话。 */
+function normalizeOpenAiBaseUrl(raw: string): string {
+    const clean = raw.trim().replace(/\/+$/, "");
+    if (!clean) return "https://api.openai.com/v1";
+    return /\/v\d+$/i.test(clean) ? clean : `${clean}/v1`;
+}
+
+/** 让 opencode 连回本进程的 MCP，同时叠加 INTX 已配文本渠道（保留 opencode 自带免费模型）。 */
 function canvasConfig() {
+    const config: Record<string, unknown> = {};
     const entry = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "index.js");
-    if (!fs.existsSync(entry)) return {};
-    return { mcp: { "infinite-canvas": { type: "local", command: [process.execPath, entry, "mcp"], enabled: true } } };
+    if (fs.existsSync(entry)) {
+        config.mcp = { "infinite-canvas": { type: "local", command: [process.execPath, entry, "mcp"], enabled: true } };
+    }
+    if (syncedProviders.length > 0) {
+        const providerMap: Record<string, unknown> = {};
+        for (const item of syncedProviders) {
+            const safeId = `intx-${item.id.replace(/[^a-z0-9_-]/gi, "-")}`;
+            const npm = item.protocolId === "anthropic-messages"
+                ? "@ai-sdk/anthropic"
+                : item.apiFormat === "gemini"
+                  ? "@ai-sdk/google"
+                  : "@ai-sdk/openai-compatible";
+            const baseURL = npm === "@ai-sdk/openai-compatible" ? normalizeOpenAiBaseUrl(item.baseUrl) : item.baseUrl.replace(/\/+$/, "");
+            const models: Record<string, { name: string }> = {};
+            for (const m of item.models) models[m.id] = { name: m.name || m.id };
+            providerMap[safeId] = {
+                npm,
+                name: item.name || item.id,
+                options: { ...(baseURL ? { baseURL } : {}), apiKey: item.apiKey },
+                models,
+            };
+        }
+        config.provider = providerMap;
+    }
+    return config;
 }

@@ -73,7 +73,20 @@ export async function revealAgentLocalFile(endpoint: string, token: string, path
 export type OpencodeThreadsResponse = { ok?: boolean; workspace?: { workspacePath?: string }; data?: AgentThreadSummary[] };
 export type OpencodeThreadResponse = { ok?: boolean; thread?: AgentThreadSummary; messages?: AgentChatItem[] };
 export type OpencodeModelOption = { id: string; providerID: string; modelID: string; label: string };
-export type OpencodeModelsResponse = { ok?: boolean; models?: OpencodeModelOption[]; defaultId?: string };
+export type OpencodeModelsResponse = { ok?: boolean; models?: OpencodeModelOption[]; defaultId?: string; error?: string };
+export type SyncedOpencodeProviderPayload = {
+    id: string;
+    name: string;
+    baseUrl: string;
+    apiKey: string;
+    apiFormat?: string;
+    protocolId?: string;
+    models: Array<{ id: string; name?: string }>;
+};
+
+export function syncOpencodeProviders(endpoint: string, token: string, body: { providers: SyncedOpencodeProviderPayload[]; proxyUrl?: string }) {
+    return fetchAgentJson<{ ok?: boolean; count?: number; restarted?: boolean }>(endpoint, token, "/agent/opencode/providers", jsonPost(body));
+}
 
 export function fetchOpencodeModels(endpoint: string, token: string) {
     return fetchAgentJson<OpencodeModelsResponse>(endpoint, token, "/agent/opencode/models");

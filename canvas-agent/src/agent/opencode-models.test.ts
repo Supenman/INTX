@@ -22,8 +22,8 @@ test("归一化 /config/providers：拼接 provider/model id，保留展示名",
     assert.deepEqual(list.models[2], { id: "anthropic/claude-sonnet-4", providerID: "anthropic", modelID: "claude-sonnet-4", label: "Anthropic · Claude Sonnet 4" });
 });
 
-test("默认项优先沿用今天的固定免费模型，而不是 opencode 的 default 映射", () => {
-    assert.equal(parseOpencodeModelList(payload).defaultId, DEFAULT_OPENCODE_MODEL_ID);
+test("默认项优先选用 opencode 实时推荐的免费模型，缺失时回退固定免费模型", () => {
+    assert.equal(parseOpencodeModelList(payload).defaultId, "opencode/other-free");
 });
 
 test("列表里没有固定免费模型时，按 default 映射选默认项", () => {
@@ -55,13 +55,13 @@ test("结构异常、空 providers、重复 id 都得到空列表或去重，不
 test("选中值在列表里才采用，未选择用默认项", () => {
     const list = parseOpencodeModelList(payload);
     assert.deepEqual(resolveOpencodeModel("anthropic/claude-sonnet-4", list), { providerID: "anthropic", modelID: "claude-sonnet-4" });
-    assert.deepEqual(resolveOpencodeModel(undefined, list), { providerID: "opencode", modelID: "nemotron-3.5-lightning-free" });
+    assert.deepEqual(resolveOpencodeModel(undefined, list), { providerID: "opencode", modelID: "other-free" });
 });
 
 test("选中值不在列表里时拒绝该值并回退默认模型，不静默使用任意字符串", () => {
     const list = parseOpencodeModelList(payload);
     for (const bad of ["", "not-in-list", "opencode/../../evil", DEFAULT_OPENCODE_MODEL_ID + "/extra"]) {
-        assert.deepEqual(resolveOpencodeModel(bad, list), { ...DEFAULT_OPENCODE_MODEL });
+        assert.deepEqual(resolveOpencodeModel(bad, list), { providerID: "opencode", modelID: "other-free" });
     }
 });
 
