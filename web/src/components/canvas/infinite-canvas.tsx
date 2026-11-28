@@ -376,7 +376,7 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
                 dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
                 if (dragDepthRef.current === 0) setIsFileDragging(false);
             }}
-            onDrop={(event) => { dragDepthRef.current = 0; setIsFileDragging(false); onDrop?.(event); }}
+            onDrop={(event) => { event.preventDefault(); dragDepthRef.current = 0; setIsFileDragging(false); onDrop?.(event); }}
         >
             <CanvasGrid viewport={viewport} mode={backgroundMode} />
             {emptyNodeCount !== undefined ? <CanvasEmptyState nodeCount={emptyNodeCount} demoMode={false} starterMode="freeform" /> : null}
