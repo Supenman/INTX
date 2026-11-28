@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Button, Popover, Tooltip } from "antd";
+import { Popover, Tooltip } from "antd";
 import { ChevronDown, Focus, Grid3X3, Images, LayoutGrid, Link2, Map as MapIcon, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -219,93 +219,96 @@ export function CanvasZoomControls({
                         </div>
                     ) : null}
 
-                    <Button
-                        type="text"
-                        className="!mr-1 !h-8 !rounded-xl !px-2.5 text-xs font-medium"
+                    <button
+                        type="button"
+                        className="focus-ring mr-1 inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl px-2.5 text-xs font-medium hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                         style={assetsOpen ? activeStyle : { color: theme.toolbar.item }}
                         onClick={() => setAssetsOpen((prev) => !prev)}
-                        icon={
-                            <span className="relative inline-flex">
-                                <Images className="size-4" />
-                                {personalAssetCount + canvasImages.length > 0 ? (
-                                    <span className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-foreground px-1 text-center text-[length:var(--fs-micro)] font-semibold leading-4 text-background">
-                                        {personalAssetCount + canvasImages.length}
-                                    </span>
-                                ) : null}
-                            </span>
-                        }
                         aria-expanded={assetsOpen}
                         aria-label={t("canvas.assetManager")}
                     >
+                        <span className="relative inline-flex">
+                            <Images className="size-4" />
+                            {personalAssetCount + canvasImages.length > 0 ? (
+                                <span className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-foreground px-1 text-center text-[length:var(--fs-micro)] font-semibold leading-4 text-background">
+                                    {personalAssetCount + canvasImages.length}
+                                </span>
+                            ) : null}
+                        </span>
                         <span className="hidden sm:inline">{t("canvas.assetManager")}</span>
-                    </Button>
+                    </button>
                 </div>
 
                 {/* 2. 隐藏 / 显示节点连线 */}
                 {onToggleConnections ? (
                     <Tooltip title={t(showConnections ? "canvas.hideConnections" : "canvas.showConnections")}>
-                        <Button
-                            type="text"
-                            className="!h-8 !w-8 !min-w-8 !rounded-lg !p-0"
+                        <button
+                            type="button"
+                            className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-card-hover)] hover:opacity-100 motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                             style={showConnections ? activeStyle : { color: theme.toolbar.item, opacity: 0.6 }}
-                            icon={<Link2 className="size-4" />}
                             onClick={onToggleConnections}
                             aria-pressed={showConnections}
                             aria-label={t(showConnections ? "canvas.hideConnections" : "canvas.showConnections")}
-                        />
+                        >
+                            <Link2 className="size-4" />
+                        </button>
                     </Tooltip>
                 ) : null}
 
                 {/* 3. 切换小地图 */}
                 <Tooltip title={t("canvas.toggleMiniMap")}>
-                    <Button
-                        type="text"
-                        className="!h-8 !w-8 !min-w-8 !rounded-lg !p-0"
+                    <button
+                        type="button"
+                        className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                         style={isMiniMapOpen ? activeStyle : { color: theme.toolbar.item }}
-                        icon={<MapIcon className="size-4" />}
                         onClick={onToggleMiniMap}
                         aria-pressed={isMiniMapOpen}
                         aria-label={t("canvas.toggleMiniMap")}
-                    />
+                    >
+                        <MapIcon className="size-4" />
+                    </button>
                 </Tooltip>
 
                 {/* 4. 网格吸附 */}
                 {onSnapToGridChange ? (
                     <Tooltip title={t("canvas.snapShort")}>
-                        <Button
-                            type="text"
-                            className="!h-8 !w-8 !min-w-8 !rounded-lg !p-0"
+                        <button
+                            type="button"
+                            className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                             style={snapToGrid ? activeStyle : { color: theme.toolbar.item }}
-                            icon={<Grid3X3 className="size-4" />}
                             onClick={() => onSnapToGridChange(!snapToGrid)}
                             aria-pressed={Boolean(snapToGrid)}
                             aria-label={t("canvas.snapShort")}
-                        />
+                        >
+                            <Grid3X3 className="size-4" />
+                        </button>
                     </Tooltip>
                 ) : null}
 
                 {/* 5. 适合屏幕 */}
                 <Tooltip title={t("canvas.fitScreen")}>
-                    <Button
-                        type="text"
-                        className="!h-8 !w-8 !min-w-8 !rounded-lg !p-0"
+                    <button
+                        type="button"
+                        className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                         style={{ color: theme.toolbar.item }}
-                        icon={<Focus className="size-4" />}
                         onClick={onFitCanvas ?? onReset}
                         aria-label={t("canvas.fitScreen")}
-                    />
+                    >
+                        <Focus className="size-4" />
+                    </button>
                 </Tooltip>
 
                 {/* 6. 自动整理节点 */}
                 <Tooltip title={t("canvas.autoArrangeShort")}>
-                    <Button
-                        type="text"
-                        className="!h-8 !w-8 !min-w-8 !rounded-lg !p-0"
+                    <button
+                        type="button"
+                        className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                         style={{ color: theme.toolbar.item }}
-                        icon={<LayoutGrid className="size-4" />}
                         onClick={onAutoArrange ?? requestCanvasAutoArrange}
                         aria-label={t("canvas.autoArrangeShort")}
-                    />
+                    >
+                        <LayoutGrid className="size-4" />
+                    </button>
                 </Tooltip>
 
                 {/* 7. 缩放百分比 + 竖排缩放菜单 */}
@@ -398,7 +401,7 @@ export function CanvasZoomControls({
                     <Tooltip title={t("canvas.zoomCanvas")}>
                         <button
                             type="button"
-                            className="focus-ring ml-0.5 inline-flex h-8 min-w-11 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-semibold tabular-nums transition hover:bg-[var(--surface-card-hover)]"
+                            className="focus-ring ml-0.5 inline-flex h-8 min-w-11 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-semibold tabular-nums hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                             style={zoomMenuOpen ? activeStyle : { color: theme.node.text }}
                             aria-expanded={zoomMenuOpen}
                             aria-label={t("canvas.zoomCanvas")}

@@ -248,7 +248,7 @@ export default function CanvasPage() {
 
     return (
         <PageShell wide>
-            <main className="min-h-0 flex-1 overflow-y-auto">
+            <main className="min-h-0 flex-1">
                 <div className="pb-8">
                     <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 pb-5">
                         <div className="flex min-w-0 items-center gap-2.5">

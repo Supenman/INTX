@@ -318,7 +318,7 @@ export default function PluginsPage() {
 
     return (
         <PageShell wide>
-            <main className="min-h-0 flex-1 overflow-y-auto">
+            <main className="min-h-0 flex-1">
                 <div className="pb-8">
                     <PageHeader
                         title={t("pluginsCenter.title")}

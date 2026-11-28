@@ -25,10 +25,10 @@ export function PageHeader({
 }
 
 /** 响应式布局取工作区内容宽度，侧栏折叠后卡片可使用腾出的空间。 */
-export function PageShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+export function PageShell({ children, wide = false, scrollable = true }: { children: ReactNode; wide?: boolean; scrollable?: boolean }) {
     return (
-        <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground">
-            <div className={`@container/workspace mx-auto flex h-full min-h-0 w-full flex-col px-4 py-5 sm:px-6 ${wide ? "lg:px-10" : "max-w-6xl"}`}>{children}</div>
+        <div className={cn("flex h-full min-h-0 flex-col bg-background text-foreground", scrollable ? "overflow-y-auto" : "overflow-hidden")}>
+            <div className={`@container/workspace mx-auto flex w-full flex-col px-4 py-5 sm:px-6 ${scrollable ? "min-h-full" : "h-full min-h-0"} ${wide ? "lg:px-10" : "max-w-6xl"}`}>{children}</div>
         </div>
     );
 }

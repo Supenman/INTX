@@ -110,7 +110,7 @@ export default function TasksPage() {
 
     return (
         <PageShell wide>
-            <main className="min-h-0 flex-1 overflow-y-auto">
+            <main className="min-h-0 flex-1">
                 <PageHeader
                     title={t("tasks.title")}
                     description={t("tasks.description")}

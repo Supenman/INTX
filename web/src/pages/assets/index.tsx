@@ -367,7 +367,7 @@ export default function AssetsPage() {
     return (
         <PageShell wide>
             <main
-                className="relative min-h-0 flex-1 overflow-y-auto"
+                className="relative min-h-0 flex-1"
                 onDragOver={(event) => {
                     if (event.dataTransfer.types.includes("Files")) {
                         event.preventDefault();
