@@ -176,28 +176,29 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                 />
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1">
-                        {modeOptions.map(({ key, label, icon: Icon }) => {
-                            const active = mode === key;
-                            return (
-                                <button
-                                    key={key}
-                                    type="button"
-                                    onClick={() => setMode(key)}
-                                    className={cn(
-                                        "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors",
-                                        active
-                                            ? "bg-[var(--surface-card-hover)] text-foreground"
-                                            : "text-muted-foreground hover:bg-[var(--surface-card-hover)]/60 hover:text-foreground",
-                                    )}
-                                >
-                                    <Icon aria-hidden className="size-3.5" />
-                                    <span>{label}</span>
-                                </button>
-                            );
-                        })}
-
-                        <span aria-hidden className="mx-1 h-3.5 w-px bg-border/60" />
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <div className="inline-flex items-center gap-0.5 rounded-full border border-border/60 bg-[var(--surface-sunken)] p-0.5" role="group">
+                            {modeOptions.map(({ key, label, icon: Icon }) => {
+                                const active = mode === key;
+                                return (
+                                    <button
+                                        key={key}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() => setMode(key)}
+                                        className={cn(
+                                            "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95",
+                                            active
+                                                ? "bg-foreground text-background shadow-sm"
+                                                : "text-muted-foreground hover:bg-[var(--surface-card-hover)] hover:text-foreground",
+                                        )}
+                                    >
+                                        <Icon aria-hidden className="size-3.5" />
+                                        <span>{label}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
 
                         <Tooltip title={t("home.composer.attachImage")} mouseEnterDelay={0.2}>
                             <button
@@ -205,7 +206,7 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                                 disabled={images.length >= MAX_ATTACHMENTS}
                                 onClick={() => fileInputRef.current?.click()}
                                 aria-label={t("home.composer.attachImage")}
-                                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--surface-card-hover)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-transparent text-muted-foreground hover:border-border/70 hover:bg-[var(--surface-card-hover)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
                             >
                                 <ImagePlus aria-hidden className="size-4" />
                             </button>
@@ -215,7 +216,7 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                             <button
                                 type="button"
                                 disabled={!hydrated}
-                                className="inline-flex h-7 max-w-44 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground transition-colors hover:bg-[var(--surface-card-hover)] hover:text-foreground"
+                                className="inline-flex h-8 max-w-44 cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-[var(--surface-sunken)]/80 px-3 text-xs text-muted-foreground hover:border-border hover:bg-[var(--surface-card-hover)] hover:text-foreground motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
                             >
                                 <FolderKanban aria-hidden className="size-3.5 shrink-0" />
                                 <span className="truncate">{targetProject?.title || t("home.newCanvasShort")}</span>
@@ -230,7 +231,7 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                             disabled={!canSubmit}
                             aria-label={t("home.continueWithAgent")}
                             className={cn(
-                                "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full motion-safe:transition motion-safe:enabled:active:scale-95",
+                                "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full motion-safe:transition-all motion-safe:duration-150 motion-safe:enabled:hover:scale-105 motion-safe:enabled:active:scale-95",
                                 canSubmit
                                     ? "bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)] hover:opacity-90"
                                     : "cursor-not-allowed bg-[var(--surface-sunken)] text-muted-foreground",
