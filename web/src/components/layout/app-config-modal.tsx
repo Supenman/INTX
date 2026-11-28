@@ -1,7 +1,25 @@
 import { useReducedMotion } from "motion/react";
-import { App, Button, Form, Input, Modal, Popconfirm, Radio, Select, Switch, Tabs } from "antd";
-import { AlertCircle, CheckCircle2, Copy, Download, Ellipsis, Pencil, Plus, Trash2, Upload, Wifi } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { App, Button, Dropdown, Form, Input, Modal, Popconfirm, Radio, Select, Switch, Tabs } from "antd";
+import {
+    AlertCircle,
+    AudioLines,
+    Bug,
+    CheckCircle2,
+    Copy,
+    Download,
+    Ellipsis,
+    Film,
+    Globe,
+    Image as ImageIcon,
+    MessageSquare,
+    MoreHorizontal,
+    Pencil,
+    Plus,
+    RefreshCw,
+    Trash2,
+    Upload,
+} from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useSaveNotice } from "@/hooks/use-save-file";
@@ -18,8 +36,10 @@ import { audioFormatOptions, audioVoiceOptions, normalizeAudioSpeedValue } from 
 import { computeMediaSize, inferMediaRatio, inferMediaScale, mediaScaleOptions, parseVideoResolution } from "@/lib/media-size";
 import {
     createModelChannel,
+    guessCapability,
     LOCAL_COMFY_CHANNEL_ID,
     modelOptionsFromChannels,
+    normalizeChannelModels,
     normalizeModelOptionValue,
     selectableModelsByCapability,
     useConfigStore,
@@ -34,13 +54,14 @@ type ModelGroup = {
     capability: ModelCapability;
     modelKey: "imageModel" | "videoModel" | "textModel" | "audioModel";
     labelKey: string;
+    icon: ReactNode;
 };
 
 const modelGroups: ModelGroup[] = [
-    { capability: "image", modelKey: "imageModel", labelKey: "config.preferences.defaultImageModel" },
-    { capability: "video", modelKey: "videoModel", labelKey: "config.preferences.defaultVideoModel" },
-    { capability: "text", modelKey: "textModel", labelKey: "config.preferences.defaultTextModel" },
-    { capability: "audio", modelKey: "audioModel", labelKey: "config.preferences.defaultAudioModel" },
+    { capability: "image", modelKey: "imageModel", labelKey: "config.preferences.defaultImageModel", icon: <ImageIcon className="size-4 text-muted-foreground" /> },
+    { capability: "video", modelKey: "videoModel", labelKey: "config.preferences.defaultVideoModel", icon: <Film className="size-4 text-muted-foreground" /> },
+    { capability: "text", modelKey: "textModel", labelKey: "config.preferences.defaultTextModel", icon: <MessageSquare className="size-4 text-muted-foreground" /> },
+    { capability: "audio", modelKey: "audioModel", labelKey: "config.preferences.defaultAudioModel", icon: <AudioLines className="size-4 text-muted-foreground" /> },
 ];
 
 export function AppConfigPanel({
@@ -61,14 +82,16 @@ export function AppConfigPanel({
     const configInputRef = useRef<HTMLInputElement>(null);
     const [localTab, setLocalTab] = useState<ConfigTabKey>(initialTab);
     const activeTab = onTabChange ? initialTab : localTab;
-    const [editingChannelId, setEditingChannelId] = useState("");
-    const [testingChannelId, setTestingChannelId] = useState("");
+    const [editorState, setEditorState] = useState<{ channel: ModelChannel; isNew: boolean; initialStep: 1 | 2 } | null>(null);
+    const [fetchingChannelId, setFetchingChannelId] = useState("");
+    const [fetchingAll, setFetchingAll] = useState(false);
+    const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+
     const config = useConfigStore((state) => state.config);
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const shouldPromptContinue = useConfigStore((state) => state.shouldPromptContinue);
     const setConfigDialogOpen = useConfigStore((state) => state.setConfigDialogOpen);
     const clearPromptContinue = useConfigStore((state) => state.clearPromptContinue);
-    const editingChannel = config.channels.find((channel) => channel.id === editingChannelId) || null;
     const imageResolutionOptions = mediaScaleOptions.map((value) => ({ value, label: value === "auto" ? t("settingsPanels.common.auto") : value.toUpperCase() }));
     useEffect(() => setLocalTab(initialTab), [initialTab]);
 
@@ -97,10 +120,13 @@ export function AppConfigPanel({
 
     const updateChannels = (channels: ModelChannel[]) => saveConfig(withChannels(config, channels));
 
-    const addChannel = () => {
-        const channel = createModelChannel({ name: t("config.channels.numberedName", { count: config.channels.length + 1 }) });
-        updateChannels([...config.channels, channel]);
-        setEditingChannelId(channel.id);
+    const openAddChannel = () => {
+        const draft = createModelChannel({ name: "", baseUrl: "", models: [] });
+        setEditorState({ channel: draft, isNew: true, initialStep: 1 });
+    };
+
+    const openEditChannel = (channel: ModelChannel, initialStep: 1 | 2 = 1) => {
+        setEditorState({ channel, isNew: false, initialStep });
     };
 
     const deleteChannel = (id: string) => {
@@ -112,7 +138,8 @@ export function AppConfigPanel({
     };
 
     const saveChannel = (channel: ModelChannel) => {
-        updateChannels(config.channels.map((item) => (item.id === channel.id ? channel : item)));
+        const exists = config.channels.some((item) => item.id === channel.id);
+        updateChannels(exists ? config.channels.map((item) => (item.id === channel.id ? channel : item)) : [...config.channels, channel]);
     };
 
     const duplicateChannel = (source: ModelChannel) => {
@@ -123,24 +150,70 @@ export function AppConfigPanel({
             models: source.models.map((item) => ({ ...item, pricing: item.pricing ? { ...item.pricing } : undefined })),
         });
         updateChannels([...config.channels, copy]);
-        setEditingChannelId(copy.id);
+        setEditorState({ channel: copy, isNew: false, initialStep: 1 });
     };
 
-    const testChannel = async (channel: ModelChannel) => {
+    const pullChannelModels = async (channel: ModelChannel) => {
         if (!channel.baseUrl.trim() || !channel.apiKey.trim()) {
             message.error(t("config.modelSelect.missingConfig"));
             return;
         }
-        setTestingChannelId(channel.id);
-        const startedAt = performance.now();
+        setFetchingChannelId(channel.id);
         try {
-            const models = await fetchChannelModels(channel);
-            const ms = Math.max(1, Math.round(performance.now() - startedAt));
-            message.success(t("config.channelEditor.testSuccess", { count: models.length, ms }));
+            const fetched = await fetchChannelModels(channel);
+            const existingMap = new Map(channel.models.map((item) => [item.name, item]));
+            const merged = normalizeChannelModels([
+                ...channel.models,
+                ...fetched.filter((name) => !existingMap.has(name)).map((name) => ({ name, capability: guessCapability(name) })),
+            ]);
+            saveChannel({ ...channel, models: merged });
+            message.success(t("config.modelSelect.fetched", { count: fetched.length }));
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("config.modelSelect.fetchFailed"));
         } finally {
-            setTestingChannelId("");
+            setFetchingChannelId("");
+        }
+    };
+
+    const pullAllChannelModels = async () => {
+        const targets = config.channels.filter(
+            (channel) => channel.id !== LOCAL_COMFY_CHANNEL_ID && channel.apiFormat !== "runninghub" && channel.baseUrl.trim() && channel.apiKey.trim(),
+        );
+        if (!targets.length) {
+            message.info(t("config.channels.pullAllNoneReady"));
+            return;
+        }
+        setFetchingAll(true);
+        let okCount = 0;
+        let failCount = 0;
+        const updates = new Map<string, ModelChannel>();
+        try {
+            await Promise.all(
+                targets.map(async (channel) => {
+                    try {
+                        const fetched = await fetchChannelModels(channel);
+                        const existingMap = new Map(channel.models.map((item) => [item.name, item]));
+                        const merged = normalizeChannelModels([
+                            ...channel.models,
+                            ...fetched.filter((name) => !existingMap.has(name)).map((name) => ({ name, capability: guessCapability(name) })),
+                        ]);
+                        updates.set(channel.id, { ...channel, models: merged });
+                        okCount += 1;
+                    } catch {
+                        failCount += 1;
+                    }
+                }),
+            );
+            if (updates.size) {
+                updateChannels(config.channels.map((channel) => updates.get(channel.id) ?? channel));
+            }
+            if (failCount === 0) {
+                message.success(t("config.channels.pullAllDone", { ok: okCount }));
+            } else {
+                message.warning(t("config.channels.pullAllPartial", { ok: okCount, failed: failCount }));
+            }
+        } finally {
+            setFetchingAll(false);
         }
     };
 
@@ -148,20 +221,7 @@ export function AppConfigPanel({
 
     return (
         <>
-            {(!visibleTabs || visibleTabs.includes("channels")) && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-                    <div className="text-xs text-muted-foreground">{t("config.fileSecurity")}</div>
-                    <div className="flex gap-2">
-                        <Button icon={<Upload className="size-4" />} onClick={() => configInputRef.current?.click()}>
-                            {t("config.import")}
-                        </Button>
-                        <Button icon={<Download className="size-4" />} onClick={() => void exportAppConfig().then(saveNotice)}>
-                            {t("config.export")}
-                        </Button>
-                        <input ref={configInputRef} type="file" accept="application/json,.json" className="hidden" onChange={(event) => event.target.files?.[0] && void loadConfigFile(event.target.files[0])} />
-                    </div>
-                </div>
-            )}
+            <input ref={configInputRef} type="file" accept="application/json,.json" className="hidden" onChange={(event) => event.target.files?.[0] && void loadConfigFile(event.target.files[0])} />
             <Tabs
                 activeKey={activeTab}
                 more={{ icon: <Ellipsis className="size-4" /> }}
@@ -178,93 +238,145 @@ export function AppConfigPanel({
                         key: "channels",
                         label: t("config.tabs.channels"),
                         children: (
-                            <div className="space-y-4">
-                                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                                    {capabilityCoverage.map((item) => (
-                                        <button
-                                            key={item.capability}
-                                            type="button"
-                                            onClick={() => (onTabChange ? onTabChange("preferences") : setLocalTab("preferences"))}
-                                            className="focus-ring flex min-w-0 cursor-pointer flex-col gap-1 rounded-[var(--r-lg)] border border-border bg-[var(--surface-sunken)] px-3 py-2.5 text-left transition hover:bg-[var(--surface-card-hover)]"
-                                        >
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span className="text-xs font-medium text-foreground">{t(`config.channelEditor.capabilities.${item.capability}`)}</span>
-                                                {item.ready ? (
-                                                    <CheckCircle2 className="size-3.5 shrink-0 text-[var(--status-success)]" aria-hidden />
-                                                ) : (
-                                                    <AlertCircle className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                                                )}
-                                            </div>
-                                            <div className="truncate text-xs text-muted-foreground">
-                                                {item.ready ? item.configuredModel.split("::").pop() : t("config.channels.unconfigured")}
-                                            </div>
-                                        </button>
-                                    ))}
-                                </div>
+                            <div className="space-y-8 pt-1">
+                                {/* Section 1: Local Model Channels */}
+                                <section>
+                                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                                        <h2 className="text-base font-semibold tracking-tight text-foreground">{t("config.channels.sectionTitle")}</h2>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Button icon={<Bug className="size-3.5" />} onClick={() => setDiagnosticsOpen(true)}>
+                                                {t("config.channels.diagnosticsButton")}
+                                            </Button>
+                                            <Button icon={<RefreshCw className="size-3.5" />} loading={fetchingAll} onClick={() => void pullAllChannelModels()}>
+                                                {t("config.channels.pullAllButton")}
+                                            </Button>
+                                            <Button type="primary" icon={<Plus className="size-4" />} onClick={openAddChannel}>
+                                                {t("config.channels.addService")}
+                                            </Button>
+                                            <Dropdown
+                                                trigger={["click"]}
+                                                menu={{
+                                                    items: [
+                                                        {
+                                                            key: "import",
+                                                            icon: <Upload className="size-3.5" />,
+                                                            label: t("config.import"),
+                                                            onClick: () => configInputRef.current?.click(),
+                                                        },
+                                                        {
+                                                            key: "export",
+                                                            icon: <Download className="size-3.5" />,
+                                                            label: t("config.export"),
+                                                            onClick: () => void exportAppConfig().then(saveNotice),
+                                                        },
+                                                    ],
+                                                }}
+                                            >
+                                                <Button icon={<MoreHorizontal className="size-4" />} aria-label={t("common.more")} title={t("config.fileSecurity")} />
+                                            </Dropdown>
+                                        </div>
+                                    </div>
 
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <div className="text-xs text-muted-foreground">{t("config.channels.description")}</div>
-                                    <Button type="primary" icon={<Plus className="size-4" />} onClick={addChannel}>
-                                        {t("config.channels.add")}
-                                    </Button>
-                                </div>
-                                <div className="space-y-2.5">
-                                    {config.channels.map((channel) => {
-                                        const isBuiltInComfy = channel.id === LOCAL_COMFY_CHANNEL_ID;
-                                        const diag = diagnoseChannel(channel);
-                                        const capSummary = (["image", "video", "text", "audio"] as const)
-                                            .filter((cap) => diag.counts[cap] > 0)
-                                            .map((cap) => `${t(`config.channelEditor.capabilities.${cap}`)} ${diag.counts[cap]}`);
-                                        return (
-                                            <div key={channel.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-lg)] border border-border bg-[var(--surface-card)] px-4 py-3 transition hover:bg-[var(--surface-card-hover)]">
-                                                <div className="min-w-0 flex-1">
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <span className="truncate text-sm font-semibold">{channel.name || t("config.channels.unnamed")}</span>
-                                                        <span className="rounded bg-[var(--surface-sunken)] px-1.5 py-0.5 text-[length:var(--fs-label)] text-muted-foreground">
-                                                            {isBuiltInComfy ? t("config.comfyui.managedBadge") : apiFormatLabel(channel.apiFormat)}
+                                    <div className="divide-y divide-border/40">
+                                        {config.channels.map((channel) => {
+                                            const isBuiltInComfy = channel.id === LOCAL_COMFY_CHANNEL_ID;
+                                            const diag = diagnoseChannel(channel);
+                                            const capSummary = (["image", "video", "text", "audio"] as const)
+                                                .filter((cap) => diag.counts[cap] > 0)
+                                                .map((cap) => `${t(`config.channelEditor.capabilities.${cap}`)} ${diag.counts[cap]}`);
+                                            const statusColor = diag.ready
+                                                ? "text-[var(--status-success)]"
+                                                : diag.status === "missing-key"
+                                                  ? "text-[var(--status-warning)]"
+                                                  : "text-muted-foreground";
+                                            return (
+                                                <div
+                                                    key={channel.id}
+                                                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-3 transition hover:bg-[var(--surface-card-hover)]"
+                                                >
+                                                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                                                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-sunken)] text-foreground">
+                                                            <Globe className="size-4" />
                                                         </span>
-                                                        <span
-                                                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[length:var(--fs-label)] font-medium ${
-                                                                diag.ready ? "bg-[var(--surface-sunken)] text-[var(--status-success)]" : "bg-[var(--surface-sunken)] text-muted-foreground"
-                                                            }`}
-                                                        >
-                                                            {t(`config.channels.status.${diag.status}`)}
-                                                        </span>
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <span className="truncate text-sm font-semibold text-foreground">{channel.name || t("config.channels.unnamed")}</span>
+                                                                <span className="rounded bg-[var(--surface-sunken)] px-1.5 py-0.5 text-[length:var(--fs-label)] text-muted-foreground">
+                                                                    {isBuiltInComfy ? t("config.comfyui.managedBadge") : channel.protocolId || apiFormatLabel(channel.apiFormat)}
+                                                                </span>
+                                                            </div>
+                                                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                                                                <span>{t("config.channels.savedModelCount", { count: channel.models.length })}</span>
+                                                                {capSummary.length ? <span>· {capSummary.join(" / ")}</span> : null}
+                                                                {!isBuiltInComfy ? <span className="max-w-[260px] truncate">· {channel.baseUrl || t("config.channels.missingUrl")}</span> : null}
+                                                                <span className={`inline-flex items-center gap-1 font-medium ${statusColor}`}>
+                                                                    <span>•</span>
+                                                                    <span>{t(`config.channels.status.${diag.status}`)}</span>
+                                                                </span>
+                                                            </div>
+                                                        </div>
                                                     </div>
-                                                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 truncate text-xs text-muted-foreground">
-                                                        <span>{t("config.channels.modelCount", { count: channel.models.length })}</span>
-                                                        {capSummary.length ? <span>· {capSummary.join(" / ")}</span> : null}
-                                                        {!isBuiltInComfy ? <span className="truncate">· {channel.baseUrl || t("config.channels.missingUrl")}</span> : null}
-                                                    </div>
-                                                </div>
-                                                {isBuiltInComfy ? (
-                                                    <span className="text-xs text-muted-foreground">{t("config.comfyui.managedByPanel")}</span>
-                                                ) : (
-                                                    <div className="flex shrink-0 items-center gap-1.5">
-                                                        {channel.apiFormat === "runninghub" ? null : (
+
+                                                    {isBuiltInComfy ? (
+                                                        <span className="text-xs text-muted-foreground">{t("config.comfyui.managedByPanel")}</span>
+                                                    ) : (
+                                                        <div className="flex shrink-0 items-center gap-1.5">
+                                                            {channel.apiFormat === "runninghub" ? null : (
+                                                                <Button
+                                                                    size="small"
+                                                                    icon={<RefreshCw className="size-3.5" />}
+                                                                    loading={fetchingChannelId === channel.id}
+                                                                    disabled={!channel.baseUrl.trim() || !channel.apiKey.trim()}
+                                                                    onClick={() => void pullChannelModels(channel)}
+                                                                >
+                                                                    {t("config.channels.pullModels")}
+                                                                </Button>
+                                                            )}
+                                                            <Button size="small" icon={<Pencil className="size-3.5" />} onClick={() => openEditChannel(channel, 1)}>
+                                                                {t("common.edit")}
+                                                            </Button>
                                                             <Button
                                                                 size="small"
-                                                                icon={<Wifi className="size-3.5" />}
-                                                                loading={testingChannelId === channel.id}
-                                                                disabled={!channel.baseUrl.trim() || !channel.apiKey.trim()}
-                                                                onClick={() => void testChannel(channel)}
-                                                            >
-                                                                {t("config.channelEditor.testConnection")}
-                                                            </Button>
-                                                        )}
-                                                        <Button size="small" icon={<Copy className="size-3.5" />} aria-label={t("config.channels.duplicate")} title={t("config.channels.duplicate")} onClick={() => duplicateChannel(channel)} />
-                                                        <Button size="small" icon={<Pencil className="size-3.5" />} onClick={() => setEditingChannelId(channel.id)}>
-                                                            {t("common.edit")}
-                                                        </Button>
-                                                        <Popconfirm title={t("config.channels.deleteConfirm")} okText={t("common.delete")} cancelText={t("common.cancel")} onConfirm={() => deleteChannel(channel.id)}>
-                                                            <Button size="small" danger icon={<Trash2 className="size-3.5" />} aria-label={t("common.delete")} />
-                                                        </Popconfirm>
-                                                    </div>
-                                                )}
+                                                                type="text"
+                                                                icon={<Copy className="size-3.5" />}
+                                                                aria-label={t("config.channels.duplicate")}
+                                                                title={t("config.channels.duplicate")}
+                                                                onClick={() => duplicateChannel(channel)}
+                                                            />
+                                                            <Popconfirm title={t("config.channels.deleteConfirm")} okText={t("common.delete")} cancelText={t("common.cancel")} onConfirm={() => deleteChannel(channel.id)}>
+                                                                <Button size="small" type="text" danger icon={<Trash2 className="size-3.5" />} aria-label={t("common.delete")} />
+                                                            </Popconfirm>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </section>
+
+                                {/* Section 2: Default Models directly on main page */}
+                                <section>
+                                    <h2 className="mb-3 text-base font-semibold tracking-tight text-foreground">{t("config.preferences.defaultModels")}</h2>
+                                    <div className="divide-y divide-border/35">
+                                        {modelGroups.map((group) => (
+                                            <div key={group.modelKey} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                                <div className="flex items-center gap-2.5 text-sm font-medium text-foreground">
+                                                    {group.icon}
+                                                    <span>{t(group.labelKey)}</span>
+                                                </div>
+                                                <div className="w-full sm:w-[340px]">
+                                                    <ModelPicker
+                                                        config={config}
+                                                        value={config[group.modelKey]}
+                                                        onChange={(model) => updateConfig(group.modelKey, model)}
+                                                        capability={group.capability}
+                                                        fullWidth
+                                                    />
+                                                </div>
                                             </div>
-                                        );
-                                    })}
-                                </div>
+                                        ))}
+                                    </div>
+                                </section>
                             </div>
                         ),
                     },
@@ -273,16 +385,6 @@ export function AppConfigPanel({
                         label: t("config.tabs.preferences"),
                         children: (
                             <Form layout="vertical" requiredMark={false} className="space-y-4">
-                                <section className="rounded-[var(--r-lg)] border border-border bg-[var(--surface-card)] p-4">
-                                    <div className="mb-3 text-sm font-semibold">{t("config.preferences.defaultModels")}</div>
-                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                                        {modelGroups.map((group) => (
-                                            <Form.Item key={group.modelKey} label={t(group.labelKey)} className="mb-0">
-                                                <ModelPicker config={config} value={config[group.modelKey]} onChange={(model) => updateConfig(group.modelKey, model)} capability={group.capability} fullWidth />
-                                            </Form.Item>
-                                        ))}
-                                    </div>
-                                </section>
                                 <section className="rounded-[var(--r-lg)] border border-border bg-[var(--surface-card)] p-4">
                                     <div className="mb-3 text-sm font-semibold">{t("config.preferences.generation")}</div>
                                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -365,7 +467,69 @@ export function AppConfigPanel({
                     </Button>
                 </div>
             ) : null}
-            <ChannelEditorDrawer open={Boolean(editingChannel)} channel={editingChannel} onSave={saveChannel} onClose={() => setEditingChannelId("")} />
+
+            <ChannelEditorDrawer
+                open={Boolean(editorState)}
+                channel={editorState?.channel ?? null}
+                isNew={editorState?.isNew ?? false}
+                initialStep={editorState?.initialStep ?? 1}
+                onSave={saveChannel}
+                onClose={() => setEditorState(null)}
+            />
+
+            <Modal
+                open={diagnosticsOpen}
+                title={t("config.channels.diagnosticsTitle")}
+                footer={<Button onClick={() => setDiagnosticsOpen(false)}>{t("common.close")}</Button>}
+                onCancel={() => setDiagnosticsOpen(false)}
+                centered
+                width={560}
+            >
+                <div className="space-y-4 pt-2">
+                    <div className="grid grid-cols-2 gap-2.5">
+                        {capabilityCoverage.map((item) => (
+                            <div key={item.capability} className="rounded-xl border border-border bg-[var(--surface-sunken)] px-3 py-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-medium text-foreground">{t(`config.channelEditor.capabilities.${item.capability}`)}</span>
+                                    {item.ready ? (
+                                        <CheckCircle2 className="size-3.5 text-[var(--status-success)]" />
+                                    ) : (
+                                        <AlertCircle className="size-3.5 text-[var(--status-warning)]" />
+                                    )}
+                                </div>
+                                <div className="mt-1 truncate text-xs text-muted-foreground">
+                                    {item.ready ? item.configuredModel.split("::").pop() : t("config.channels.unconfigured")}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                    <div className="space-y-1.5">
+                        {config.channels.map((channel) => {
+                            const diag = diagnoseChannel(channel);
+                            return (
+                                <div key={channel.id} className="flex items-center justify-between gap-3 rounded-lg bg-[var(--surface-sunken)] px-3 py-2 text-xs">
+                                    <div className="min-w-0 flex-1">
+                                        <span className="font-medium text-foreground">{channel.name || t("config.channels.unnamed")}</span>
+                                        <span className="ml-2 text-muted-foreground">{t(`config.channels.status.${diag.status}`)}</span>
+                                    </div>
+                                    {channel.id === LOCAL_COMFY_CHANNEL_ID ? null : (
+                                        <Button
+                                            size="small"
+                                            type="link"
+                                            onClick={() => {
+                                                setDiagnosticsOpen(false);
+                                                openEditChannel(channel, 1);
+                                            }}
+                                        >
+                                            {t("common.edit")}
+                                        </Button>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            </Modal>
         </>
     );
 }

@@ -102,6 +102,7 @@ export type ChannelProviderPreset = {
 export const CHANNEL_PROVIDER_PRESETS: readonly ChannelProviderPreset[] = [
     { id: "openai", name: "OpenAI", apiFormat: "openai", baseUrl: OPENAI_BASE_URL },
     { id: "gemini", name: "Gemini", apiFormat: "gemini", baseUrl: GEMINI_BASE_URL },
+    { id: "volcengine", name: "火山方舟", apiFormat: "openai", baseUrl: "https://ark.cn-beijing.volces.com/api/v3" },
     { id: "modelscope", name: "ModelScope", apiFormat: "openai", baseUrl: "https://api-inference.modelscope.cn" },
     { id: "siliconflow", name: "SiliconFlow", apiFormat: "openai", baseUrl: "https://api.siliconflow.cn" },
     { id: "deepseek", name: "DeepSeek", apiFormat: "openai", baseUrl: "https://api.deepseek.com" },
