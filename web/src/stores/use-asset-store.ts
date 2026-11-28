@@ -1,3 +1,4 @@
+import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { create } from "zustand";
 import { nanoid } from "nanoid";
 import { ok, err } from "@/domain/shared/result";
@@ -139,7 +140,6 @@ const browserMedia: AssetMedia = {
         }));
     },
     async cleanup(used) {
-        const { useCanvasStore } = await import("@/stores/canvas/use-canvas-store");
         await useCanvasStore.getState().load();
         await useCanvasStore.getState().flush();
         // 沿用 0ms 媒体清理调度；延迟到此处之前已经确认项目/素材写入。

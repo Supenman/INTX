@@ -96,6 +96,8 @@ export default defineConfig({
                     if (id.includes("rc-motion")) return "vendor-antd";
                     if (id.includes("antd") || id.includes("@ant-design") || id.includes("rc-")) return "vendor-antd";
                     if (id.includes("framer-motion") || /node_modules\/motion(?:-dom)?\//.test(id)) return "vendor-motion";
+                    if (id.includes("lucide-react")) return "vendor-icons";
+                    if (id.includes("i18next") || id.includes("react-i18next")) return "vendor-i18n";
                 },
             },
         },

@@ -9,5 +9,4 @@ description: Planned follow-up work
 
 - Skill follow-up: a local Skill center and `/` mentions are connected in the opencode lane. Still to add: a Skill catalog and submission service, draft extraction, resource-file management, and controlled local-memory persistence.
 
-- 画布主页面模块化拆分（需本地 `pnpm verify` / `tsc` 校验）：
-  - 将 `web/src/pages/canvas/project.tsx` 按职责拆分为独立 hooks（视口与快捷键、节点生成编排、连线与拖拽），降低单文件维护成本。
+- 画布主页面后续拆分：视口、快捷键与拖拽连线手势已拆出为独立 hooks；后续可继续将节点生成编排拆出以进一步精简 `project.tsx`。

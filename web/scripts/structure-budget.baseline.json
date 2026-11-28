@@ -1,5 +1,5 @@
 {
-    "total": 6358,
+    "total": 5888,
     "files": {
         "src/components/canvas/canvas-node.tsx": {
             "overLines": 322,
@@ -52,9 +52,9 @@
             "total": 499
         },
         "src/pages/canvas/project.tsx": {
-            "overLines": 3646,
+            "overLines": 3176,
             "vendorUrls": 0,
-            "total": 3646
+            "total": 3176
         },
         "src/services/api/image.ts": {
             "overLines": 280,

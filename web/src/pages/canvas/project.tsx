@@ -61,6 +61,9 @@ import { useAgentStore } from "@/stores/use-agent-store";
 import { buildAgentReferencesFromNodes } from "@/lib/agent/canvas-reference-handoff";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useAgentBridge } from "@/pages/canvas/hooks/use-agent-bridge";
+import { useCanvasViewport } from "./hooks/use-canvas-viewport";
+import { useCanvasPointerGestures } from "./hooks/use-canvas-pointer-gestures";
+import { useCanvasKeyboardShortcuts } from "./hooks/use-canvas-keyboard-shortcuts";
 import { useProjectSaveBarrier } from "@/pages/canvas/hooks/use-project-save-barrier";
 import { viewportChanged } from "@/pages/canvas/hooks/project-save";
 import { SnapshotStorageStatus } from "@/components/layout/snapshot-storage-status";
@@ -683,22 +686,29 @@ function InfiniteCanvasPage() {
         return () => resizeObserver.disconnect();
     }, [projectLoaded]);
 
-    const screenToCanvas = useCallback((clientX: number, clientY: number) => {
-        const rect = containerRef.current?.getBoundingClientRect();
-        const currentViewport = viewportRef.current;
-        const localX = clientX - (rect?.left || 0);
-        const localY = clientY - (rect?.top || 0);
-
-        return {
-            x: (localX - currentViewport.x) / currentViewport.k,
-            y: (localY - currentViewport.y) / currentViewport.k,
-        };
-    }, []);
-
-    const getCanvasCenter = useCallback(() => {
-        const rect = containerRef.current?.getBoundingClientRect();
-        return screenToCanvas((rect?.left || 0) + (rect?.width || size.width) / 2, (rect?.top || 0) + (rect?.height || size.height) / 2);
-    }, [screenToCanvas, size.height, size.width]);
+    const {
+        screenToCanvas,
+        getCanvasCenter,
+        resetViewport,
+        fitCanvasViewport,
+        focusNode,
+        focusNodeRef,
+        focusSelectedNode,
+        setZoomScale,
+    } = useCanvasViewport({
+        containerRef,
+        size,
+        viewportRef,
+        nodesRef,
+        selectedNodeIdsRef,
+        focusAnimRef,
+        reducedMotion,
+        setViewport,
+        setContextMenu,
+        setHoverPreviewNodeId,
+        setSelectedNodeIds,
+        setSelectedConnectionId,
+    });
 
     const setConnecting = useCallback((next: ConnectionHandle | null) => {
         connectionStartPoint.current = null;
@@ -1529,123 +1539,6 @@ function InfiniteCanvasPage() {
         message.success(t("canvas.storyboard.created", { count: graph.nodes.length }));
     };
 
-    const animateViewportTo = useCallback((target: ViewportTransform, duration = 280) => {
-        if (focusAnimRef.current !== null) {
-            cancelAnimationFrame(focusAnimRef.current);
-            focusAnimRef.current = null;
-        }
-        if (reducedMotion) {
-            setViewport(target);
-            return;
-        }
-        const start = { ...viewportRef.current };
-        let startTime: number | null = null;
-        const step = (now: number) => {
-            if (startTime === null) startTime = now;
-            const p = Math.min((now - startTime) / duration, 1);
-            const t = 1 - Math.pow(1 - p, 3);
-            setViewport({ x: start.x + (target.x - start.x) * t, y: start.y + (target.y - start.y) * t, k: start.k + (target.k - start.k) * t });
-            focusAnimRef.current = p < 1 ? requestAnimationFrame(step) : null;
-        };
-        focusAnimRef.current = requestAnimationFrame(step);
-    }, [reducedMotion]);
-
-    const resetViewport = useCallback(() => {
-        const container = containerRef.current;
-        const viewportSize = container ? { width: container.clientWidth, height: container.clientHeight } : size;
-        animateViewportTo(computeResetViewport(nodesRef.current, viewportSize));
-        setContextMenu(null);
-    }, [animateViewportTo, size]);
-
-    const fitCanvasViewport = useCallback(() => {
-        const container = containerRef.current;
-        const viewportSize = container ? { width: container.clientWidth, height: container.clientHeight } : size;
-        const target = fitViewportForNodes(nodesRef.current, viewportSize, 88);
-        if (!target) return;
-        animateViewportTo(target);
-        setContextMenu(null);
-    }, [animateViewportTo, size]);
-
-    const focusNode = useCallback(
-        (nodeId: string) => {
-            const node = nodesRef.current.find((item) => item.id === nodeId);
-            if (!node) return;
-            setHoverPreviewNodeId(null);
-            const container = containerRef.current;
-            const viewportSize = container ? { width: container.clientWidth, height: container.clientHeight } : size;
-            const target = focusViewportForNode(node, viewportSize, measureFocusFrame(container, nodeId));
-            setSelectedNodeIds(new Set([nodeId]));
-            setSelectedConnectionId(null);
-            setContextMenu(null);
-
-            if (focusAnimRef.current) cancelAnimationFrame(focusAnimRef.current);
-            if (reducedMotion) {
-                focusAnimRef.current = null;
-                setViewport(target);
-                return;
-            }
-            const start = { ...viewportRef.current };
-            const duration = 450;
-            const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
-            let startTime: number | null = null;
-            const step = (now: number) => {
-                if (startTime === null) startTime = now;
-                const progress = Math.min((now - startTime) / duration, 1);
-                const t = easeOutCubic(progress);
-                setViewport({ x: start.x + (target.x - start.x) * t, y: start.y + (target.y - start.y) * t, k: start.k + (target.k - start.k) * t });
-                focusAnimRef.current = progress < 1 ? requestAnimationFrame(step) : null;
-            };
-            focusAnimRef.current = requestAnimationFrame(step);
-        },
-        [reducedMotion, size.height, size.width],
-    );
-
-    const focusNodeRef = useRef(focusNode);
-    useEffect(() => {
-        focusNodeRef.current = focusNode;
-    }, [focusNode]);
-
-    const focusSelectedNode = useCallback(() => {
-        const selected = nodesRef.current.filter((node) => selectedNodeIdsRef.current.has(node.id));
-        if (!selected.length) return;
-        if (selected.length === 1) {
-            focusNode(selected[0].id);
-            return;
-        }
-        const { left, top, right, bottom } = nodeBounds(selected);
-        const container = containerRef.current;
-        if (focusAnimRef.current !== null) {
-            cancelAnimationFrame(focusAnimRef.current);
-            focusAnimRef.current = null;
-        }
-        setViewport(focusViewportForNode(
-            { position: { x: left, y: top }, width: right - left, height: bottom - top },
-            container ? { width: container.clientWidth, height: container.clientHeight } : size,
-        ));
-        setContextMenu(null);
-    }, [focusNode, size]);
-
-    useEffect(() => () => void (focusAnimRef.current && cancelAnimationFrame(focusAnimRef.current)), []);
-
-    const setZoomScale = useCallback(
-        (scale: number) => {
-            if (focusAnimRef.current !== null) {
-                cancelAnimationFrame(focusAnimRef.current);
-                focusAnimRef.current = null;
-            }
-            const rect = containerRef.current?.getBoundingClientRect();
-            const centerX = (rect?.width || size.width) / 2;
-            const centerY = (rect?.height || size.height) / 2;
-            const nextScale = Math.min(Math.max(scale, 0.05), 5);
-            setViewport((prev) => ({
-                x: centerX - ((centerX - prev.x) / prev.k) * nextScale,
-                y: centerY - ((centerY - prev.y) / prev.k) * nextScale,
-                k: nextScale,
-            }));
-            setContextMenu(null);
-        },
-        [size.height, size.width],
-    );
     useCanvasViewActions({ enabled: true, viewportRef, selectedNodeIdsRef, nodesRef, connectionsRef, setNodes, setZoomScale, resetViewport, fitCanvasViewport, focusSelectedNode });
     const applyHistory = useCallback((entry: CanvasHistoryEntry) => {
         if (historyCommitTimerRef.current) {
@@ -1722,330 +1615,53 @@ function InfiniteCanvasPage() {
         }
     }, [message, projectId, t]);
 
-    const handleCanvasPointerDown = useCallback(
-        (event: ReactPointerEvent<HTMLDivElement>) => {
-            setContextMenu(null);
-            setNodeCreatePosition(null);
-            setHoveredNodeId(null);
-            setDialogNodeId(null);
-            if (pendingConnectionCreateRef.current) cancelPendingConnectionCreate();
-            if (event.button !== 0) return;
-
-            const world = screenToCanvas(event.clientX, event.clientY);
-            const nextSelectionBox = {
-                pointerId: event.pointerId,
-                startWorldX: world.x,
-                startWorldY: world.y,
-                currentWorldX: world.x,
-                currentWorldY: world.y,
-                strategy: event.altKey ? "subtract" as const : event.ctrlKey || event.metaKey ? "toggle" as const : event.shiftKey ? "add" as const : "replace" as const,
-                initialSelectedNodeIds: Array.from(selectedNodeIdsRef.current),
-            };
-            selectionBoxRef.current = nextSelectionBox;
-            setSelectionBox(nextSelectionBox);
-            if (nextSelectionBox.strategy === "replace") {
-                setSelectedNodeIds(new Set());
-            }
-
-            setSelectedConnectionId(null);
-        },
-        [cancelPendingConnectionCreate, screenToCanvas],
-    );
-
-    // Selection-only logic shared by the bubbling drag entry point and outer capture handler.
-    // Returns the single target ID after the click, or null for multi-selection or deselection, to sync the toolbar.
-    const selectNodeByEvent = useCallback((event: Pick<ReactPointerEvent, "shiftKey" | "metaKey" | "ctrlKey">, nodeId: string) => {
-        const nextSelected = new Set(selectedNodeIdsRef.current);
-        if (event.shiftKey || event.metaKey || event.ctrlKey) {
-            if (nextSelected.has(nodeId)) nextSelected.delete(nodeId);
-            else nextSelected.add(nodeId);
-        } else if (!nextSelected.has(nodeId)) {
-            nextSelected.clear();
-            nextSelected.add(nodeId);
-        }
-        setSelectedNodeIds(nextSelected);
-        const soloId = nextSelected.size === 1 ? nextSelected.values().next().value ?? null : null;
-        setDialogNodeId((current) => (current === soloId ? current : null));
-        return { nextSelected, soloId };
-    }, []);
-
-    // Capture-phase selection lets any inner element, including textarea or iframe, select the node and show its toolbar.
-    // It only selects; the node pointer handler starts dragging only from non-interactive content.
-    // Cache the capture result for the following bubbling drag handler to avoid applying shift-selection twice.
-    const pendingSelectionRef = useRef<{ event: PointerEvent; ids: Set<string> } | null>(null);
-    const handleNodeSelectCapture = useCallback(
-        (event: ReactPointerEvent, nodeId: string) => {
-            if (event.button !== 0) return;
-            if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && dialogNodeId && dialogNodeId !== nodeId && selectedNodeIdsRef.current.size === 1 && selectedNodeIdsRef.current.has(dialogNodeId)) {
-                event.preventDefault();
-                event.stopPropagation();
-                connectNodeReference(nodeId, dialogNodeId);
-                return;
-            }
-            setContextMenu(null);
-            setHoveredNodeId(null);
-            setSelectedConnectionId(null);
-            const { nextSelected } = selectNodeByEvent(event, nodeId);
-            pendingSelectionRef.current = { event: event.nativeEvent, ids: nextSelected };
-        },
-        [connectNodeReference, dialogNodeId, selectNodeByEvent],
-    );
-
-    const handleNodePointerDown = useCallback((event: ReactPointerEvent, nodeId: string) => {
-        event.stopPropagation();
-        if (event.button !== 0) return;
-        if (event.pointerType !== "mouse") event.preventDefault();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        // Capture already selected the node; this only starts dragging, with a fallback selection if capture did not run.
-        const currentNodes = nodesRef.current;
-        const captured = pendingSelectionRef.current;
-        const nextSelected = captured?.event === event.nativeEvent ? captured.ids : selectNodeByEvent(event, nodeId).nextSelected;
-        pendingSelectionRef.current = null;
-        if (!nextSelected.has(nodeId)) return;
-        const clickedNode = currentNodes.find((node) => node.id === nodeId);
-        if (clickedNode?.metadata?.locked) {
-            if (clickedNode.type !== CanvasNodeType.Group) {
-                if (getNodeDefinition(clickedNode.type)?.hidePanel) setDialogNodeId((current) => (current === nodeId ? current : null));
-                else {
-                    setDialogNodeId(nodeId);
-                    if (useConfigStore.getState().config.autoFocusOnSelect) requestAnimationFrame(() => focusNodeRef.current(nodeId));
-                }
-            }
-            return;
-        }
-        const dragIds = new Set(nextSelected);
-        currentNodes.forEach((node) => {
-            if (!nextSelected.has(node.id)) return;
-            if (node.type === CanvasNodeType.Group) {
-                currentNodes.forEach((child) => {
-                    if (child.metadata?.groupId === node.id) dragIds.add(child.id);
-                });
-            }
-        });
-        const initialSelectedNodes = new Map(currentNodes.filter((node) => dragIds.has(node.id) && !node.metadata?.locked).map((node): [string, { x: number; y: number }] => [node.id, { x: node.position.x, y: node.position.y }]));
-        dragSnapRef.current = createDragSnap(currentNodes, dragIds);
-        dragRef.current = {
-            isDraggingNode: true,
-            hasMoved: false,
-            pointerId: event.pointerId,
-            startX: event.clientX,
-            startY: event.clientY,
-            initialSelectedNodes,
-            movedIds: new Set(initialSelectedNodes.keys()),
-        };
-        if (nodeHoverHideTimerRef.current) clearTimeout(nodeHoverHideTimerRef.current);
-        nodeHoverHideTimerRef.current = null;
-        nodeDraggingRef.current = true;
-        setIsNodeDragging(true);
-    }, [selectNodeByEvent]);
-
-    const finishNodeDrag = useCallback((clientX?: number, clientY?: number) => {
-        if (rafRef.current) {
-            cancelAnimationFrame(rafRef.current);
-            rafRef.current = null;
-        }
-        if (!dragRef.current.isDraggingNode) return;
-
-        const wasClick = clientX != null && clientY != null && !dragRef.current.hasMoved && dragRef.current.initialSelectedNodes.size === 1;
-        const clickedNodeId = dragRef.current.initialSelectedNodes.keys().next().value;
-        const currentViewport = viewportRef.current;
-        const dx = clientX == null ? 0 : (clientX - dragRef.current.startX) / currentViewport.k;
-        const dy = clientY == null ? 0 : (clientY - dragRef.current.startY) / currentViewport.k;
-        const initialPositions = dragRef.current.initialSelectedNodes;
-        const movedIds = dragRef.current.movedIds;
-
-        setDragPreview(null);
-        nodeDraggingRef.current = false;
-        setIsNodeDragging(false);
-        setDragGuides({});
-        const aligned = dragSnapRef.current?.({ x: dx, y: dy }, currentViewport.k);
-        const offset = snapToGrid ? snapCanvasOffsetToGrid(aligned?.offset ?? { x: dx, y: dy }, initialPositions) : aligned?.offset ?? { x: dx, y: dy };
-        dragSnapRef.current = null;
-        const dropNodeId = clientX == null || clientY == null
-            ? null
-            : document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>("[data-node-id]")?.dataset.nodeId ?? null;
-        setHoveredNodeId(dropNodeId);
-        setDropTargetGroupId(null);
-        if (dragRef.current.hasMoved && clientX != null && clientY != null) {
-            setNodes((prev) => {
-                const moved = moveDraggedNodes(prev, initialPositions, offset);
-                const targetGroup = findGroupDropTarget(movedIds, moved);
-                if (targetGroup) return snapNodesIntoGroup(movedIds, moved, targetGroup);
-                return moved.map((node) => {
-                    if (!movedIds.has(node.id) || node.type === CanvasNodeType.Group) return node;
-                    const groupId = findContainingGroupId(node, moved);
-                    if (node.metadata?.groupId === groupId) return node;
-                    return { ...node, metadata: { ...node.metadata, groupId } };
-                });
-            });
-        }
-
-        dragRef.current.isDraggingNode = false;
-        dragRef.current.hasMoved = false;
-        dragRef.current.pointerId = -1;
-        dragRef.current.initialSelectedNodes = new Map();
-        dragRef.current.movedIds = new Set();
-        if (wasClick && clickedNodeId) {
-            const clickedNode = nodesRef.current.find((node) => node.id === clickedNodeId);
-            const clickedDefinition = clickedNode ? getNodeDefinition(clickedNode.type) : undefined;
-            if (clickedDefinition?.hidePanel) {
-                // Clicking a display-only plugin node selects it without opening a lower panel.
-                setDialogNodeId((current) => (current === clickedNodeId ? current : null));
-            } else if (clickedNode?.type !== CanvasNodeType.Group) {
-                setDialogNodeId(clickedNodeId);
-                if (useConfigStore.getState().config.autoFocusOnSelect) {
-                    // Wait for the generation panel to render so centering accounts for it.
-                    requestAnimationFrame(() => focusNodeRef.current(clickedNodeId));
-                }
-            }
-        }
-    }, [snapToGrid]);
-
-    const updateSelectionBoxAtPointer = useCallback((currentSelection: SelectionBox, clientX: number, clientY: number) => {
-        const world = screenToCanvas(clientX, clientY);
-        if (currentSelection.startWorldX === currentSelection.currentWorldX && currentSelection.startWorldY === currentSelection.currentWorldY && Math.hypot(world.x - currentSelection.startWorldX, world.y - currentSelection.startWorldY) * viewportRef.current.k < 4) return;
-        const rectX = Math.min(currentSelection.startWorldX, world.x);
-        const rectY = Math.min(currentSelection.startWorldY, world.y);
-        const rectW = Math.abs(world.x - currentSelection.startWorldX);
-        const rectH = Math.abs(world.y - currentSelection.startWorldY);
-        const hitNodeIds = new Set<string>();
-        nodesRef.current.forEach((node) => {
-            const intersects = rectX < node.position.x + node.width && rectX + rectW > node.position.x && rectY < node.position.y + node.height && rectY + rectH > node.position.y;
-
-            if (intersects) hitNodeIds.add(node.id);
-        });
-
-        const nextSelected = new Set<string>(currentSelection.initialSelectedNodeIds);
-        if (currentSelection.strategy === "replace") nextSelected.clear();
-        for (const nodeId of hitNodeIds) {
-            if (currentSelection.strategy === "subtract") nextSelected.delete(nodeId);
-            else if (currentSelection.strategy === "toggle" && nextSelected.has(nodeId)) nextSelected.delete(nodeId);
-            else nextSelected.add(nodeId);
-        }
-
-        const nextSelectionBox = { ...currentSelection, currentWorldX: world.x, currentWorldY: world.y };
-        selectionBoxRef.current = nextSelectionBox;
-        setSelectionBox(nextSelectionBox);
-        setSelectedNodeIds(nextSelected);
-    }, [screenToCanvas]);
-
-    const finishSelectionBox = useCallback((clientX: number, clientY: number) => {
-        const currentSelection = selectionBoxRef.current;
-        if (!currentSelection) return;
-        updateSelectionBoxAtPointer(currentSelection, clientX, clientY);
-        selectionBoxRef.current = null;
-        setSelectionBox(null);
-    }, [updateSelectionBoxAtPointer]);
-
-    const handleGlobalPointerMove = useCallback(
-        (event: PointerEvent) => {
-            if (dragRef.current.isDraggingNode && event.pointerId === dragRef.current.pointerId) {
-                const currentViewport = viewportRef.current;
-                const dx = (event.clientX - dragRef.current.startX) / currentViewport.k;
-                const dy = (event.clientY - dragRef.current.startY) / currentViewport.k;
-                const initialPositions = dragRef.current.initialSelectedNodes;
-                const movedIds = dragRef.current.movedIds;
-                if (Math.abs(event.clientX - dragRef.current.startX) > 3 || Math.abs(event.clientY - dragRef.current.startY) > 3) {
-                    dragRef.current.hasMoved = true;
-                }
-                if (dragRef.current.hasMoved) {
-                    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-                    rafRef.current = requestAnimationFrame(() => {
-                        const snap = dragSnapRef.current?.({ x: dx, y: dy }, currentViewport.k);
-                        const offset = snapToGrid ? snapCanvasOffsetToGrid(snap?.offset ?? { x: dx, y: dy }, initialPositions) : snap?.offset ?? { x: dx, y: dy };
-                        const hasGroup = nodesRef.current.some((n) => n.type === CanvasNodeType.Group);
-                        const nextGroupId = hasGroup ? findGroupDropTarget(movedIds, moveDraggedNodes(nodesRef.current, initialPositions, offset))?.id || null : null;
-                        setDragGuides(snapToGrid ? {} : snap?.guides ?? {});
-                        setDropTargetGroupId((prev) => (prev === nextGroupId ? prev : nextGroupId));
-                        setDragPreview({ initialPositions, offset });
-                        rafRef.current = null;
-                    });
-                }
-                return;
-            }
-
-            const currentConnection = connectingParamsRef.current;
-            if (currentConnection && event.pointerId === connectionPointerId.current && !pendingConnectionCreateRef.current) {
-                const start = connectionStartPoint.current;
-                if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) connectionStartPoint.current = null;
-                const dropTarget = getConnectionDropTarget(event.clientX, event.clientY, currentConnection);
-                connectionTargetNodeIdRef.current = dropTarget.nodeId;
-                setConnectionTargetNodeId(dropTarget.nodeId);
-                setMouseWorld(screenToCanvas(event.clientX, event.clientY));
-            }
-
-            const currentSelection = selectionBoxRef.current;
-            if (!currentSelection || currentSelection.pointerId !== event.pointerId) return;
-            if (event.buttons === 0) {
-                finishSelectionBox(event.clientX, event.clientY);
-                return;
-            }
-            updateSelectionBoxAtPointer(currentSelection, event.clientX, event.clientY);
-        },
-        [finishSelectionBox, getConnectionDropTarget, screenToCanvas, snapToGrid, updateSelectionBoxAtPointer],
-    );
-
-    const finishConnectionAtPointer = useCallback((clientX: number, clientY: number) => {
-        if (pendingConnectionCreateRef.current) return;
-
-        const currentConnection = connectingParamsRef.current;
-        if (!currentConnection) return;
-        const bounds = containerRef.current?.getBoundingClientRect();
-        if (bounds && (clientX < bounds.left || clientX > bounds.right || clientY < bounds.top || clientY > bounds.bottom)) {
-            setConnecting(null);
-            return;
-        }
-        const start = connectionStartPoint.current;
-        connectionStartPoint.current = null;
-        if (start && Math.hypot(clientX - start.x, clientY - start.y) <= 4) {
-            setPendingConnectionCreate({ connection: currentConnection, position: screenToCanvas(start.x, start.y), quickAdd: true });
-            return;
-        }
-        const dropTarget = getConnectionDropTarget(clientX, clientY, currentConnection);
-        if (dropTarget.nodeId) {
-            connectNodes(currentConnection, dropTarget.nodeId);
-            setConnecting(null);
-        } else if (dropTarget.isNearNode) {
-            setConnecting(null);
-        } else {
-            setMouseWorld(screenToCanvas(clientX, clientY));
-            setPendingConnectionCreate({ connection: currentConnection, position: screenToCanvas(clientX, clientY) });
-        }
-    }, [connectNodes, getConnectionDropTarget, screenToCanvas, setConnecting]);
-
-    const cancelCanvasGesture = useCallback((event?: Event) => {
-        const pointerId = event?.type === "pointercancel" ? (event as PointerEvent).pointerId : null;
-        if (pointerId === null || pointerId === dragRef.current.pointerId) finishNodeDrag();
-        const selection = selectionBoxRef.current;
-        if (selection && (pointerId === null || pointerId === selection.pointerId)) {
-            selectionBoxRef.current = null;
-            setSelectionBox(null);
-            setSelectedNodeIds(new Set(selection.initialSelectedNodeIds));
-        }
-        if (connectingParamsRef.current && (pointerId === null || pointerId === connectionPointerId.current)) cancelPendingConnectionCreate();
-    }, [cancelPendingConnectionCreate, finishNodeDrag]);
-
-    useEffect(() => {
-        const handlePointerUp = (event: PointerEvent) => {
-            if (connectingParamsRef.current && event.pointerId === connectionPointerId.current) {
-                finishConnectionAtPointer(event.clientX, event.clientY);
-            }
-            if (dragRef.current.isDraggingNode && event.pointerId === dragRef.current.pointerId) {
-                finishNodeDrag(event.clientX, event.clientY);
-            }
-            if (selectionBoxRef.current?.pointerId === event.pointerId) finishSelectionBox(event.clientX, event.clientY);
-        };
-        window.addEventListener("pointerup", handlePointerUp);
-        window.addEventListener("pointercancel", cancelCanvasGesture);
-        window.addEventListener("blur", cancelCanvasGesture);
-        window.addEventListener("pointermove", handleGlobalPointerMove);
-        return () => {
-            window.removeEventListener("pointerup", handlePointerUp);
-            window.removeEventListener("pointercancel", cancelCanvasGesture);
-            window.removeEventListener("blur", cancelCanvasGesture);
-            window.removeEventListener("pointermove", handleGlobalPointerMove);
-        };
-    }, [cancelPendingConnectionCreate, finishConnectionAtPointer, finishNodeDrag, finishSelectionBox, handleGlobalPointerMove]);
+    const {
+        handleCanvasPointerDown,
+        handleNodeSelectCapture,
+        handleNodePointerDown,
+        finishNodeDrag,
+        cancelCanvasGesture,
+    } = useCanvasPointerGestures({
+        containerRef,
+        viewportRef,
+        nodesRef,
+        selectedNodeIdsRef,
+        selectionBoxRef,
+        dragRef,
+        dragSnapRef,
+        rafRef,
+        nodeHoverHideTimerRef,
+        nodeDraggingRef,
+        connectingParamsRef,
+        connectionPointerId,
+        connectionStartPoint,
+        connectionTargetNodeIdRef,
+        pendingConnectionCreateRef,
+        focusNodeRef,
+        dialogNodeId,
+        snapToGrid,
+        screenToCanvas,
+        connectNodeReference,
+        connectNodes,
+        getConnectionDropTarget,
+        setConnecting,
+        cancelPendingConnectionCreate,
+        setNodes,
+        setSelectedNodeIds,
+        setSelectedConnectionId,
+        setSelectionBox,
+        setContextMenu,
+        setNodeCreatePosition,
+        setHoveredNodeId,
+        setDialogNodeId,
+        setIsNodeDragging,
+        setDragPreview,
+        setDragGuides,
+        setDropTargetGroupId,
+        setConnectionTargetNodeId,
+        setMouseWorld,
+        setPendingConnectionCreate,
+    });
 
     const createImageFileNode = useCallback(async (file: File, position: Position) => {
         const image = await uploadImage(file);
@@ -2147,130 +1763,45 @@ function InfiniteCanvasPage() {
         if (createTextNodeFromClipboard(text, position)) message.success(t("canvas.projectPage.clipboardTextAdded"));
     }, [createImageFileNode, createTextNodeFromClipboard, getCanvasCenter, message, t]);
 
-    useEffect(() => {
-        const handleKeyDown = (event: KeyboardEvent) => {
-            // 专注模式的 Esc 要在浮层/输入守卫之前处理：浮标按钮带 data-canvas-no-zoom，
-            // 焦点停在浮标上时若先被守卫拦掉，Esc 就退不出专注模式。
-            if (focusMode && event.key === "Escape" && !openOverlayOwnsKeyboard(event.target)) {
-                event.preventDefault();
-                setFocusMode(false);
-                return;
-            }
-            if (openOverlayOwnsKeyboard(event.target)) return; // 浮层（弹窗/抽屉）开着时键盘归它，Esc 不能顺带清掉画布选中
-            const target = event.target instanceof Element ? event.target : null;
-            if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || target?.closest("[contenteditable='true'],[data-canvas-no-zoom],[data-canvas-shortcuts-ignore]")) return;
-
-            if (event.key === "Escape" && dragRef.current.isDraggingNode) {
-                event.preventDefault();
-                finishNodeDrag();
-                return;
-            }
-            if (event.key === "Escape" && connectingParamsRef.current) {
-                event.preventDefault();
-                cancelPendingConnectionCreate();
-                return;
-            }
-            if (nodeCreatePosition || contextMenu || pendingConnectionCreateRef.current) return;
-
-            const key = event.key.toLowerCase();
-            const isModifierShortcut = event.metaKey || event.ctrlKey;
-
-            if (isModifierShortcut && key === "c" && window.getSelection()?.toString()) return;
-
-            if (isModifierShortcut && !event.altKey && key === "z") {
-                event.preventDefault();
-                if (event.shiftKey) redoCanvas();
-                else undoCanvas();
-                return;
-            }
-
-            if (isModifierShortcut && !event.altKey && key === "y") {
-                event.preventDefault();
-                redoCanvas();
-                return;
-            }
-
-            if (isModifierShortcut && !event.altKey && key === "a") {
-                event.preventDefault();
-                setSelectedNodeIds(new Set(nodesRef.current.map((node) => node.id)));
-                setSelectedConnectionId(null);
-                setContextMenu(null);
-                setSelectionBox(null);
-                return;
-            }
-
-            if (isModifierShortcut && !event.altKey && key === "g") {
-                if (event.shiftKey) {
-                    if (canUngroupSelectedNodes(selectedNodeIdsRef.current, nodesRef.current)) {
-                        event.preventDefault();
-                        ungroupSelection();
-                    }
-                    return;
-                }
-                if (canGroupSelectedNodes(selectedNodeIdsRef.current, nodesRef.current)) {
-                    event.preventDefault();
-                    groupSelection();
-                }
-                return;
-            }
-
-            if (isModifierShortcut && !event.altKey && key === "l") {
-                event.preventDefault();
-                const [first] = selectedNodeIdsRef.current;
-                if (first) toggleNodeLock(first);
-                return;
-            }
-
-            if (isModifierShortcut && !event.altKey && key === "c") {
-                event.preventDefault();
-                copySelectedNodes();
-                return;
-            }
-
-            if (isModifierShortcut && !event.altKey && key === "v") {
-                event.preventDefault();
-                if (!pasteCopiedNodes()) void pasteSystemClipboard().catch(() => message.warning(t("canvas.contextMenu.clipboardUnavailable")));
-                return;
-            }
-
-            if (event.key === "Delete" || event.key === "Backspace") {
-                if (selectedNodeIdsRef.current.size) {
-                    deleteNodes(new Set(selectedNodeIdsRef.current));
-                } else if (selectedConnectionId) {
-                    deleteConnection(selectedConnectionId);
-                }
-            }
-
-            if (event.key === "Escape") {
-                setSelectedNodeIds(new Set());
-                setSelectedConnectionId(null);
-                setContextMenu(null);
-                setNodeCreatePosition(null);
-                setSelectionBox(null);
-                setConnecting(null);
-                setHoveredNodeId(null);
-                setDialogNodeId(null);
-                setInfoNodeId(null);
-                setCropNodeId(null);
-                setMaskEditNodeId(null);
-                setPendingConnectionCreate(null);
-                return;
-            }
-
-            // 单键新建节点。菜单开着时不处理：菜单自己有 ↑↓/Enter 的键盘模型，
-            // input 里打「t」不该在背后凭空多出一个节点。
-            if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-            if (event.isComposing) return;
-            const createType = NODE_CREATE_BY_SHORTCUT[event.key.toUpperCase()];
-            if (!createType) return;
-            event.preventDefault();
-            setContextMenu(null);
-            createNode(createType);
-        };
-
-        window.addEventListener("keydown", handleKeyDown);
-        return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [cancelPendingConnectionCreate, contextMenu, copySelectedNodes, createNode, deleteConnection, deleteNodes, finishNodeDrag, focusMode, groupSelection, message, nodeCreatePosition, pasteCopiedNodes, pasteSystemClipboard, redoCanvas, selectedConnectionId, setConnecting, t, undoCanvas, ungroupSelection]);
+    useCanvasKeyboardShortcuts({
+        focusMode,
+        setFocusMode,
+        dragRef,
+        connectingParamsRef,
+        pendingConnectionCreateRef,
+        nodesRef,
+        selectedNodeIdsRef,
+        selectedConnectionId,
+        nodeCreatePosition,
+        contextMenu,
+        finishNodeDrag,
+        cancelPendingConnectionCreate,
+        undoCanvas,
+        redoCanvas,
+        groupSelection,
+        ungroupSelection,
+        toggleNodeLock,
+        copySelectedNodes,
+        pasteCopiedNodes,
+        pasteSystemClipboard,
+        deleteNodes,
+        deleteConnection,
+        createNode,
+        setSelectedNodeIds,
+        setSelectedConnectionId,
+        setContextMenu,
+        setNodeCreatePosition,
+        setSelectionBox,
+        setConnecting,
+        setHoveredNodeId,
+        setDialogNodeId,
+        setInfoNodeId,
+        setCropNodeId,
+        setMaskEditNodeId,
+        setPendingConnectionCreate,
+        message,
+        t,
+    });
 
     const handleConnectStart = useCallback(
         (event: ReactPointerEvent, nodeId: string, handleType: "source" | "target") => {

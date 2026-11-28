@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [重构] `project.tsx` 模块化拆分与构建分包瘦身：将视口聚焦缩放（`use-canvas-viewport.ts`）、拖拽框选连线手势（`use-canvas-pointer-gestures.ts`）与全局画布快捷键（`use-canvas-keyboard-shortcuts.ts`）拆出为独立 hooks，`project.tsx` 减少 470+ 行（`structure-budget` 6357→5887）；`use-asset-store.ts` 改为静态导入 `useCanvasStore` 消除 Vite 动静混导告警，`vite.config.ts` 拆分 `vendor-icons` / `vendor-i18n` 分包。
+
 - [体验] 画布瘦身、画布↔Agent 深度联动与工作台全链路优化：移除画布左侧常驻可展开侧栏（`canvas-side-panel.tsx` / `use-canvas-side-panel-store.ts`，资产弹层拆出独立 `canvas-assets-tab.tsx` 供缩放栏复用）；画布多选浮栏补齐「引用到 Agent / 复制 / 锁定 / 删除」，节点右键菜单新增「引用到 Agent」，提示词面板补充禁用原因提示与放大编辑弹窗直达提交；Agent 面板暴露「撤回上次画布改动」按钮、Assistant 回复新增「复制全文 / 插入画布」快捷动作、输入框新增画布选区一键引用胶囊、模型列表失败支持点击重试、连接错误直达日志并收口暗色语义色；首页新增未配渠道轻量引导条、资产库支持本地拖拽批量上传、命令面板（`Ctrl+K`）输入时检索全量项目与资产、项目库文件夹支持重命名与解散；清零 INTX 自研画布代码剩余 6 处黑白令牌（总违规 44→38），同步清理 `todo.mdx` 已完成条目。
 
 - [修复] 预发布（beta）桌面端更新检测绕开 GitHub Releases API 限流：`updater.ts` 新增 `buildReleaseTagManifestUrl` 与 `buildUpdateManifestCandidates`，预发布版检测到更高 `VERSION` 时优先直连 `releases/download/<tag>/update.json`（不消耗 `api.github.com` 配额），正式版仍严格隔离在正式通道；`use-version-check.ts` 仅在直连未命中时兜底查 Releases API，并透出真实错误码而非静默回退旧版。
