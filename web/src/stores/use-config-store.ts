@@ -56,6 +56,8 @@ export type AiConfig = {
     imageModel: string;
     videoModel: string;
     textModel: string;
+    assistantModel?: string;
+    multimodalModel?: string;
     audioModel: string;
     audioVoice: string;
     audioFormat: string;
@@ -137,6 +139,8 @@ export const defaultConfig: AiConfig = {
     imageModel: "default::gpt-image-2",
     videoModel: "default::grok-imagine-video",
     textModel: "default::gpt-5.5",
+    assistantModel: "",
+    multimodalModel: "",
     audioModel: "default::gpt-4o-mini-tts",
     audioVoice: "alloy",
     audioFormat: "mp3",

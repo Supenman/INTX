@@ -405,24 +405,22 @@ export default function CanvasPage() {
                                 </button>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
-                                {folderNames.length > 0 ? (
-                                    <Select
-                                        mode="tags"
-                                        size="small"
-                                        aria-label={t("canvas.moveToFolder")}
-                                        className="min-w-36"
-                                        maxTagCount={1}
-                                        placeholder={t("canvas.moveToFolder")}
-                                        value={batchFolder}
-                                        onChange={(folders) => {
-                                            setBatchFolder(folders.slice(-1));
-                                            if (folders.length) void moveSelectedToFolder(folders.at(-1));
-                                            else void moveSelectedToFolder();
-                                        }}
-                                        options={folderNames.map((folder) => ({ value: folder, label: folder }))}
-                                        suffixIcon={<Folder className="size-3.5" />}
-                                    />
-                                ) : null}
+                                <Select
+                                    mode="tags"
+                                    size="small"
+                                    aria-label={t("canvas.moveToFolder")}
+                                    className="min-w-36"
+                                    maxTagCount={1}
+                                    placeholder={t("canvas.moveToFolder")}
+                                    value={batchFolder}
+                                    onChange={(folders) => {
+                                        setBatchFolder(folders.slice(-1));
+                                        if (folders.length) void moveSelectedToFolder(folders.at(-1));
+                                        else void moveSelectedToFolder();
+                                    }}
+                                    options={folderNames.map((folder) => ({ value: folder, label: folder }))}
+                                    suffixIcon={<Folder className="size-3.5" />}
+                                />
                                 <button
                                     type="button"
                                     disabled={!hydrated}

@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
-import { BetweenHorizontalStart, Bot, ChevronRight, ClipboardPaste, Copy, Folder, GalleryHorizontal, GalleryHorizontalEnd, Group, Lock, LockOpen, Music2, Plus, Redo2, Trash2, Undo2, Ungroup, Upload } from "lucide-react";
+import { BetweenHorizontalStart, Bot, ChevronRight, ClipboardPaste, Copy, FileCode2, Folder, GalleryHorizontal, GalleryHorizontalEnd, Globe, Group, Lock, LockOpen, Music2, Plus, Puzzle, Redo2, Trash2, Undo2, Ungroup, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -11,6 +11,8 @@ import type { ContextMenuState } from "@/types/canvas";
 import type { VideoFramePosition } from "@/lib/canvas/canvas-video-frame";
 import { buildToolContext } from "@/lib/canvas/tool-wiring";
 import { resolveCanvasContextMenu, resolveNodeContextMenu } from "@/domain/tool/registry";
+import { listNodeDefinitions } from "@/lib/canvas/node-registry";
+import { NODE_CREATE_SHORTCUTS } from "@/components/canvas/canvas-create-menus";
 
 const IS_MAC = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
@@ -95,13 +97,14 @@ export function CanvasNodeContextMenu({ menu, selectedCount, canCaptureVideoFram
     );
 }
 
-export function CanvasBackgroundContextMenu({ menu, canPaste, canUndo, canRedo, onClose, onAdd, onOpenAssets, onUpload, onUndo, onRedo, onPaste }: {
+export function CanvasBackgroundContextMenu({ menu, canPaste, canUndo, canRedo, onClose, onAdd, onCreateNode, onOpenAssets, onUpload, onUndo, onRedo, onPaste }: {
     menu: Extract<ContextMenuState, { type: "canvas" }>;
     canPaste: boolean;
     canUndo: boolean;
     canRedo: boolean;
     onClose: () => void;
     onAdd: () => void;
+    onCreateNode?: (type: string) => void;
     onOpenAssets: () => void;
     onUpload: () => void;
     onUndo: () => void;
@@ -110,6 +113,9 @@ export function CanvasBackgroundContextMenu({ menu, canPaste, canUndo, canRedo, 
 }) {
     const { t } = useTranslation();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
+    const [submenuOpen, setSubmenuOpen] = useState(false);
+    const definitions = listNodeDefinitions().filter((def) => def.showInCreateMenu !== false);
+    const submenuFlipLeft = typeof window !== "undefined" && menu.x + 224 + 216 > window.innerWidth - 12;
     const ctx = buildToolContext({
         toolMode: "select",
         selectedCount: 0,
@@ -166,14 +172,71 @@ export function CanvasBackgroundContextMenu({ menu, canPaste, canUndo, canRedo, 
                                 {t("canvas.contextMenu.historyClipboard")}
                             </div>
                         ) : null}
-                        <MenuButton
-                            icon={icon}
-                            label={command.labelKey ? t(command.labelKey) : command.label}
-                            trailing={trailingOf[command.id]}
-                            onClick={() => { onClose(); run(); }}
-                            disabled={command.disabled}
-                            danger={command.danger}
-                        />
+                        {command.id === "canvas-add-node" && onCreateNode ? (
+                            <div
+                                className="relative"
+                                onMouseEnter={() => setSubmenuOpen(true)}
+                                onMouseLeave={() => setSubmenuOpen(false)}
+                            >
+                                <MenuButton
+                                    icon={icon}
+                                    label={command.labelKey ? t(command.labelKey) : command.label}
+                                    trailing={trailingOf[command.id]}
+                                    onClick={() => { onClose(); run(); }}
+                                    disabled={command.disabled}
+                                    danger={command.danger}
+                                />
+                                {submenuOpen ? (
+                                    <div
+                                        role="menu"
+                                        className={`absolute top-0 z-[85] w-48 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl ${submenuFlipLeft ? "right-full mr-1.5" : "left-full ml-1.5"}`}
+                                        style={{ background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`, borderColor: theme.toolbar.border, color: theme.node.text }}
+                                    >
+                                        {definitions.map((def) => {
+                                            const lower = `${def.type} ${def.title}`.toLowerCase();
+                                            const subIcon =
+                                                typeof def.icon === "string" || lower.includes("markdown") || lower.includes("panorama") || lower.includes("3d") || lower.includes("全景")
+                                                    ? lower.includes("markdown") || lower.includes("md")
+                                                        ? <FileCode2 className="size-3.5" />
+                                                        : lower.includes("panorama") || lower.includes("3d") || lower.includes("全景")
+                                                          ? <Globe className="size-3.5" />
+                                                          : <Puzzle className="size-3.5" />
+                                                    : def.icon;
+                                            const shortcut = NODE_CREATE_SHORTCUTS[def.type];
+                                            return (
+                                                <button
+                                                    key={def.type}
+                                                    type="button"
+                                                    role="menuitem"
+                                                    onClick={() => {
+                                                        onClose();
+                                                        onCreateNode(def.type);
+                                                    }}
+                                                    className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-xs font-medium transition hover:bg-[var(--surface-card-hover)]"
+                                                >
+                                                    <span className="grid size-4 shrink-0 place-items-center opacity-75">{subIcon}</span>
+                                                    <span className="min-w-0 flex-1 truncate">{def.title}</span>
+                                                    {shortcut ? (
+                                                        <kbd className="shrink-0 rounded px-1 font-mono text-[length:var(--fs-micro)] opacity-60" style={{ background: theme.toolbar.activeBg, color: theme.node.muted }}>
+                                                            {shortcut}
+                                                        </kbd>
+                                                    ) : null}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                ) : null}
+                            </div>
+                        ) : (
+                            <MenuButton
+                                icon={icon}
+                                label={command.labelKey ? t(command.labelKey) : command.label}
+                                trailing={trailingOf[command.id]}
+                                onClick={() => { onClose(); run(); }}
+                                disabled={command.disabled}
+                                danger={command.danger}
+                            />
+                        )}
                     </div>
                 );
             })}
@@ -228,7 +291,7 @@ function CanvasContextMenuSurface({ menu, onClose, children }: { menu: ContextMe
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.14 }}
             data-canvas-no-zoom
-            className="fixed z-[80] max-h-[calc(100dvh-1rem)] w-56 origin-top-left overflow-y-auto rounded-2xl border p-2 shadow-2xl backdrop-blur-xl"
+            className="fixed z-[80] w-56 origin-top-left rounded-2xl border p-2 shadow-2xl backdrop-blur-xl"
             style={{ background: `color-mix(in srgb, ${theme.toolbar.panel} 94%, transparent)`, borderColor: theme.toolbar.border, color: theme.node.text }}
             onKeyDown={(event) => {
                 if (event.key === "Escape" || event.key === "Tab") {

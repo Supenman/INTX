@@ -3,21 +3,29 @@ import { App, Button, Dropdown, Form, Input, Modal, Popconfirm, Radio, Select, S
 import {
     AlertCircle,
     AudioLines,
+    Bot,
     Bug,
     CheckCircle2,
     Copy,
+    Cpu,
     Download,
     Ellipsis,
     Film,
+    Flame,
     Globe,
     Image as ImageIcon,
+    Layers,
     MessageSquare,
     MoreHorizontal,
+    Network,
     Pencil,
     Plus,
     RefreshCw,
+    ScanEye,
+    Sparkles,
     Trash2,
     Upload,
+    Workflow,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -52,8 +60,9 @@ import {
 
 type ModelGroup = {
     capability: ModelCapability;
-    modelKey: "imageModel" | "videoModel" | "textModel" | "audioModel";
+    modelKey: "imageModel" | "videoModel" | "textModel" | "assistantModel" | "multimodalModel" | "audioModel";
     labelKey: string;
+    placeholderKey?: string;
     icon: ReactNode;
 };
 
@@ -61,8 +70,22 @@ const modelGroups: ModelGroup[] = [
     { capability: "image", modelKey: "imageModel", labelKey: "config.preferences.defaultImageModel", icon: <ImageIcon className="size-4 text-muted-foreground" /> },
     { capability: "video", modelKey: "videoModel", labelKey: "config.preferences.defaultVideoModel", icon: <Film className="size-4 text-muted-foreground" /> },
     { capability: "text", modelKey: "textModel", labelKey: "config.preferences.defaultTextModel", icon: <MessageSquare className="size-4 text-muted-foreground" /> },
+    { capability: "text", modelKey: "assistantModel", labelKey: "config.preferences.assistantModel", placeholderKey: "config.preferences.assistantModelPlaceholder", icon: <Bot className="size-4 text-muted-foreground" /> },
+    { capability: "text", modelKey: "multimodalModel", labelKey: "config.preferences.defaultMultimodalModel", placeholderKey: "config.preferences.multimodalModelPlaceholder", icon: <ScanEye className="size-4 text-muted-foreground" /> },
     { capability: "audio", modelKey: "audioModel", labelKey: "config.preferences.defaultAudioModel", icon: <AudioLines className="size-4 text-muted-foreground" /> },
 ];
+
+function channelRowIcon(channel: ModelChannel): ReactNode {
+    if (channel.apiFormat === "runninghub") return <Workflow className="size-4" />;
+    if (channel.apiFormat === "gemini") return <Sparkles className="size-4" />;
+    const hay = `${channel.name} ${channel.baseUrl} ${channel.protocolId || ""}`.toLowerCase();
+    if (hay.includes("openai")) return <Sparkles className="size-4" />;
+    if (hay.includes("volc") || hay.includes("ark.") || hay.includes("火山") || hay.includes("doubao") || hay.includes("jimeng")) return <Flame className="size-4" />;
+    if (hay.includes("deepseek")) return <Cpu className="size-4" />;
+    if (hay.includes("siliconflow")) return <Layers className="size-4" />;
+    if (hay.includes("openrouter")) return <Network className="size-4" />;
+    return <Globe className="size-4" />;
+}
 
 export function AppConfigPanel({
     showDoneButton = false,
@@ -296,7 +319,7 @@ export function AppConfigPanel({
                                                 >
                                                     <div className="flex min-w-0 flex-1 items-center gap-3">
                                                         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-sunken)] text-foreground">
-                                                            <Globe className="size-4" />
+                                                            {channelRowIcon(channel)}
                                                         </span>
                                                         <div className="min-w-0 flex-1">
                                                             <div className="flex flex-wrap items-center gap-2">
@@ -367,9 +390,10 @@ export function AppConfigPanel({
                                                 <div className="w-full sm:w-[340px]">
                                                     <ModelPicker
                                                         config={config}
-                                                        value={config[group.modelKey]}
+                                                        value={config[group.modelKey] || ""}
                                                         onChange={(model) => updateConfig(group.modelKey, model)}
                                                         capability={group.capability}
+                                                        placeholder={group.placeholderKey ? t(group.placeholderKey) : undefined}
                                                         fullWidth
                                                     />
                                                 </div>

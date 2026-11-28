@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Popconfirm, Tag } from "antd";
 import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
+import { ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useConfigStore, type ModelCapability } from "@/stores/use-config-store";
@@ -62,6 +63,7 @@ export function ConfigComfyUI() {
     // 自定义工作流：导入 / 编辑 / 删除。
     const [importOpen, setImportOpen] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
+    const [expanded, setExpanded] = useState(false);
     const [actionError, setActionError] = useState("");
 
     const load = useCallback(
@@ -208,6 +210,26 @@ export function ConfigComfyUI() {
 
     const statusColor = phase === "ready" ? "success" : phase === "scanning" || phase === "loading" ? "processing" : "warning";
 
+    const showExpanded = expanded || availableRows.length > 0 || workflows.length > 0;
+
+    if (!showExpanded) {
+        return (
+            <section className="mt-6 rounded-[var(--r-lg)] border border-border/60 bg-[var(--surface-card)] px-4 py-3" aria-label={t("config.comfyui.title")}>
+                <button
+                    type="button"
+                    onClick={() => setExpanded(true)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 text-left"
+                >
+                    <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                        <span className="text-sm font-medium text-foreground">{t("config.comfyui.title")}</span>
+                        <Tag color={statusColor}>{statusText}</Tag>
+                    </div>
+                    <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                </button>
+            </section>
+        );
+    }
+
     return (
         <section className="surface-card mt-5 space-y-3 p-5" aria-label={t("config.comfyui.title")}>
             <div className="flex items-center justify-between gap-3">
@@ -215,7 +237,10 @@ export function ConfigComfyUI() {
                     <h2 className="text-base font-semibold">{t("config.comfyui.title")}</h2>
                     <p className="mt-1 text-sm text-[var(--text-secondary)]">{t("config.comfyui.description")}</p>
                 </div>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex shrink-0 items-center gap-2">
+                    {availableRows.length === 0 && workflows.length === 0 ? (
+                        <Button type="text" size="small" onClick={() => setExpanded(false)} icon={<ChevronDown className="size-4 rotate-180" />} />
+                    ) : null}
                     <Button
                         disabled={busy}
                         onClick={() => {

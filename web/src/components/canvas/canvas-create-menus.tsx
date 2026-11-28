@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { Clapperboard, CloudUpload, Folder, History, ImageIcon, List, Music2, Search, Video, X } from "lucide-react";
+import { Clapperboard, CloudUpload, FileCode2, Folder, Globe, History, ImageIcon, List, Music2, Puzzle, Search, Video, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -197,10 +197,20 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
         return () => document.removeEventListener("pointerdown", handlePointerDown, true);
     }, [closeMenu]);
 
+    const resolveMonochromeIcon = (type: string, label: string, rawIcon: React.ReactNode) => {
+        const lower = `${type} ${label}`.toLowerCase();
+        if (typeof rawIcon === "string" || lower.includes("markdown") || lower.includes("panorama") || lower.includes("3d") || lower.includes("全景")) {
+            if (lower.includes("markdown") || lower.includes("md")) return <FileCode2 className="size-4" />;
+            if (lower.includes("panorama") || lower.includes("3d") || lower.includes("全景")) return <Globe className="size-4" />;
+            return <Puzzle className="size-4" />;
+        }
+        return rawIcon;
+    };
     const items = nodeCommands.flatMap((cmd) => {
         const type = cmd.payload?.kind;
         if (!type) return [];
-        return [{ id: cmd.id, label: cmd.label, icon: definitions.find((def) => def.type === type)?.icon, shortcut: cmd.shortcut, run: () => onCreate(type) }];
+        const rawIcon = definitions.find((def) => def.type === type)?.icon;
+        return [{ id: cmd.id, label: cmd.label, icon: resolveMonochromeIcon(type, cmd.label, rawIcon), shortcut: cmd.shortcut, run: () => onCreate(type) }];
     });
     items.push({ id: "storyboard", label: t("canvas.storyboard.entry"), icon: <Clapperboard className="size-4" />, shortcut: undefined, run: onOpenStoryboard });
     const imports = [

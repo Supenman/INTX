@@ -38,7 +38,7 @@ import { extractVideoAudio } from "@/lib/canvas/extract-video-audio";
 import { App, Button, Modal } from "antd";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { ActiveConnectionPath, ConnectionPath, CanvasDragGuides } from "@/components/canvas/canvas-connections";
-import { CanvasAddMediaModal, detectCanvasMediaFileKind, type StagedCanvasMediaItem } from "@/components/canvas/canvas-add-media-modal";
+import { CanvasAddMediaModal, detectCanvasMediaFileKind, extractCanvasTextFromFile, type StagedCanvasMediaItem } from "@/components/canvas/canvas-add-media-modal";
 import { CanvasBackgroundContextMenu, CanvasNodeContextMenu } from "@/components/canvas/canvas-context-menu";
 import type { CanvasImageAngleParams } from "@/components/canvas/canvas-node-angle-dialog";
 import type { CanvasImageCropRect } from "@/components/canvas/canvas-node-crop-dialog";
@@ -2044,7 +2044,7 @@ function InfiniteCanvasPage() {
     }, []);
 
     const createTextFileNode = useCallback(async (file: File, position: Position) => {
-        const content = (await file.text()).trim();
+        const content = await extractCanvasTextFromFile(file);
         if (!content) return;
         const node = { ...createCanvasNode(CanvasNodeType.Text, position, { content, status: NODE_STATUS_SUCCESS }), title: file.name };
         setNodes((prev) => [...prev, node]);
@@ -2733,6 +2733,7 @@ function InfiniteCanvasPage() {
                             setNodeCreateDockAnchor(null);
                             setNodeCreatePosition(contextMenu.position);
                         }}
+                        onCreateNode={(type) => createNode(type, contextMenu.position)}
                         onOpenAssets={() => {
                             assetPickerPositionRef.current = contextMenu.position;
                             setAssetPickerOpen(true);

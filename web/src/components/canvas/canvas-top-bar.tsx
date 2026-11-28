@@ -185,7 +185,7 @@ export function CanvasTopBar({
                         )}
                     </div>
                     <div className="hidden shrink-0 items-center gap-2 @min-[760px]:flex">
-                        <SnapshotStorageStatus kind="projects" />
+                        <SnapshotStorageStatus kind="projects" compact />
                     </div>
                 </div>
 

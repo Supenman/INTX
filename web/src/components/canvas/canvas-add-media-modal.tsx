@@ -3,19 +3,52 @@ import { CloudUpload, FileText, Image as ImageIcon, Link2, Music2, Video, X } fr
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { readZip } from "@/lib/zip";
+
 export type OnlineMediaKind = "image" | "video" | "audio";
 
 export type StagedCanvasMediaItem =
-    | { id: string; source: "file"; file: File; kind: OnlineMediaKind | "text"; label: string }
-    | { id: string; source: "url"; url: string; kind: OnlineMediaKind; label: string };
+    | { id: string; source: "file"; file: File; kind: OnlineMediaKind | "text"; label: string; previewUrl?: string }
+    | { id: string; source: "url"; url: string; kind: OnlineMediaKind; label: string; previewUrl?: string };
 
 export function detectCanvasMediaFileKind(file: File): OnlineMediaKind | "text" | null {
     const name = file.name.toLowerCase();
     if (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(name)) return "image";
     if (file.type.startsWith("video/") || /\.(mp4|webm|mov|m4v|mkv)$/i.test(name)) return "video";
     if (file.type.startsWith("audio/") || /\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(name)) return "audio";
-    if (file.type.startsWith("text/") || /\.(txt|md|markdown)$/i.test(name)) return "text";
+    if (
+        file.type.startsWith("text/") ||
+        file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+        /\.(txt|md|markdown|docx)$/i.test(name)
+    ) {
+        return "text";
+    }
     return null;
+}
+
+/** Extract clean paragraph text from `.txt`, `.md`, or `.docx` (Word OOXML) without external dependencies. */
+export async function extractCanvasTextFromFile(file: File): Promise<string> {
+    if (!/\.docx$/i.test(file.name)) {
+        return (await file.text()).trim();
+    }
+    const entries = await readZip(file);
+    const docEntry = entries.get("word/document.xml");
+    if (!docEntry) return "";
+    const xmlText = await docEntry.text();
+    const parsed = new DOMParser().parseFromString(xmlText, "application/xml");
+    const paragraphs = Array.from(parsed.getElementsByTagName("w:p"));
+    if (paragraphs.length) {
+        return paragraphs
+            .map((p) =>
+                Array.from(p.getElementsByTagName("w:t"))
+                    .map((node) => node.textContent || "")
+                    .join(""),
+            )
+            .filter((line) => line.trim().length > 0)
+            .join("\n\n")
+            .trim();
+    }
+    return (parsed.documentElement?.textContent || "").trim();
 }
 
 export function CanvasAddMediaModal({
@@ -32,19 +65,29 @@ export function CanvasAddMediaModal({
     const { message } = App.useApp();
     const { t } = useTranslation();
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const previewUrlsRef = useRef<string[]>([]);
     const [items, setItems] = useState<StagedCanvasMediaItem[]>([]);
     const [urlKind, setUrlKind] = useState<OnlineMediaKind>("image");
     const [urlInput, setUrlInput] = useState("");
     const [dragOver, setDragOver] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
+    const revokeAllPreviews = () => {
+        previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+        previewUrlsRef.current = [];
+    };
+
     useEffect(() => {
-        if (!open) return;
+        if (!open) {
+            revokeAllPreviews();
+            return;
+        }
         setItems([]);
         setUrlKind("image");
         setUrlInput("");
         setDragOver(false);
         setSubmitting(false);
+        return () => revokeAllPreviews();
     }, [open]);
 
     const appendFiles = (fileList: FileList | File[]) => {
@@ -56,12 +99,18 @@ export function CanvasAddMediaModal({
                 skipped += 1;
                 return;
             }
+            let previewUrl: string | undefined;
+            if (kind === "image") {
+                previewUrl = URL.createObjectURL(file);
+                previewUrlsRef.current.push(previewUrl);
+            }
             next.push({
                 id: `file-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
                 source: "file",
                 file,
                 kind,
                 label: file.name,
+                previewUrl,
             });
         });
         if (next.length) setItems((prev) => [...prev, ...next]);
@@ -89,12 +138,22 @@ export function CanvasAddMediaModal({
                 url: trimmed,
                 kind: urlKind,
                 label: trimmed,
+                previewUrl: urlKind === "image" ? trimmed : undefined,
             },
         ]);
         setUrlInput("");
     };
 
-    const removeItem = (id: string) => setItems((prev) => prev.filter((item) => item.id !== id));
+    const removeItem = (id: string) => {
+        setItems((prev) => {
+            const target = prev.find((item) => item.id === id);
+            if (target?.source === "file" && target.previewUrl) {
+                URL.revokeObjectURL(target.previewUrl);
+                previewUrlsRef.current = previewUrlsRef.current.filter((u) => u !== target.previewUrl);
+            }
+            return prev.filter((item) => item.id !== id);
+        });
+    };
 
     const handleConfirm = async () => {
         if (!items.length || submitting) return;
@@ -147,7 +206,7 @@ export function CanvasAddMediaModal({
                         ref={fileInputRef}
                         type="file"
                         multiple={!replacingNode}
-                        accept="image/*,video/*,audio/*,.mp3,.wav,.m4a,.txt,.md,.markdown"
+                        accept="image/*,video/*,audio/*,.mp3,.wav,.m4a,.txt,.md,.markdown,.docx"
                         className="hidden"
                         onChange={(event) => {
                             if (event.target.files?.length) appendFiles(event.target.files);
@@ -195,22 +254,32 @@ export function CanvasAddMediaModal({
                             </span>
                             <span className="inline-flex items-center gap-1">
                                 <FileText className="size-3.5" aria-hidden />
-                                TXT / Markdown
+                                TXT / Markdown / Word
                             </span>
                         </span>
                     </button>
 
-                    {/* Staged Items Preview */}
+                    {/* Staged Items Preview with Image Thumbnails */}
                     {items.length > 0 ? (
-                        <div className="max-h-36 space-y-1.5 overflow-y-auto rounded-xl border border-border/60 bg-[var(--surface-sunken)] p-2">
+                        <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-xl border border-border/60 bg-[var(--surface-sunken)] p-2">
                             {items.map((item) => (
-                                <div key={item.id} className="flex items-center gap-2 rounded-lg bg-[var(--surface-card)] px-2.5 py-1.5 text-xs">
-                                    {item.source === "url" ? <Link2 className="size-3.5 shrink-0 text-muted-foreground" /> : kindIcon(item.kind)}
+                                <div key={item.id} className="flex items-center gap-2.5 rounded-lg bg-[var(--surface-card)] px-2.5 py-1.5 text-xs">
+                                    {item.previewUrl ? (
+                                        <img
+                                            src={item.previewUrl}
+                                            alt=""
+                                            className="size-8 shrink-0 rounded-md border border-border/60 object-cover"
+                                        />
+                                    ) : (
+                                        <span className="grid size-8 shrink-0 place-items-center rounded-md border border-border/60 bg-[var(--surface-sunken)]">
+                                            {item.source === "url" ? <Link2 className="size-3.5 text-muted-foreground" /> : kindIcon(item.kind)}
+                                        </span>
+                                    )}
                                     <span className="min-w-0 flex-1 truncate text-foreground" title={item.label}>
                                         {item.label}
                                     </span>
                                     <span className="shrink-0 rounded bg-[var(--surface-sunken)] px-1.5 py-0.5 text-[length:var(--fs-label)] text-muted-foreground">
-                                        {item.kind === "text" ? "TXT" : t(`config.channelEditor.capabilities.${item.kind}`)}
+                                        {item.kind === "text" ? "DOC" : t(`config.channelEditor.capabilities.${item.kind}`)}
                                     </span>
                                     <button
                                         type="button"

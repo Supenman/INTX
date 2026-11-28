@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CloudUpload, Image as ImageIcon, Music2, Video } from "lucide-react";
+import { CloudUpload, FileText, Image as ImageIcon, Music2, Video } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { canvasThemes, type CanvasBackgroundMode } from "@/lib/canvas-theme";
@@ -426,6 +426,10 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
                             <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}>
                                 <Music2 className="size-3.5" aria-hidden />
                                 {t("assets.kinds.audio")}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}>
+                                <FileText className="size-3.5" aria-hidden />
+                                TXT / MD / Word
                             </span>
                         </div>
                     </div>
