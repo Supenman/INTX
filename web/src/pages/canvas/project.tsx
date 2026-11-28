@@ -56,9 +56,9 @@ import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal"
 import type { Timeline } from "@/domain/timeline/model";
 import { clearVersionFields, listMediaVersions, prepareMediaGenerationVersion, setPrimaryMediaVersion, versionRootIdOf } from "@/domain/node/media-version";
 import { CanvasStoryboardDialog } from "@/components/canvas/canvas-storyboard-dialog";
-import { CanvasSidePanel } from "@/components/canvas/canvas-side-panel";
 import { CanvasZoomControls } from "@/components/canvas/canvas-zoom-controls";
 import { useAgentStore } from "@/stores/use-agent-store";
+import { buildAgentReferencesFromNodes } from "@/lib/agent/canvas-reference-handoff";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useAgentBridge } from "@/pages/canvas/hooks/use-agent-bridge";
 import { useProjectSaveBarrier } from "@/pages/canvas/hooks/use-project-save-barrier";
@@ -3937,24 +3937,17 @@ function InfiniteCanvasPage() {
     }, [activePanelNodeId, dialogNodeId]);
 
     if (!hydrated) return <main className="flex h-full items-center justify-center" style={{ background: theme.canvas.background, color: theme.node.text }}><SnapshotStorageStatus kind="projects" /></main>;
+    const referenceNodesToAgent = (targetNodes: CanvasNodeData[]) => {
+        const current = useAgentStore.getState();
+        const next = buildAgentReferencesFromNodes(targetNodes, current.canvasReferences, current.prompt);
+        current.setAgentState({ canvasReferences: next.canvasReferences, prompt: next.prompt, activeTab: current.connected ? "chat" : current.activeTab });
+        openAgentPanel();
+    };
+
     if (!projectLoaded) return <CanvasRefreshShell />;
 
     return (
         <main className="flex h-full min-h-0 overflow-hidden" style={{ background: theme.canvas.background, color: theme.node.text }}>
-            <CanvasSidePanel
-                nodes={nodes}
-                selectedNodeIds={selectedNodeIds}
-                onFocusNode={(nodeId) => {
-                    if (!referencePickerNodeId) {
-                        const node = nodeById.get(nodeId);
-                        setDialogNodeId(node && node.type !== CanvasNodeType.Group && !getNodeDefinition(node.type)?.hidePanel ? nodeId : null);
-                    }
-                    requestAnimationFrame(() => focusNodeRef.current(nodeId));
-                }}
-                onPreviewNode={setPreviewNodeId}
-                onHoverNode={setHoverPreviewNodeId}
-                onInsertAsset={handleAssetInsert}
-            />
             <section className="@container relative flex min-w-0 flex-1 flex-col overflow-hidden">
                 <Modal destroyOnHidden open={Boolean(saveBarrier.error)} title={t("storage.leaveFailed")} onCancel={saveBarrier.stay} footer={<><Button onClick={saveBarrier.stay}>{t("storage.stay")}</Button><Button onClick={() => void saveBarrier.retry()}>{t("storage.retrySave")}</Button></>}>
                     <p>{saveBarrier.error}</p>
@@ -4242,6 +4235,11 @@ function InfiniteCanvasPage() {
                         onAlign={alignSelection}
                         onDistribute={distributeSelection}
                         onSaveWorkflow={() => void saveWorkflow()}
+                        allLocked={selectedNodes.length > 0 && selectedNodes.every((item) => Boolean(item.metadata?.locked))}
+                        onReferenceToAgent={() => referenceNodesToAgent(selectedNodes)}
+                        onCopySelection={copySelectedNodes}
+                        onToggleLock={() => { const unlock = selectedNodes.every((item) => Boolean(item.metadata?.locked)); selectedNodes.forEach((item) => { if (Boolean(item.metadata?.locked) === unlock) toggleNodeLock(item.id); }); }}
+                        onDeleteSelection={() => deleteNodes(new Set(selectedNodeIds))}
                     />
                 ) : null}
 
@@ -4347,6 +4345,7 @@ function InfiniteCanvasPage() {
                             setContextMenu(null);
                         }}
                         onCopySelection={copySelectedNodes}
+                        onReferenceToAgent={() => contextMenu.type === "node" && referenceNodesToAgent(selectedNodeIds.has(contextMenu.nodeId) ? selectedNodes : contextMenuNode ? [contextMenuNode] : [])}
                         onGroup={groupSelection}
                         onUngroup={ungroupSelection}
                         onToggleLock={() => {

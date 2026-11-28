@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useAgentStore, type AgentModel, type AgentPermissionMode, type AgentReasoningEffort } from "@/stores/use-agent-store";
+import { buildAgentReferencesFromNodes } from "@/lib/agent/canvas-reference-handoff";
+import { CanvasNodeType } from "@/types/canvas";
 import type { AgentChatAttachment } from "./agent-chat-message";
 import { AgentChatPromptInput } from "./agent-chat-prompt-input";
 
@@ -57,9 +59,33 @@ export function AgentChatComposer({
     const { t } = useTranslation();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const canvasReferences = useAgentStore((state) => state.canvasReferences);
+    const canvasContext = useAgentStore((state) => state.canvasContext);
+    const setAgentState = useAgentStore((state) => state.setAgentState);
+    const selectedCanvasNodes = (canvasContext?.snapshot.selectedNodeIds || [])
+        .map((id) => canvasContext?.snapshot.nodes.find((node) => node.id === id))
+        .filter((node): node is NonNullable<typeof node> => Boolean(node && node.type !== CanvasNodeType.Group));
+    const unreferencedSelected = selectedCanvasNodes.filter((node) => !canvasReferences.some((ref) => ref.nodeId === node.id));
+    const addSelectedToReferences = () => {
+        if (!unreferencedSelected.length) return;
+        const next = buildAgentReferencesFromNodes(unreferencedSelected, canvasReferences, prompt);
+        setAgentState({ canvasReferences: next.canvasReferences, prompt: next.prompt });
+    };
     const canSubmit = !disabled && !sending && Boolean(prompt.trim() || attachments.length || canvasReferences.length);
     return (
         <div className="px-2 pb-2 pt-2" onWheelCapture={(event) => event.stopPropagation()}>
+            {unreferencedSelected.length > 0 ? (
+                <div className="mb-1.5 flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1 text-xs" style={{ background: theme.toolbar.panel, borderColor: theme.node.stroke, color: theme.node.muted }}>
+                    <span className="truncate">{t("agent.composer.selectedCanvasNodes", { count: unreferencedSelected.length })}</span>
+                    <button
+                        type="button"
+                        onClick={addSelectedToReferences}
+                        className="focus-ring shrink-0 cursor-pointer font-medium transition hover:underline"
+                        style={{ color: theme.node.text }}
+                    >
+                        {t("agent.composer.addSelectedReferences")}
+                    </button>
+                </div>
+            ) : null}
             <div className="rounded-2xl border px-3 pb-2.5 pt-2.5 shadow-[var(--shadow-lg)] transition-colors focus-within:border-[var(--workspace-accent)]" style={{ background: theme.toolbar.panel, borderColor: theme.node.stroke }}>
                 {attachments.length ? (
                     <div className="thin-scrollbar mb-2 flex gap-2 overflow-x-auto pb-1">

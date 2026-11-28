@@ -6,6 +6,7 @@ import { BookOpen, Bot, Clapperboard, FolderKanban, HardDrive, House, Images, Li
 
 import { useAgentStore } from "@/stores/use-agent-store";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { useAssetStore } from "@/stores/use-asset-store";
 import { cn } from "@/lib/utils";
 import { isImeComposing } from "@/lib/keyboard-event";
 
@@ -33,6 +34,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     const inputRef = useRef<InputRef>(null);
     const listRef = useRef<HTMLDivElement>(null);
     const projects = useCanvasStore((state) => state.projects);
+    const assets = useAssetStore((state) => state.assets);
     const hydrated = useCanvasStore((state) => state.hydrated);
     const createProject = useCanvasStore((state) => state.createProject);
     const toggleAgent = useAgentStore((state) => state.togglePanel);
@@ -76,25 +78,45 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 close();
             } },
         ];
-        const recent = [...projects]
-            .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-            .slice(0, 5)
-            .map<CommandItem>((project) => ({
-                id: `project-${project.id}`,
-                label: project.title,
-                hint: t("commandPalette.recentProject"),
-                icon: FolderKanban,
-                keywords: project.title,
-                run: () => go(`/canvas/${project.id}`),
-            }));
+        const sortedProjects = [...projects].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+        const recent = sortedProjects.slice(0, 5).map<CommandItem>((project) => ({
+            id: `project-${project.id}`,
+            label: project.title,
+            hint: project.folder || t("commandPalette.recentProject"),
+            icon: FolderKanban,
+            keywords: `${project.title} ${project.folder ?? ""}`,
+            run: () => go(`/canvas/${project.id}`),
+        }));
         return [...base, ...recent];
     }, [close, createProject, go, hydrated, projects, t, toggleAgent]);
 
     const results = useMemo(() => {
         const needle = query.trim().toLowerCase();
         if (!needle) return items;
-        return items.filter((item) => `${item.label} ${item.keywords ?? ""}`.toLowerCase().includes(needle));
-    }, [items, query]);
+        const baseMatches = items.filter((item) => !item.id.startsWith("project-") && `${item.label} ${item.keywords ?? ""}`.toLowerCase().includes(needle));
+        const projectMatches = [...projects]
+            .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+            .filter((project) => `${project.title} ${project.folder ?? ""}`.toLowerCase().includes(needle))
+            .slice(0, 12)
+            .map<CommandItem>((project) => ({
+                id: `project-${project.id}`,
+                label: project.title,
+                hint: project.folder || t("navigation.canvas"),
+                icon: FolderKanban,
+                run: () => go(`/canvas/${project.id}`),
+            }));
+        const assetMatches = assets
+            .filter((asset) => `${asset.title} ${(asset.tags || []).join(" ")}`.toLowerCase().includes(needle))
+            .slice(0, 10)
+            .map<CommandItem>((asset) => ({
+                id: `asset-${asset.id}`,
+                label: asset.title,
+                hint: t(`assets.kinds.${asset.kind}`),
+                icon: Images,
+                run: () => go(`/assets?asset=${encodeURIComponent(asset.id)}`),
+            }));
+        return [...baseMatches, ...projectMatches, ...assetMatches];
+    }, [assets, go, items, projects, query, t]);
 
     useEffect(() => {
         setActiveIndex(0);

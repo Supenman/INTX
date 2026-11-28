@@ -13,7 +13,7 @@ import { useSaveFile, useSaveNotice } from "@/hooks/use-save-file";
 import { buildCanvasNodeFromAsset, collectAssetTagCounts } from "@/lib/assets/asset-library";
 import { readViewMode, writeViewMode, type LibraryViewMode } from "@/lib/canvas/project-library";
 import { formatBytes, readFileAsDataUrl } from "@/lib/image-utils";
-import { getMediaBlob } from "@/services/file-storage";
+import { getMediaBlob, uploadMediaFile } from "@/services/file-storage";
 import { getImageBlob, uploadImage } from "@/services/image-storage";
 import { cn } from "@/lib/utils";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
@@ -77,6 +77,7 @@ export default function AssetsPage() {
     const deleteInFlight = useRef(false);
     const [deletePending, setDeletePending] = useState(false);
     const [exportPending, setExportPending] = useState(false);
+    const [draggingFiles, setDraggingFiles] = useState(false);
     const [formKind, setFormKind] = useState<AssetKind>("text");
     const [imageDraft, setImageDraft] = useState<ImageDraft>(null);
     const coverUrl = Form.useWatch("coverUrl", form) || "";
@@ -304,6 +305,58 @@ export default function AssetsPage() {
         }
     };
 
+    const handleDropFiles = async (fileList: FileList | null) => {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+        const zipFile = files.find((file) => file.name.toLowerCase().endsWith(".zip"));
+        if (zipFile && files.length === 1) {
+            await importAssetZip(zipFile);
+            return;
+        }
+        const hide = message.loading(t("assets.dropUploading"), 0);
+        let added = 0;
+        try {
+            for (const file of files) {
+                const baseTitle = file.name.replace(/\.[^.]+$/, "") || file.name;
+                if (file.type.startsWith("image/")) {
+                    const image = await uploadImage(file);
+                    addAsset({
+                        kind: "image",
+                        title: baseTitle,
+                        coverUrl: image.url,
+                        tags: [],
+                        source: t("assets.manual"),
+                        metadata: { source: "manual" },
+                        data: { dataUrl: image.url, storageKey: image.storageKey, width: image.width, height: image.height, bytes: image.bytes, mimeType: image.mimeType },
+                    });
+                    added += 1;
+                } else if (file.type.startsWith("video/")) {
+                    const media = await uploadMediaFile(file, "video");
+                    addAsset({
+                        kind: "video",
+                        title: baseTitle,
+                        coverUrl: "",
+                        tags: [],
+                        source: t("assets.manual"),
+                        metadata: { source: "manual" },
+                        data: { url: media.url, storageKey: media.storageKey, width: media.width || 0, height: media.height || 0, bytes: media.bytes, mimeType: media.mimeType },
+                    });
+                    added += 1;
+                }
+            }
+            if (added > 0) {
+                await useAssetStore.getState().confirmSave();
+                message.success(t("assets.dropAdded", { count: added }));
+            } else {
+                message.warning(t("assets.dropUnsupported"));
+            }
+        } catch {
+            message.error(t(added > 0 ? "assets.importSaveFailed" : "assets.importFailed"));
+        } finally {
+            hide();
+        }
+    };
+
     const toggleTagFilter = (tag: string) => {
         setPage(1);
         setTagFilter((current) => (current === tag ? null : tag));
@@ -313,7 +366,34 @@ export default function AssetsPage() {
 
     return (
         <PageShell wide>
-            <main className="min-h-0 flex-1 overflow-y-auto">
+            <main
+                className="relative min-h-0 flex-1 overflow-y-auto"
+                onDragOver={(event) => {
+                    if (event.dataTransfer.types.includes("Files")) {
+                        event.preventDefault();
+                        if (!draggingFiles) setDraggingFiles(true);
+                    }
+                }}
+                onDragLeave={(event) => {
+                    if (event.currentTarget === event.target || !event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                        setDraggingFiles(false);
+                    }
+                }}
+                onDrop={(event) => {
+                    if (!event.dataTransfer.files?.length) return;
+                    event.preventDefault();
+                    setDraggingFiles(false);
+                    void handleDropFiles(event.dataTransfer.files);
+                }}
+            >
+                {draggingFiles ? (
+                    <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/75 backdrop-blur-sm">
+                        <div className="rounded-2xl border-2 border-dashed border-primary bg-[var(--surface-card)] px-8 py-6 text-center shadow-lg">
+                            <Upload className="mx-auto size-7 text-primary" />
+                            <p className="mt-2 text-sm font-medium text-foreground">{t("assets.dropHint")}</p>
+                        </div>
+                    </div>
+                ) : null}
                 <div>
                     <PageHeader
                         title={t("assets.title")}

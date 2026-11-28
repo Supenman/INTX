@@ -8,7 +8,7 @@ import { openCanvasNodeSearch } from "@/components/canvas/canvas-node-search-mod
 import { requestCanvasAutoArrange } from "@/lib/canvas/canvas-auto-arrange";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useThemeStore } from "@/stores/use-theme-store";
-import { CanvasAssetsTab } from "./canvas-side-panel";
+import { CanvasAssetsTab } from "./canvas-assets-tab";
 import type { InsertAssetPayload } from "./asset-picker-modal";
 import type { CanvasNodeData } from "@/types/canvas";
 

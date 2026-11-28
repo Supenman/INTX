@@ -1,6 +1,6 @@
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowUp, AudioLines, FileText, Film, Image as ImageIcon, LoaderCircle, Maximize2, RefreshCw, Square } from "lucide-react";
-import { App, Modal, Tooltip } from "antd";
+import { App, Button, Modal, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
 import { ModelPicker } from "@/components/model-picker";
@@ -132,9 +132,26 @@ export function CanvasNodePromptPanel({
     const canSubmit = !selectingReferences && !retryBlocked && !canQuery && !waiting && !missingMedia && (Boolean(prompt.trim()) || (mode === "image" || mode === "video" ? connectedNodes.length > 0 || (Boolean(workflow) && imageIds.size > 0) : hasUpstreamText));
     const actionLabel = t(isRunning ? "canvas.promptPanel.stopGeneration" : waiting ? "canvas.node.generating" : canQuery ? "canvas.nodeToolbar.queryVideoTask" : "canvas.promptPanel.generate");
     const submitDisabled = !isRunning && (waiting || (canQuery ? selectingReferences : !canSubmit));
+    const submitTooltip = submitDisabled
+        ? selectingReferences
+            ? t("canvas.promptPanel.disabledSelecting")
+            : retryBlocked
+              ? t("canvas.node.retryBlockedHint")
+              : missingMedia
+                ? t("canvas.promptPanel.missingMedia")
+                : waiting
+                  ? t("canvas.node.generating")
+                  : t("canvas.promptPanel.disabledEmpty")
+        : actionLabel;
     const submit = () => {
         if (!canSubmit) return;
         if (missingFields.length) return void message.warning(t("settingsPanels.workflow.requiredField", { field: missingFields.map((key) => t(`settingsPanels.workflow.fieldLabels.${key}`, { defaultValue: key })).join("、") }));
+        onGenerate(node.id, mode, prompt.trim());
+    };
+    const submitFromExpanded = () => {
+        if (!canSubmit) return;
+        if (missingFields.length) return void message.warning(t("settingsPanels.workflow.requiredField", { field: missingFields.map((key) => t(`settingsPanels.workflow.fieldLabels.${key}`, { defaultValue: key })).join("、") }));
+        setExpanded(false);
         onGenerate(node.id, mode, prompt.trim());
     };
 
@@ -279,37 +296,39 @@ export function CanvasNodePromptPanel({
                             />
                         )}
                     </div>
-                    <Tooltip title={actionLabel}>
-                        <button
-                            type="button"
-                            disabled={submitDisabled}
-                            onClick={() => (isRunning ? onStop(node.id) : canQuery ? onQueryTask(node) : submit())}
-                            aria-label={actionLabel}
-                            className={`focus-ring inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full text-[length:var(--fs-caption)] font-medium transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${isRunning || canQuery ? "px-2.5" : "w-7 p-0"}`}
-                            style={
-                                isRunning
-                                    ? { background: "var(--destructive)", color: "var(--destructive-foreground)" }
-                                    : submitDisabled
-                                        ? { background: theme.toolbar.itemHover, color: theme.node.muted }
-                                        : { background: theme.node.activeStroke, color: theme.canvas.background }
-                            }
-                        >
-                            {isRunning ? (
-                                <>
+                    <Tooltip title={submitTooltip}>
+                        <span className="inline-flex">
+                            <button
+                                type="button"
+                                disabled={submitDisabled}
+                                onClick={() => (isRunning ? onStop(node.id) : canQuery ? onQueryTask(node) : submit())}
+                                aria-label={submitTooltip}
+                                className={`focus-ring inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full text-[length:var(--fs-caption)] font-medium transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${isRunning || canQuery ? "px-2.5" : "w-7 p-0"}`}
+                                style={
+                                    isRunning
+                                        ? { background: "var(--destructive)", color: "var(--destructive-foreground)" }
+                                        : submitDisabled
+                                            ? { background: theme.toolbar.itemHover, color: theme.node.muted }
+                                            : { background: theme.node.activeStroke, color: theme.canvas.background }
+                                }
+                            >
+                                {isRunning ? (
+                                    <>
+                                        <LoaderCircle aria-hidden className="size-3.5 motion-safe:animate-spin" />
+                                        <Square className="size-2.5 fill-current" />
+                                    </>
+                                ) : waiting ? (
                                     <LoaderCircle aria-hidden className="size-3.5 motion-safe:animate-spin" />
-                                    <Square className="size-2.5 fill-current" />
-                                </>
-                            ) : waiting ? (
-                                <LoaderCircle aria-hidden className="size-3.5 motion-safe:animate-spin" />
-                            ) : canQuery ? (
-                                <>
-                                    <RefreshCw className="size-3.5" />
-                                    <span>{actionLabel}</span>
-                                </>
-                            ) : (
-                                <ArrowUp className="size-3.5" strokeWidth={2.4} />
-                            )}
-                        </button>
+                                ) : canQuery ? (
+                                    <>
+                                        <RefreshCw className="size-3.5" />
+                                        <span>{actionLabel}</span>
+                                    </>
+                                ) : (
+                                    <ArrowUp className="size-3.5" strokeWidth={2.4} />
+                                )}
+                            </button>
+                        </span>
                     </Tooltip>
                 </div>
             </div>
@@ -329,11 +348,27 @@ export function CanvasNodePromptPanel({
                             value={prompt}
                             references={mentionReferences}
                             onChange={updatePrompt}
+                            onSubmit={submitFromExpanded}
                             className="thin-scrollbar h-full w-full cursor-text overflow-y-auto rounded-xl p-4 pb-7 leading-6 outline-none"
                             style={{ background: "transparent", color: theme.node.text, fontSize: promptFontSize }}
                             placeholder={t(`canvas.promptPanel.${mode === "image" && hasImageContent ? "editImage" : mode === "text" && hasTextContent ? "editText" : mode}`)}
                         />
                         <CanvasPromptResizeHandle height={expandedPromptHeight} min={240} max={Math.max(320, Math.min(760, window.innerHeight - 220))} onResize={setExpandedPromptHeight} />
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                        <span className="typ-caption tabular-nums text-muted-foreground">
+                            {prompt.trim().length} · Ctrl+Enter
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <Button onClick={() => setExpanded(false)}>{t("common.cancel")}</Button>
+                            <Tooltip title={submitTooltip}>
+                                <span className="inline-flex">
+                                    <Button type="primary" disabled={!canSubmit} icon={<ArrowUp className="size-3.5" />} onClick={submitFromExpanded}>
+                                        {t("canvas.promptPanel.generate")}
+                                    </Button>
+                                </span>
+                            </Tooltip>
+                        </div>
                     </div>
                 </div>
             </Modal>

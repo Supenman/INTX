@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { App, Button, Image, Modal, Popover } from "antd";
-import { Brain, CheckCircle2, ChevronDown, ChevronRight, Circle, CircleAlert, Copy, ExternalLink, FilePenLine, FileText, FolderOpen, ListChecks, LoaderCircle, Search, ShieldAlert, TerminalSquare, Wrench, XCircle } from "lucide-react";
+import { Brain, CheckCircle2, ChevronDown, ChevronRight, Circle, CircleAlert, Copy, ExternalLink, FilePenLine, FilePlus2, FileText, FolderOpen, ListChecks, LoaderCircle, Search, ShieldAlert, TerminalSquare, Wrench, XCircle } from "lucide-react";
 import { Streamdown, type LinkSafetyModalProps } from "streamdown";
 import { useTranslation } from "react-i18next";
 
@@ -8,6 +8,7 @@ import i18n from "@/i18n";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useAgentStore, type AgentCanvasReference, type AgentPendingApproval, type AgentSkillReference } from "@/stores/use-agent-store";
+import { CanvasNodeType } from "@/types/canvas";
 import { resolveAgentMessageAssetUrl, revealAgentLocalFile } from "@/services/api/canvas-agent";
 import { AgentCanvasReferencePreview, canvasReferenceIcon, canvasReferenceKindLabel } from "./agent-canvas-reference-preview";
 import { agentInlineTokenClass, agentInlineTokenIconClass, agentInlineTokenMediaClass, agentReferenceMarker, parseAgentInlineTokens } from "./agent-chat-inline-tokens";
@@ -105,7 +106,11 @@ export type AgentChatMessageItem = {
 export function AgentChatMessage({ item, theme, onRejectTool, onApproveTool }: { item: AgentChatMessageItem; theme: (typeof canvasThemes)[keyof typeof canvasThemes]; onRejectTool?: (id: string) => void; onApproveTool?: (id: string) => void }) {
     const isUser = item.role === "user";
     const isSystem = item.role === "system";
-    const color = item.role === "error" ? "#dc2626" : item.role === "tool" ? "#2563eb" : theme.node.text;
+    const { t } = useTranslation();
+    const { message } = App.useApp();
+    const copyText = useCopyText();
+    const hasCanvas = useAgentStore((state) => Boolean(state.canvasContext));
+    const color = item.role === "error" ? "var(--status-error)" : item.role === "tool" ? "var(--primary)" : theme.node.text;
     if (isSystem) {
         return (
             <div className="flex justify-center text-xs">
@@ -121,7 +126,7 @@ export function AgentChatMessage({ item, theme, onRejectTool, onApproveTool }: {
         return <AgentToolCard title={item.title || tr("toolCall")} text={item.text} detail={item.detail} theme={theme} />;
     }
     return (
-        <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
+        <div className={`group flex ${isUser ? "justify-end" : "justify-start"}`}>
             <div
                 className={isUser ? "min-w-0 max-w-[82%] py-1 text-right text-sm leading-6" : "min-w-0 w-full text-left text-sm leading-6"}
                 style={{ color }}
@@ -132,6 +137,36 @@ export function AgentChatMessage({ item, theme, onRejectTool, onApproveTool }: {
                     <Streamdown {...streamdownProps()} animated={streamdownAnimation} isAnimating={!!item.streamId}>{item.text}</Streamdown>
                 )}
                 {item.attachments?.length ? <AgentMessageAttachments attachments={item.attachments} alignRight={isUser} /> : null}
+                {item.role === "assistant" && !item.streamId && item.text.trim() ? (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1 opacity-70 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                        <button
+                            type="button"
+                            onClick={() => copyText(item.text, t("agent.message.copied"))}
+                            className="focus-ring inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs transition hover:bg-[var(--surface-card-hover)]"
+                            style={{ color: theme.node.muted }}
+                        >
+                            <Copy className="size-3" />
+                            <span>{t("common.copy")}</span>
+                        </button>
+                        {hasCanvas ? (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const ctx = useAgentStore.getState().canvasContext;
+                                    if (!ctx) return;
+                                    const firstLine = item.text.trim().split(/\r?\n/)[0]?.replace(/^#+\s*/, "").slice(0, 24) || "Agent";
+                                    ctx.applyOps([{ type: "add_node", nodeType: CanvasNodeType.Text, title: firstLine, metadata: { content: item.text.trim(), status: "success" } }]);
+                                    message.success(t("agent.message.insertedToCanvas"));
+                                }}
+                                className="focus-ring inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs transition hover:bg-[var(--surface-card-hover)]"
+                                style={{ color: theme.node.muted }}
+                            >
+                                <FilePlus2 className="size-3" />
+                                <span>{t("agent.message.insertToCanvas")}</span>
+                            </button>
+                        ) : null}
+                    </div>
+                ) : null}
                 {item.meta ? <div className={`mt-1 typ-label tabular-nums opacity-55 ${isUser ? "text-right" : ""}`}>{item.meta}</div> : null}
             </div>
         </div>

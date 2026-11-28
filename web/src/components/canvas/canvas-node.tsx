@@ -950,7 +950,7 @@ function ImageInfoBar({ node }: { node: CanvasNodeData }) {
     const size = formatBytes(node.metadata?.bytes || 0);
     return (
         <div className="pointer-events-none absolute bottom-3 right-3 z-40 max-w-[calc(100%-24px)]">
-            <span className="max-w-full truncate rounded-md bg-black/55 px-2 py-1 text-xs font-medium leading-none text-white backdrop-blur-sm">
+            <span className="max-w-full truncate rounded-md bg-popover/90 px-2 py-1 text-xs font-medium leading-none text-popover-foreground backdrop-blur-sm">
                 {width} x {height}
                 {size ? ` · ${size}` : ""}
             </span>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { App, Button, Checkbox, Input, Modal, Segmented, Select } from "antd";
-import { ArrowLeft, Download, FileUp, Folder, FolderPlus, LayoutGrid, List, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { App, Button, Checkbox, Dropdown, Input, Modal, Segmented, Select } from "antd";
+import { ArrowLeft, Download, Ellipsis, FileUp, Folder, FolderPlus, LayoutGrid, List, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useSaveNotice } from "@/hooks/use-save-file";
@@ -52,6 +52,8 @@ export default function CanvasPage() {
     const [customFolders, setCustomFolders] = useState<string[]>([]);
     const [folderModalOpen, setFolderModalOpen] = useState(false);
     const [newFolderName, setNewFolderName] = useState("");
+    const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
+    const [renameFolderValue, setRenameFolderValue] = useState("");
     const folderNames = useMemo(() => [...new Set([...customFolders, ...projects.map((project) => project.folder?.trim()).filter((folder): folder is string => Boolean(folder))])].sort((a, b) => a.localeCompare(b)), [customFolders, projects]);
     const folderCards = useMemo(
         () =>
@@ -61,6 +63,50 @@ export default function CanvasPage() {
             }),
         [folderNames, projects],
     );
+    const renameFolder = async () => {
+        const oldName = renamingFolder;
+        const nextName = renameFolderValue.trim();
+        if (!oldName || !nextName || oldName === nextName) {
+            setRenamingFolder(null);
+            return;
+        }
+        const ids = projects.filter((project) => project.folder === oldName).map((project) => project.id);
+        setCustomFolders((prev) => prev.map((name) => (name === oldName ? nextName : name)));
+        if (folderFilter === oldName) setFolderFilter(nextName);
+        if (ids.length) {
+            moveProjectsToFolder(ids, nextName);
+            try {
+                await useCanvasStore.getState().confirmSave();
+            } catch {
+                message.error(t("canvas.project.folderSaveFailed"));
+            }
+        }
+        setRenamingFolder(null);
+        message.success(t("canvas.folderRenamed", { name: nextName }));
+    };
+    const dissolveFolder = (name: string) => {
+        const ids = projects.filter((project) => project.folder === name).map((project) => project.id);
+        modal.confirm({
+            title: t("canvas.dissolveFolderTitle"),
+            content: t("canvas.dissolveFolderDescription", { name, count: ids.length }),
+            okText: t("canvas.dissolveFolder"),
+            okButtonProps: { danger: true },
+            cancelText: t("common.cancel"),
+            onOk: async () => {
+                setCustomFolders((prev) => prev.filter((item) => item !== name));
+                if (folderFilter === name) setFolderFilter(undefined);
+                if (ids.length) {
+                    moveProjectsToFolder(ids, undefined);
+                    try {
+                        await useCanvasStore.getState().confirmSave();
+                    } catch {
+                        message.error(t("canvas.project.folderSaveFailed"));
+                    }
+                }
+                message.success(t("canvas.folderDissolved", { name }));
+            },
+        });
+    };
     const createFolder = () => {
         const trimmed = newFolderName.trim();
         if (!trimmed) return;
@@ -347,20 +393,49 @@ export default function CanvasPage() {
                             ) : !keyword.trim() && folderCards.length > 0 ? (
                                 <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                                     {folderCards.map((folder) => (
-                                        <button
+                                        <div
                                             key={folder.name}
-                                            type="button"
-                                            onClick={() => setFolderFilter(folder.name)}
-                                            className="surface-card-interactive focus-ring flex items-center gap-3 rounded-xl border border-border px-3.5 py-3 text-left transition hover:bg-[var(--surface-card-hover)]"
+                                            className="surface-card-interactive group flex items-center gap-2 rounded-xl border border-border px-3 py-2.5 transition hover:bg-[var(--surface-card-hover)]"
                                         >
-                                            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--surface-sunken)] text-muted-foreground">
-                                                <Folder className="size-4" />
-                                            </span>
-                                            <span className="min-w-0 flex-1">
-                                                <span className="block truncate text-sm font-medium text-foreground">{folder.name}</span>
-                                                <span className="block text-xs text-muted-foreground">{t("canvas.folderProjectCount", { count: folder.count })}</span>
-                                            </span>
-                                        </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setFolderFilter(folder.name)}
+                                                className="focus-ring flex min-w-0 flex-1 items-center gap-3 rounded-md text-left"
+                                            >
+                                                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--surface-sunken)] text-muted-foreground">
+                                                    <Folder className="size-4" />
+                                                </span>
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="block truncate text-sm font-medium text-foreground">{folder.name}</span>
+                                                    <span className="block text-xs text-muted-foreground">{t("canvas.folderProjectCount", { count: folder.count })}</span>
+                                                </span>
+                                            </button>
+                                            <Dropdown
+                                                trigger={["click"]}
+                                                menu={{
+                                                    items: [
+                                                        {
+                                                            key: "rename",
+                                                            icon: <Pencil className="size-3.5" />,
+                                                            label: t("canvas.renameFolder"),
+                                                            onClick: () => {
+                                                                setRenamingFolder(folder.name);
+                                                                setRenameFolderValue(folder.name);
+                                                            },
+                                                        },
+                                                        {
+                                                            key: "dissolve",
+                                                            danger: true,
+                                                            icon: <Trash2 className="size-3.5" />,
+                                                            label: t("canvas.dissolveFolder"),
+                                                            onClick: () => dissolveFolder(folder.name),
+                                                        },
+                                                    ],
+                                                }}
+                                            >
+                                                <Button type="text" size="small" shape="circle" icon={<Ellipsis className="size-4" />} aria-label={t("common.more")} />
+                                            </Dropdown>
+                                        </div>
                                     ))}
                                 </div>
                             ) : null}
@@ -414,6 +489,25 @@ export default function CanvasPage() {
                         placeholder={t("canvas.newFolderPlaceholder")}
                         onChange={(event) => setNewFolderName(event.target.value)}
                         onPressEnter={createFolder}
+                    />
+                </Modal>
+                <Modal
+                    title={t("canvas.renameFolder")}
+                    open={Boolean(renamingFolder)}
+                    okText={t("common.confirm")}
+                    cancelText={t("common.cancel")}
+                    okButtonProps={{ disabled: !renameFolderValue.trim() }}
+                    onOk={() => void renameFolder()}
+                    onCancel={() => setRenamingFolder(null)}
+                    destroyOnHidden
+                >
+                    <Input
+                        autoFocus
+                        maxLength={40}
+                        value={renameFolderValue}
+                        placeholder={t("canvas.newFolderPlaceholder")}
+                        onChange={(event) => setRenameFolderValue(event.target.value)}
+                        onPressEnter={() => void renameFolder()}
                     />
                 </Modal>
                 <input ref={inputRef} type="file" accept="application/zip,.zip" className="hidden" onChange={(event) => void importCanvas(event.target.files?.[0])} />

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
-import { BetweenHorizontalStart, ClipboardPaste, Copy, GalleryHorizontalEnd, GalleryHorizontal, Group, Images, Lock, LockOpen, Music2, Plus, Redo2, Trash2, Undo2, Ungroup, Upload } from "lucide-react";
+import { BetweenHorizontalStart, Bot, ClipboardPaste, Copy, GalleryHorizontalEnd, GalleryHorizontal, Group, Images, Lock, LockOpen, Music2, Plus, Redo2, Trash2, Undo2, Ungroup, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -16,7 +16,7 @@ import { resolveCanvasContextMenu, resolveNodeContextMenu } from "@/domain/tool/
  * 节点右键菜单。显示哪些条目、什么顺序、谁该红，全部由声明式工具注册表解析，
  * 组件只保留「id → 图标 / 点击行为」的渲染映射（图标是 ReactNode，不能进 domain）。
  */
-export function CanvasNodeContextMenu({ menu, selectedCount, canCaptureVideoFrame, canExtractAudio, canGroup, canUngroup, nodeLocked, onClose, onCaptureVideoFrame, onExtractAudio, onDuplicate, onCopySelection, onGroup, onUngroup, onToggleLock, onDelete }: { menu: Exclude<ContextMenuState, { type: "canvas" }>; selectedCount: number; canCaptureVideoFrame: boolean; canExtractAudio?: boolean; canGroup?: boolean; canUngroup?: boolean; nodeLocked?: boolean; onClose: () => void; onCaptureVideoFrame: (position: VideoFramePosition) => void; onExtractAudio?: () => void; onDuplicate: () => void; onCopySelection: () => void; onGroup?: () => void; onUngroup?: () => void; onToggleLock?: () => void; onDelete: () => void }) {
+export function CanvasNodeContextMenu({ menu, selectedCount, canCaptureVideoFrame, canExtractAudio, canGroup, canUngroup, nodeLocked, onClose, onCaptureVideoFrame, onExtractAudio, onDuplicate, onCopySelection, onReferenceToAgent, onGroup, onUngroup, onToggleLock, onDelete }: { menu: Exclude<ContextMenuState, { type: "canvas" }>; selectedCount: number; canCaptureVideoFrame: boolean; canExtractAudio?: boolean; canGroup?: boolean; canUngroup?: boolean; nodeLocked?: boolean; onClose: () => void; onCaptureVideoFrame: (position: VideoFramePosition) => void; onExtractAudio?: () => void; onDuplicate: () => void; onCopySelection: () => void; onReferenceToAgent?: () => void; onGroup?: () => void; onUngroup?: () => void; onToggleLock?: () => void; onDelete: () => void }) {
     const { t } = useTranslation();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const multiple = menu.type === "node" && selectedCount > 1;
@@ -70,6 +70,7 @@ export function CanvasNodeContextMenu({ menu, selectedCount, canCaptureVideoFram
     return (
         <CanvasContextMenuSurface menu={menu} onClose={onClose}>
             {multiple && <div className="px-3 py-1.5 text-xs" style={{ color: theme.node.muted }}>{t("canvas.node.nodeCount", { count: selectedCount })}</div>}
+            {menu.type === "node" && onReferenceToAgent ? <MenuButton icon={<Bot className="size-4" />} label={t("canvas.contextMenu.referenceToAgent")} onClick={() => { onClose(); onReferenceToAgent(); }} /> : null}
             {commands.map((command) => {
                 if (multiple && command.id === "ctx-duplicate") {
                     return <MenuButton key={command.id} icon={<Copy className="size-4" />} label={t("canvas.contextMenu.copySelection")} onClick={() => { onClose(); onCopySelection(); }} />;

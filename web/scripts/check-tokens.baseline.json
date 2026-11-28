@@ -1,22 +1,6 @@
 {
-    "total": 44,
+    "total": 38,
     "files": {
-        "src/components/canvas/canvas-node-split-dialog.tsx": {
-            "total": 3,
-            "blackwhite": 3
-        },
-        "src/components/canvas/canvas-node.tsx": {
-            "total": 1,
-            "blackwhite": 1
-        },
-        "src/components/canvas/canvas-prompt-chip-input.tsx": {
-            "total": 1,
-            "blackwhite": 1
-        },
-        "src/components/canvas/canvas-resource-mention-textarea.tsx": {
-            "total": 1,
-            "blackwhite": 1
-        },
         "src/lib/opencut/components/editor/panels/assets/views/assets.tsx": {
             "total": 2,
             "blackwhite": 2

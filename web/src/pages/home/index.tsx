@@ -10,6 +10,7 @@ import {
     Image as ImageIcon,
     Images,
     Plus,
+    Settings2,
     Sparkles,
     Video,
     type LucideIcon,
@@ -18,6 +19,7 @@ import {
 import { CanvasProjectPreview } from "@/components/canvas/canvas-project-card";
 import { isImeComposing } from "@/lib/keyboard-event";
 import { useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
+import { useEffectiveConfig } from "@/stores/use-config-store";
 import { CanvasNodeType } from "@/types/canvas";
 import "./home-page.css";
 
@@ -43,6 +45,8 @@ export default function HomePage() {
     const createProject = useCanvasStore((state) => state.createProject);
     const [agentPrompt, setAgentPrompt] = useState("");
     const [targetProjectId, setTargetProjectId] = useState("");
+    const effectiveConfig = useEffectiveConfig();
+    const needsModelSetup = !effectiveConfig.imageModel?.trim() && !effectiveConfig.videoModel?.trim() && !effectiveConfig.textModel?.trim();
 
     const sortedProjects = useMemo(
         () => [...projects].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
@@ -170,6 +174,17 @@ export default function HomePage() {
                                     </div>
                                 </div>
 
+                                {needsModelSetup ? (
+                                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-[var(--surface-card)] px-3.5 py-2 text-xs">
+                                        <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+                                            <Settings2 className="size-3.5 shrink-0 text-foreground" aria-hidden />
+                                            <span className="truncate">{t("home.setupModelsHint")}</span>
+                                        </span>
+                                        <Link to="/config?tab=channels" className="focus-ring shrink-0 rounded-md font-medium text-foreground underline underline-offset-2">
+                                            {t("home.goToModelConfig")}
+                                        </Link>
+                                    </div>
+                                ) : null}
                                 <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
                                     {starterPrompts.map((promptText) => (
                                         <button

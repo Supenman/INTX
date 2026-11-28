@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Archive, Bot, Clapperboard, Download, Ellipsis, History, Home, Images, Menu, PanelLeftClose, PanelLeftOpen, Plus, Redo2, Scissors, Trash2, Undo2, Upload, Workflow } from "lucide-react";
+import { Archive, Bot, Clapperboard, Download, Ellipsis, History, Home, Images, Menu, Plus, Redo2, Scissors, Trash2, Undo2, Upload, Workflow } from "lucide-react";
 import { Button, Dropdown, Modal, Popover, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
@@ -8,7 +8,6 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { restoreCanvasFocus } from "@/lib/canvas/canvas-node-focus";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { SnapshotStorageStatus } from "@/components/layout/snapshot-storage-status";
-import { useCanvasSidePanelStore } from "@/stores/use-canvas-side-panel-store";
 
 export function CanvasTopBar({
     title,
@@ -81,8 +80,6 @@ export function CanvasTopBar({
     const theme = canvasThemes[colorTheme];
     const titleRef = useRef<HTMLDivElement>(null);
     const [shortcutsOpen, setShortcutsOpen] = useState(false);
-    const sidePanelOpen = useCanvasSidePanelStore((state) => state.panelOpen);
-    const toggleSidePanel = useCanvasSidePanelStore((state) => state.togglePanel);
     const workflowItems = [
         { key: "save-workflow", icon: <Download className="size-4" />, label: t("canvas.workflow.save"), disabled: !canSaveWorkflow, onClick: onSaveWorkflow },
         { key: "insert-workflow", icon: <Upload className="size-4" />, label: t("canvas.workflow.insert"), onClick: onInsertWorkflow },
@@ -105,11 +102,6 @@ export function CanvasTopBar({
                     <Tooltip title={t("navigation.home")}>
                         <button type="button" onClick={onHome} aria-label={t("navigation.home")} className="grid size-8 shrink-0 place-items-center rounded-lg transition duration-150 hover:bg-black/5 dark:hover:bg-white/10 motion-safe:active:scale-95" style={{ color: theme.node.text }}>
                             <Home className="size-4" />
-                        </button>
-                    </Tooltip>
-                    <Tooltip title={sidePanelOpen ? t("canvas.collapsePanel") : t("canvas.expandPanel")}>
-                        <button type="button" onClick={toggleSidePanel} aria-expanded={sidePanelOpen} aria-label={sidePanelOpen ? t("canvas.collapsePanel") : t("canvas.expandPanel")} className="grid size-8 shrink-0 place-items-center rounded-lg transition duration-150 hover:bg-black/5 dark:hover:bg-white/10 motion-safe:active:scale-95" style={{ color: theme.node.text }}>
-                            {sidePanelOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
                         </button>
                     </Tooltip>
                     <Dropdown

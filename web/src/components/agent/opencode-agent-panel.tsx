@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Tooltip } from "antd";
 import dayjs from "dayjs";
-import { Bot, ChevronUp, Cpu, History, MessageSquare, PanelRightClose, PlugZap, Plus, Sparkles, Terminal } from "lucide-react";
+import { Bot, ChevronUp, Cpu, History, MessageSquare, PanelRightClose, PlugZap, Plus, RefreshCw, Sparkles, Terminal, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 
@@ -85,6 +85,7 @@ export function OpencodeAgentPanel() {
         [pushEventLog],
     );
     const messageCount = useAgentStore((state) => state.messages.length);
+    const canUndoCanvas = useAgentStore((state) => Boolean(state.canvasContext?.canUndo));
     const canvasContextRef = useRef<AgentCanvasContext | null>(useAgentStore.getState().canvasContext);
     const connectedRef = useRef(false);
     const clientIdRef = useRef("");
@@ -94,6 +95,7 @@ export function OpencodeAgentPanel() {
     const [opencodeModels, setOpencodeModels] = useState<OpencodeModelOption[]>([]);
     const [opencodeModel, setOpencodeModel] = useState("");
     const [modelsUnavailable, setModelsUnavailable] = useState(false);
+    const [modelsReloadTick, setModelsReloadTick] = useState(0);
 
     useEffect(() => {
         let disposed = false;
@@ -333,7 +335,7 @@ export function OpencodeAgentPanel() {
         return () => {
             disposed = true;
         };
-    }, [addEventLog, connected, endpoint, token]);
+    }, [addEventLog, connected, endpoint, modelsReloadTick, token]);
 
     // 画布变化只更新 ref，并按 300ms 节流回报，避免拖动时整块面板重渲染。
     useEffect(() => {
@@ -537,6 +539,25 @@ export function OpencodeAgentPanel() {
                 }}
                 right={
                     <>
+                        {canUndoCanvas ? (
+                            <Tooltip title={t("agent.panel.undoCanvasOps")} placement="bottom">
+                                <Button
+                                    size="small"
+                                    type="text"
+                                    className="!h-8 !w-8 !min-w-8 !px-0 @min-[560px]:!w-auto @min-[560px]:!min-w-0 @min-[560px]:!px-[7px]"
+                                    aria-label={t("agent.panel.undoCanvasOps")}
+                                    icon={<Undo2 className="size-3.5" />}
+                                    onClick={() => {
+                                        const ctx = useAgentStore.getState().canvasContext;
+                                        if (ctx?.canUndo && ctx.undoOps()) {
+                                            message.success(t("agent.panel.undidCanvasOps"));
+                                        }
+                                    }}
+                                >
+                                    <span className="hidden @min-[560px]:inline">{t("agent.panel.undoShort")}</span>
+                                </Button>
+                            </Tooltip>
+                        ) : null}
                         <Tooltip title={t("agent.history.newThread")} placement="bottom">
                             <Button
                                 size="small"
@@ -569,6 +590,7 @@ export function OpencodeAgentPanel() {
                     onUrlChange={(url) => setAgentState({ url, connectError: "" })}
                     onTokenChange={(token) => setAgentState({ token, connectError: "" })}
                     onToggleEnabled={toggleAgentConnection}
+                    onOpenLogs={() => setAgentState({ activeTab: "log" })}
                 />
             ) : activeTab === "history" ? (
                 <AgentHistoryView
@@ -622,9 +644,22 @@ export function OpencodeAgentPanel() {
                                         localStorage.setItem("canvas-agent-opencode-model", model);
                                     }}
                                 />
-                            ) : (
+                            ) : modelsUnavailable ? (
+                                <button
+                                        type="button"
+                                        onClick={() => {
+                                            setModelsUnavailable(false);
+                                            setModelsReloadTick((tick) => tick + 1);
+                                        }}
+                                        className="focus-ring inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-xs transition hover:bg-[var(--surface-card-hover)]"
+                                        style={{ color: theme.node.muted }}
+                                    >
+                                        <RefreshCw className="size-3" />
+                                        <span className="hidden @min-[340px]:inline">{t("agent.kind.retryModels")}</span>
+                                    </button>
+                                ) : (
                                 <span className="hidden text-xs @min-[340px]:inline" style={{ color: theme.node.muted }}>
-                                    {t(modelsUnavailable ? "agent.kind.opencodeModelsUnavailable" : "agent.kind.opencodeModel")}
+                                    {t("agent.kind.opencodeModel")}
                                 </span>
                             )
                         }
