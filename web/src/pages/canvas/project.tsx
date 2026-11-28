@@ -268,7 +268,8 @@ function InfiniteCanvasPage() {
     const [nodeCreatePosition, setNodeCreatePosition] = useState<Position | null>(null);
     const [nodeCreateDockAnchor, setNodeCreateDockAnchor] = useState<Position | null>(null);
     const [runningNodeId, setRunningNodeId] = useState<string | null>(null);
-    const [isMiniMapOpen, setIsMiniMapOpen] = useState(false); const [focusMode, setFocusMode] = useState(false);
+    const [isMiniMapOpen, setIsMiniMapOpen] = useState(false);
+    const [showConnections, setShowConnections] = useState(true); const [focusMode, setFocusMode] = useState(false);
     // 时间线播放联动：当前播放头命中的镜头节点 id，驱动画布高亮。
     const [storyboardOpen, setStoryboardOpen] = useState(false);
     const [backgroundMode, setBackgroundMode] = useState<CanvasBackgroundMode>("dots");
@@ -2453,7 +2454,7 @@ function InfiniteCanvasPage() {
                     emptyNodeCount={nodes.length}
                 >
                     <svg className="absolute left-0 top-0 h-[10000px] w-[10000px] overflow-visible" style={{ pointerEvents: "none", transform: "translateZ(0)", zIndex: 0 }}>
-                        {visibleConnections.filter(({ connection }) => connection.id !== reconnectingConnectionId).map(({ connection, from, to }) => (
+                        {(showConnections ? visibleConnections : []).filter(({ connection }) => connection.id !== reconnectingConnectionId).map(({ connection, from, to }) => (
                             <ConnectionPath
                                 key={connection.id}
                                 connection={connection}
@@ -2715,6 +2716,8 @@ function InfiniteCanvasPage() {
                     scale={viewport.k}
                     onScaleChange={setZoomScale}
                     onReset={resetViewport} onFitCanvas={fitCanvasViewport} snapToGrid={snapToGrid} onSnapToGridChange={(enabled) => { window.localStorage.setItem("canvas:snap-to-grid", enabled ? "1" : "0"); setSnapToGrid(enabled); }} onEnterFocusMode={() => setFocusMode(true)}
+                    showConnections={showConnections}
+                    onToggleConnections={() => setShowConnections((value) => !value)}
                     isMiniMapOpen={isMiniMapOpen}
                     onToggleMiniMap={() => setIsMiniMapOpen((value) => !value)}
                     onInsertAsset={handleAssetInsert}
