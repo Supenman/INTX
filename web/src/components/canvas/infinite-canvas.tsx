@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Image as ImageIcon, Music2, Upload, Video } from "lucide-react";
+import { CloudUpload, Image as ImageIcon, Music2, Video } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { canvasThemes, type CanvasBackgroundMode } from "@/lib/canvas-theme";
@@ -380,7 +380,57 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
         >
             <CanvasGrid viewport={viewport} mode={backgroundMode} />
             {emptyNodeCount !== undefined ? <CanvasEmptyState nodeCount={emptyNodeCount} demoMode={false} starterMode="freeform" /> : null}
-            {isFileDragging ? <div data-canvas-file-drop-overlay aria-live="polite" className="pointer-events-none absolute inset-4 z-[85] grid place-items-center rounded-2xl border-2 border-dashed backdrop-blur-sm" style={{ background: `color-mix(in srgb, ${theme.toolbar.panel} 82%, transparent)`, borderColor: theme.node.activeStroke, color: theme.node.text }}><div className="flex flex-col items-center gap-3 px-6 py-5 text-center"><span className="grid size-12 place-items-center rounded-2xl border shadow-sm" style={{ background: theme.node.panel, borderColor: theme.toolbar.border, color: theme.node.activeStroke }}><Upload className="size-5" aria-hidden /></span><div className="text-base font-semibold">{t("canvas.shortcut.dropMedia")}</div><div className="flex items-center gap-2 text-xs" style={{ color: theme.node.muted }}><span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}><ImageIcon className="size-3.5" aria-hidden />{t("assets.kinds.image")}</span><span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}><Video className="size-3.5" aria-hidden />{t("assets.kinds.video")}</span><span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}><Music2 className="size-3.5" aria-hidden />{t("assets.kinds.audio")}</span></div></div></div> : null}
+            {isFileDragging ? (
+                <div
+                    data-canvas-file-drop-overlay
+                    aria-live="polite"
+                    className="pointer-events-none absolute inset-3 z-[85] grid place-items-center rounded-2xl border backdrop-blur-md"
+                    style={{
+                        background: `color-mix(in srgb, ${theme.canvas.background} 86%, transparent)`,
+                        borderColor: `color-mix(in srgb, ${theme.node.text} 18%, transparent)`,
+                        color: theme.node.text,
+                    }}
+                >
+                    <div className="flex flex-col items-center px-6 py-5 text-center">
+                        <div className="relative mb-6 grid h-28 w-36 place-items-center">
+                            <span
+                                aria-hidden
+                                className="absolute h-20 w-24 -translate-x-4 translate-y-1 -rotate-6 rounded-2xl border opacity-55"
+                                style={{ background: theme.node.panel, borderColor: theme.toolbar.border }}
+                            />
+                            <span
+                                aria-hidden
+                                className="absolute h-20 w-24 translate-x-4 translate-y-1 rotate-6 rounded-2xl border opacity-55"
+                                style={{ background: theme.node.panel, borderColor: theme.toolbar.border }}
+                            />
+                            <span
+                                className="relative grid h-24 w-28 place-items-center rounded-2xl border shadow-lg"
+                                style={{ background: theme.toolbar.panel, borderColor: `color-mix(in srgb, ${theme.node.text} 16%, transparent)`, color: theme.node.text }}
+                            >
+                                <CloudUpload className="size-7" aria-hidden />
+                            </span>
+                        </div>
+                        <div className="text-xl font-semibold tracking-tight">{t("canvas.shortcut.dropMediaTitle")}</div>
+                        <div className="mt-2 text-xs" style={{ color: theme.node.muted }}>
+                            {t("canvas.shortcut.dropMediaSubtitle")}
+                        </div>
+                        <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs" style={{ color: theme.node.muted }}>
+                            <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}>
+                                <ImageIcon className="size-3.5" aria-hidden />
+                                {t("assets.kinds.image")}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}>
+                                <Video className="size-3.5" aria-hidden />
+                                {t("assets.kinds.video")}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}>
+                                <Music2 className="size-3.5" aria-hidden />
+                                {t("assets.kinds.audio")}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            ) : null}
             <div
                 className="absolute origin-top-left"
                 style={{

@@ -38,6 +38,7 @@ import { extractVideoAudio } from "@/lib/canvas/extract-video-audio";
 import { App, Button, Modal } from "antd";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { ActiveConnectionPath, ConnectionPath, CanvasDragGuides } from "@/components/canvas/canvas-connections";
+import { CanvasAddMediaModal, detectCanvasMediaFileKind, type StagedCanvasMediaItem } from "@/components/canvas/canvas-add-media-modal";
 import { CanvasBackgroundContextMenu, CanvasNodeContextMenu } from "@/components/canvas/canvas-context-menu";
 import type { CanvasImageAngleParams } from "@/components/canvas/canvas-node-angle-dialog";
 import type { CanvasImageCropRect } from "@/components/canvas/canvas-node-crop-dialog";
@@ -201,10 +202,9 @@ function InfiniteCanvasPage() {
     const toggleAgentPanel = useAgentStore((state) => state.togglePanel);
     const openAgentPanel = useAgentStore((state) => state.openPanel);
     const containerRef = useRef<HTMLDivElement>(null);
-    const imageInputRef = useRef<HTMLInputElement>(null);
     const workflowInputRef = useRef<HTMLInputElement>(null);
     const workflowSaveNotice = useSaveNotice();
-    const uploadTargetRef = useRef<{ nodeId?: string; position?: Position } | null>(null);
+    const [addMediaTarget, setAddMediaTarget] = useState<{ nodeId?: string; position?: Position } | null>(null);
     const clipboardRef = useRef<CanvasSubgraph | null>(null);
     const historyRef = useRef<{ past: CanvasHistoryEntry[]; future: CanvasHistoryEntry[] }>({ past: [], future: [] });
     const lastHistoryRef = useRef<CanvasHistoryEntry | null>(null);
@@ -2031,165 +2031,104 @@ function InfiniteCanvasPage() {
     }, []);
 
     const handleUploadRequest = useCallback((nodeId?: string, position?: Position) => {
-        uploadTargetRef.current = { nodeId, position };
-        imageInputRef.current?.click();
+        setAddMediaTarget({ nodeId, position });
     }, []);
 
-    const handleImageInputChange = useCallback(
-        async (event: ReactChangeEvent<HTMLInputElement>) => {
-            const files = Array.from(event.target.files || []).filter(
-                (f) => f.type.startsWith("image/") || f.type.startsWith("video/") || isAudioFile(f),
-            );
-            if (!files.length) {
-                uploadTargetRef.current = null;
-                event.target.value = "";
-                return;
-            }
+    const createOnlineMediaNode = useCallback((url: string, kind: "image" | "video" | "audio", position: Position) => {
+        const title = url.split("/").pop()?.split("?")[0] || url;
+        const type = kind === "video" ? CanvasNodeType.Video : kind === "audio" ? CanvasNodeType.Audio : CanvasNodeType.Image;
+        const node = { ...createCanvasNode(type, position, { content: url, status: NODE_STATUS_SUCCESS }), title };
+        setNodes((prev) => [...prev, node]);
+        setSelectedNodeIds(new Set([node.id]));
+        setSelectedConnectionId(null);
+    }, []);
 
-            const target = uploadTargetRef.current;
+    const createTextFileNode = useCallback(async (file: File, position: Position) => {
+        const content = (await file.text()).trim();
+        if (!content) return;
+        const node = { ...createCanvasNode(CanvasNodeType.Text, position, { content, status: NODE_STATUS_SUCCESS }), title: file.name };
+        setNodes((prev) => [...prev, node]);
+        setSelectedNodeIds(new Set([node.id]));
+        setSelectedConnectionId(null);
+    }, []);
+
+    const handleAddMediaConfirm = useCallback(
+        async (items: StagedCanvasMediaItem[]) => {
+            if (!items.length) return;
+            const target = addMediaTarget;
             const basePosition =
                 target?.position ||
                 screenToCanvas(
                     (containerRef.current?.getBoundingClientRect().left || 0) + size.width / 2,
                     (containerRef.current?.getBoundingClientRect().top || 0) + size.height / 2,
                 );
-            const STAGGER = 40; // Offset between multiple imported files.
+            const STAGGER = 40;
+            const spawnItem = async (item: StagedCanvasMediaItem, pos: Position) => {
+                if (item.source === "url") createOnlineMediaNode(item.url, item.kind, pos);
+                else if (item.kind === "audio") await createAudioFileNode(item.file, pos);
+                else if (item.kind === "video") await createVideoFileNode(item.file, pos);
+                else if (item.kind === "text") await createTextFileNode(item.file, pos);
+                else await createImageFileNode(item.file, pos);
+            };
 
-            // When replacing a target node, use the first file as the replacement and create the rest nearby.
             if (target?.nodeId) {
-                const [first, ...rest] = files;
-
-                // Replace the target node with the first file.
-                if (isAudioFile(first)) {
-                    const audio = await uploadMediaFile(first, "audio");
+                const [first, ...rest] = items;
+                if (first.source === "url") {
+                    const type = first.kind === "video" ? CanvasNodeType.Video : first.kind === "audio" ? CanvasNodeType.Audio : CanvasNodeType.Image;
+                    const title = first.url.split("/").pop()?.split("?")[0] || first.url;
+                    setNodes((prev) => prev.map((node) => (node.id === target.nodeId ? { ...node, type, title, metadata: { ...node.metadata, content: first.url, storageKey: undefined, status: NODE_STATUS_SUCCESS, errorDetails: undefined } } : node)));
+                    setSelectedNodeIds(new Set([target.nodeId]));
+                    setSelectedConnectionId(null);
+                } else if (first.kind === "audio") {
+                    const audio = await uploadMediaFile(first.file, "audio");
                     const spec = NODE_DEFAULT_SIZE[CanvasNodeType.Audio];
-                    setNodes((prev) =>
-                        prev.map((node) =>
-                            node.id === target.nodeId
-                                ? {
-                                      ...node,
-                                      type: CanvasNodeType.Audio,
-                                      title: first.name,
-                                      position: { x: node.position.x + node.width / 2 - spec.width / 2, y: node.position.y + node.height / 2 - spec.height / 2 },
-                                      width: spec.width,
-                                      height: spec.height,
-                                      metadata: { ...node.metadata, ...audioMetadata(audio), errorDetails: undefined },
-                                  }
-                                : node,
-                        ),
-                    );
+                    setNodes((prev) => prev.map((node) => (node.id === target.nodeId ? { ...node, type: CanvasNodeType.Audio, title: first.file.name, position: { x: node.position.x + node.width / 2 - spec.width / 2, y: node.position.y + node.height / 2 - spec.height / 2 }, width: spec.width, height: spec.height, metadata: { ...node.metadata, ...audioMetadata(audio), errorDetails: undefined } } : node)));
                     setSelectedNodeIds(new Set([target.nodeId]));
                     setSelectedConnectionId(null);
-                } else if (first.type.startsWith("video/")) {
-                    const video = await uploadMediaFile(first, "video");
+                } else if (first.kind === "video") {
+                    const video = await uploadMediaFile(first.file, "video");
                     const nextSize = fitNodeSize(video.width || 1280, video.height || 720, VIDEO_NODE_MAX_WIDTH, VIDEO_NODE_MAX_HEIGHT);
-                    setNodes((prev) =>
-                        prev.map((node) =>
-                            node.id === target.nodeId
-                                ? {
-                                      ...node,
-                                      type: CanvasNodeType.Video,
-                                      title: first.name,
-                                      position: { x: node.position.x + node.width / 2 - nextSize.width / 2, y: node.position.y + node.height / 2 - nextSize.height / 2 },
-                                      width: nextSize.width,
-                                      height: nextSize.height,
-                                      metadata: { ...node.metadata, ...videoMetadata(video), errorDetails: undefined },
-                                  }
-                                : node,
-                        ),
-                    );
+                    setNodes((prev) => prev.map((node) => (node.id === target.nodeId ? { ...node, type: CanvasNodeType.Video, title: first.file.name, position: { x: node.position.x + node.width / 2 - nextSize.width / 2, y: node.position.y + node.height / 2 - nextSize.height / 2 }, width: nextSize.width, height: nextSize.height, metadata: { ...node.metadata, ...videoMetadata(video), errorDetails: undefined } } : node)));
                     setSelectedNodeIds(new Set([target.nodeId]));
                     setSelectedConnectionId(null);
+                } else if (first.kind === "text") {
+                    await createTextFileNode(first.file, basePosition);
                 } else {
-                    const image = await uploadImage(first);
+                    const image = await uploadImage(first.file);
                     const s = fitNodeSize(image.width, image.height);
-                    setNodes((prev) =>
-                        prev.map((node) =>
-                            node.id === target.nodeId
-                                ? {
-                                      ...node,
-                                      type: CanvasNodeType.Image,
-                                      title: first.name,
-                                      width: s.width,
-                                      height: s.height,
-                                      metadata: {
-                                          ...node.metadata,
-                                          ...imageMetadata(image),
-                                          errorDetails: undefined,
-                                          freeResize: false,
-                                          images: undefined,
-                                          generationType: undefined,
-                                          model: undefined,
-                                          size: undefined,
-                                          quality: undefined,
-                                          count: undefined,
-                                          references: undefined,
-                                          primaryImageId: undefined,
-                                      },
-                                  }
-                                : node,
-                        ),
-                    );
+                    setNodes((prev) => prev.map((node) => (node.id === target.nodeId ? { ...node, type: CanvasNodeType.Image, title: first.file.name, width: s.width, height: s.height, metadata: { ...node.metadata, ...imageMetadata(image), errorDetails: undefined, freeResize: false, images: undefined, generationType: undefined, model: undefined, size: undefined, quality: undefined, count: undefined, references: undefined, primaryImageId: undefined } } : node)));
                     setSelectedNodeIds(new Set([target.nodeId]));
                     setSelectedConnectionId(null);
                 }
-
-                // Create the remaining files near the target node.
                 for (let i = 0; i < rest.length; i++) {
-                    const offsetPos = { x: basePosition.x + (i + 1) * STAGGER, y: basePosition.y + (i + 1) * STAGGER };
-                    const f = rest[i];
-                    if (isAudioFile(f)) {
-                        void createAudioFileNode(f, offsetPos);
-                    } else if (f.type.startsWith("video/")) {
-                        void createVideoFileNode(f, offsetPos);
-                    } else {
-                        void createImageFileNode(f, offsetPos);
-                    }
+                    await spawnItem(rest[i], { x: basePosition.x + (i + 1) * STAGGER, y: basePosition.y + (i + 1) * STAGGER });
                 }
             } else {
-                // Without a replacement target, create all files near the canvas center.
-                for (let i = 0; i < files.length; i++) {
-                    const offsetPos = { x: basePosition.x + i * STAGGER, y: basePosition.y + i * STAGGER };
-                    const f = files[i];
-                    if (isAudioFile(f)) {
-                        void createAudioFileNode(f, offsetPos);
-                    } else if (f.type.startsWith("video/")) {
-                        void createVideoFileNode(f, offsetPos);
-                    } else {
-                        void createImageFileNode(f, offsetPos);
-                    }
+                for (let i = 0; i < items.length; i++) {
+                    await spawnItem(items[i], { x: basePosition.x + i * STAGGER, y: basePosition.y + i * STAGGER });
                 }
             }
-
-            uploadTargetRef.current = null;
-            event.target.value = "";
+            setAddMediaTarget(null);
         },
-        [createAudioFileNode, createImageFileNode, createVideoFileNode, screenToCanvas, size.height, size.width],
+        [addMediaTarget, createAudioFileNode, createImageFileNode, createOnlineMediaNode, createTextFileNode, createVideoFileNode, screenToCanvas, size.height, size.width],
     );
 
     const handleDrop = useCallback(
         (event: ReactDragEvent<HTMLDivElement>) => {
             event.preventDefault();
-            const files = Array.from(event.dataTransfer.files).filter(
-                (item) => item.type.startsWith("image/") || item.type.startsWith("video/") || isAudioFile(item),
-            );
+            const files = Array.from(event.dataTransfer.files).filter((item) => Boolean(detectCanvasMediaFileKind(item)));
             if (!files.length) return;
-
             const basePos = screenToCanvas(event.clientX, event.clientY);
-            const STAGGER = 40;
-            for (let i = 0; i < files.length; i++) {
-                const pos = { x: basePos.x + i * STAGGER, y: basePos.y + i * STAGGER };
-                const f = files[i];
-                if (isAudioFile(f)) {
-                    void createAudioFileNode(f, pos);
-                } else if (f.type.startsWith("video/")) {
-                    void createVideoFileNode(f, pos);
-                } else {
-                    void createImageFileNode(f, pos);
-                }
-            }
+            files.forEach((f, i) => {
+                const pos = { x: basePos.x + i * 40, y: basePos.y + i * 40 };
+                const kind = detectCanvasMediaFileKind(f);
+                if (kind === "audio") void createAudioFileNode(f, pos);
+                else if (kind === "video") void createVideoFileNode(f, pos);
+                else if (kind === "text") void createTextFileNode(f, pos);
+                else void createImageFileNode(f, pos);
+            });
         },
-        [createAudioFileNode, createImageFileNode, createVideoFileNode, screenToCanvas],
+        [createAudioFileNode, createImageFileNode, createTextFileNode, createVideoFileNode, screenToCanvas],
     );
 
     const startTitleEditing = useCallback(() => {
@@ -2851,7 +2790,7 @@ function InfiniteCanvasPage() {
                 ) : null}
 
                 <input ref={workflowInputRef} type="file" accept=".zip" className="hidden" onChange={(event) => void importWorkflow(event)} />
-                <input ref={imageInputRef} type="file" multiple accept="image/*,video/*,audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav" className="hidden" onChange={handleImageInputChange} />
+                <CanvasAddMediaModal open={Boolean(addMediaTarget)} replacingNode={Boolean(addMediaTarget?.nodeId)} onConfirm={handleAddMediaConfirm} onClose={() => setAddMediaTarget(null)} />
 
                 <CanvasProjectModals
                     nodes={nodes}
