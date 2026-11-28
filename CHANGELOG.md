@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [体验] 主页智能输入框升级（`home-composer.tsx` + `home-handoff.ts`）：新增「Agent / 生图 / 生视频」三模式直切、支持选择/粘贴/拖拽最多 4 张参考图并在进入画布时自动落点、用深色主题一致的下拉菜单替换原生 `<select>`、支持输入框自适应高度与 `Enter` 发送 / `Shift+Enter` 换行（兼容中文输入法）。
+
 - [体验] 主页视觉重构与项目库画廊风格统一：移除顶部 Agent 主舞台厚重外框改为开放式径向点阵氛围，示例提示词收口为三列对称卡片，中段精简为 5 项纯净创作入口（自由画布 / 图片 / 视频 / 音频 / 剪辑台，去掉与左侧栏重复的「项目」「资产」），底部「最近项目」升级为与项目库一致的 16:9 无外框极简画廊卡片，未配模型引导直达插件中心。
 
 - [架构/功能] 落地完整的 INTX 声明式模型协议插件体系（`intx.protocol/v1`）：在领域层新增零 IO 协议清单规范与表达式求值引擎（`protocol-manifest.ts` / `protocol-template.ts`），服务层新增基于唯一出口 `provider-transport.ts` 的通用协议执行器（`protocol-executor.ts`，支持同步/异步轮询、文本/图片/视频/音频四模态与视频任务台账断点续查），内置 16 套纯 JSON 声明式主流厂商协议（Anthropic Messages、OpenAI Chat、DashScope Qwen/Wan、MiniMax Text/Image/Hailuo/T2A、火山方舟 Seedream/Seedance、可灵 Kling 图片/视频、BFL FLUX、Vidu、OpenAI Audio）；打通插件中心四模态协议开关/一键填 Key 接入/JSON 导入导出/远程清单热更新，以及模型配置抽屉的动态协议选择（新增 11 项契约单测，总计 93 文件 / 970 用例全过，`structure-budget` 收敛至 4,515）。

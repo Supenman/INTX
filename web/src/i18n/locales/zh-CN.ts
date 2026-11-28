@@ -473,6 +473,7 @@ export default {
         targetProject: "项目",
         projectUnavailable: "项目已不可用",
         continueWithAgent: "与 Agent 继续",
+        composer: { modeAgent: "Agent", modeImage: "生图", modeVideo: "生视频", attachImage: "附带参考图（支持粘贴或拖拽）", enterToSend: "Enter 发送", placeholderImage: "描述你想生成的画面，或拖入参考图直接开画…", placeholderVideo: "描述镜头运动与画面节奏，或拖入首帧图生成视频…", imageAttachmentPrompt: "请基于我附带的参考图开始创作。" },
         setupModelsHint: "尚未配置可用的 AI 模型渠道，配置后即可在画布与 Agent 中直接创作。",
         goToModelConfig: "前往模型配置",
         blankCanvas: "空白画布",

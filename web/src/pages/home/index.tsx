@@ -3,10 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
     ArrowRight,
-    ArrowUp,
     AudioLines,
     Clapperboard,
-    FolderKanban,
     Image as ImageIcon,
     Maximize2,
     Plus,
@@ -17,7 +15,7 @@ import {
 } from "lucide-react";
 
 import { CanvasProjectPreview } from "@/components/canvas/canvas-project-card";
-import { isImeComposing } from "@/lib/keyboard-event";
+import { HomeComposer, type HomeComposerSubmitPayload } from "@/pages/home/home-composer";
 import { useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { CanvasNodeType } from "@/types/canvas";
@@ -47,7 +45,6 @@ export default function HomePage() {
     const projects = useCanvasStore((state) => state.projects);
     const createProject = useCanvasStore((state) => state.createProject);
     const [agentPrompt, setAgentPrompt] = useState("");
-    const [targetProjectId, setTargetProjectId] = useState("");
     const effectiveConfig = useEffectiveConfig();
     const needsModelSetup = !effectiveConfig.imageModel?.trim() && !effectiveConfig.videoModel?.trim() && !effectiveConfig.textModel?.trim();
 
@@ -56,8 +53,6 @@ export default function HomePage() {
         [projects],
     );
     const recentProjects = sortedProjects.slice(0, 4);
-    const targetAvailable = !targetProjectId || projects.some((project) => project.id === targetProjectId);
-    const canSubmit = hydrated && Boolean(agentPrompt.trim()) && targetAvailable;
 
     const newProject = () => createProject(t("canvas.defaultTitle", { count: projects.length + 1 }));
     const launchCanvas = (initialNodeType?: CanvasNodeType) => {
@@ -66,11 +61,25 @@ export default function HomePage() {
         navigate(`/canvas/${id}`, initialNodeType ? { state: { homeInitialNodeType: initialNodeType } } : undefined);
     };
 
-    const startCreation = () => {
-        const prompt = agentPrompt.trim();
-        if (!hydrated || !prompt || !targetAvailable) return;
+    const handleComposerSubmit = ({ mode, prompt, targetProjectId, images }: HomeComposerSubmitPayload) => {
+        if (!hydrated) return;
         const projectId = targetProjectId || newProject();
-        navigate(`/canvas/${projectId}`, { state: { homeAgentPrompt: prompt } });
+        if (mode === "image" || mode === "video") {
+            navigate(`/canvas/${projectId}`, {
+                state: {
+                    homeInitialNodeType: mode === "image" ? CanvasNodeType.Image : CanvasNodeType.Video,
+                    homeInitialPrompt: prompt,
+                    homeInitialImages: images,
+                },
+            });
+            return;
+        }
+        navigate(`/canvas/${projectId}`, {
+            state: {
+                homeAgentPrompt: prompt || t("home.composer.imageAttachmentPrompt"),
+                homeInitialImages: images,
+            },
+        });
     };
 
     const starterPrompts = [
@@ -111,96 +120,39 @@ export default function HomePage() {
                                 {t("home.description")}
                             </p>
 
-                            <form
-                                className="mt-7 w-full"
-                                onSubmit={(event) => {
-                                    event.preventDefault();
-                                    startCreation();
-                                }}
-                            >
-                                <div className="rounded-2xl border border-border/80 bg-[var(--surface-card)] p-3 shadow-[var(--shadow-lg)] transition-colors focus-within:border-ring">
-                                    <textarea
-                                        aria-labelledby="home-hero-title"
-                                        className="focus-ring block w-full resize-none rounded-xl bg-transparent px-2.5 py-1.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground"
-                                        rows={3}
-                                        value={agentPrompt}
-                                        placeholder={t("home.agentPlaceholder")}
-                                        onChange={(event) => setAgentPrompt(event.target.value)}
-                                        onKeyDown={(event) => {
-                                            if (!isImeComposing(event) && (event.metaKey || event.ctrlKey) && event.key === "Enter") {
-                                                event.preventDefault();
-                                                startCreation();
-                                            }
-                                        }}
-                                    />
-                                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 px-1 pt-2.5">
-                                        <div className="flex min-w-0 items-center gap-2">
-                                            <label className="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-muted-foreground">
-                                                <FolderKanban aria-hidden className="size-3.5 shrink-0" />
-                                                <select
-                                                    aria-label={t("home.targetProject")}
-                                                    className="focus-ring min-w-0 max-w-44 cursor-pointer rounded-lg border border-border/70 bg-[var(--surface-sunken)] px-2.5 py-1 text-xs text-foreground"
-                                                    value={targetProjectId}
-                                                    disabled={!hydrated}
-                                                    onChange={(event) => setTargetProjectId(event.target.value)}
-                                                >
-                                                    <option value="">{t("home.newCanvasShort")}</option>
-                                                    {!targetAvailable && (
-                                                        <option value={targetProjectId} disabled>
-                                                            {t("home.projectUnavailable")}
-                                                        </option>
-                                                    )}
-                                                    {sortedProjects.map((project) => (
-                                                        <option key={project.id} value={project.id}>
-                                                            {project.title || t("canvas.project.untitled")}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </label>
-                                            <span className="hidden text-xs text-muted-foreground/70 sm:inline">Ctrl + Enter</span>
-                                        </div>
+                            <HomeComposer
+                                hydrated={hydrated}
+                                prompt={agentPrompt}
+                                onPromptChange={setAgentPrompt}
+                                projects={sortedProjects}
+                                onSubmit={handleComposerSubmit}
+                            />
 
-                                        <button
-                                            type="submit"
-                                            disabled={!canSubmit}
-                                            className={`focus-ring inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium motion-safe:transition motion-safe:enabled:active:scale-95 ${
-                                                canSubmit
-                                                    ? "bg-foreground text-background hover:opacity-90"
-                                                    : "cursor-not-allowed bg-[var(--surface-sunken)] text-muted-foreground"
-                                            }`}
-                                        >
-                                            <span>{t("home.continueWithAgent")}</span>
-                                            <ArrowUp aria-hidden className="size-3.5" strokeWidth={2.2} />
-                                        </button>
-                                    </div>
+                            {needsModelSetup ? (
+                                <div className="mt-3 flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-[var(--surface-card)] px-3.5 py-2 text-xs">
+                                    <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+                                        <Settings2 className="size-3.5 shrink-0 text-foreground" aria-hidden />
+                                        <span className="truncate">{t("home.setupModelsHint")}</span>
+                                    </span>
+                                    <Link to="/plugins" className="focus-ring shrink-0 rounded-md font-medium text-foreground underline underline-offset-2">
+                                        {t("home.goToModelConfig")}
+                                    </Link>
                                 </div>
+                            ) : null}
 
-                                {needsModelSetup ? (
-                                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-[var(--surface-card)] px-3.5 py-2 text-xs">
-                                        <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-                                            <Settings2 className="size-3.5 shrink-0 text-foreground" aria-hidden />
-                                            <span className="truncate">{t("home.setupModelsHint")}</span>
-                                        </span>
-                                        <Link to="/plugins" className="focus-ring shrink-0 rounded-md font-medium text-foreground underline underline-offset-2">
-                                            {t("home.goToModelConfig")}
-                                        </Link>
-                                    </div>
-                                ) : null}
-
-                                <div className="mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                    {starterPrompts.map((promptText) => (
-                                        <button
-                                            key={promptText}
-                                            type="button"
-                                            title={promptText}
-                                            onClick={() => setAgentPrompt(promptText)}
-                                            className="focus-ring cursor-pointer truncate rounded-xl border border-border/70 bg-[var(--surface-card)] px-3 py-2 text-left text-xs text-muted-foreground transition-colors hover:border-border hover:bg-[var(--surface-card-hover)] hover:text-foreground"
-                                        >
-                                            {promptText}
-                                        </button>
-                                    ))}
-                                </div>
-                            </form>
+                            <div className="mt-3.5 grid w-full grid-cols-1 gap-2 sm:grid-cols-3">
+                                {starterPrompts.map((promptText) => (
+                                    <button
+                                        key={promptText}
+                                        type="button"
+                                        title={promptText}
+                                        onClick={() => setAgentPrompt(promptText)}
+                                        className="focus-ring cursor-pointer truncate rounded-xl border border-border/70 bg-[var(--surface-card)] px-3 py-2 text-left text-xs text-muted-foreground transition-colors hover:border-border hover:bg-[var(--surface-card-hover)] hover:text-foreground"
+                                    >
+                                        {promptText}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     </section>
 

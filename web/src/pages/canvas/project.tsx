@@ -70,6 +70,7 @@ import { useProjectSaveBarrier } from "@/pages/canvas/hooks/use-project-save-bar
 import { viewportChanged } from "@/pages/canvas/hooks/project-save";
 import { SnapshotStorageStatus } from "@/components/layout/snapshot-storage-status";
 import { usePluginHost } from "@/pages/canvas/hooks/use-plugin-host";
+import { buildHomeHandoffNodes, type HomeAttachedImage } from "@/pages/canvas/hooks/home-handoff";
 import { buildCanvasResourceReferences, buildNodeMentionReferences, getGroupResourceNodes, isCanvasReferenceNode, remapReferenceLabels, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { exportCanvasProjects } from "@/lib/canvas/canvas-export";
 import { missingWorkflowFields, placeCanvasSubgraph, readCanvasWorkflow, selectWorkflow, type CanvasSubgraph } from "@/lib/canvas/canvas-workflow";
@@ -188,6 +189,8 @@ function InfiniteCanvasPage() {
     const { state: locationState, pathname, search, hash } = useLocation();
     const homeAgentPrompt: unknown = locationState?.homeAgentPrompt;
     const homeInitialNodeType: unknown = locationState?.homeInitialNodeType;
+    const homeInitialPrompt: unknown = locationState?.homeInitialPrompt;
+    const homeInitialImages = Array.isArray(locationState?.homeInitialImages) ? (locationState.homeInitialImages as HomeAttachedImage[]) : undefined;
     const [searchParams] = useSearchParams();
     const projectId = params.id || "";
     const localAgentConnected = useAgentStore((state) => state.connected);
@@ -578,20 +581,15 @@ function InfiniteCanvasPage() {
     }, [projectLoaded]);
 
     useEffect(() => {
-        if (!projectLoaded || typeof homeAgentPrompt !== "string" || !homeAgentPrompt.trim()) return;
-        const agent = useAgentStore.getState();
-        agent.setAgentState({ prompt: homeAgentPrompt, canvasReferences: [], activeTab: agent.connected ? "chat" : "setup" });
-        openAgentPanel();
+        if (!projectLoaded) return;
+        const hasPrompt = typeof homeAgentPrompt === "string" && Boolean(homeAgentPrompt.trim());
+        const validType = typeof homeInitialNodeType === "string" && Object.values(CanvasNodeType).includes(homeInitialNodeType as CanvasNodeType) ? (homeInitialNodeType as CanvasNodeType) : undefined;
+        if (!hasPrompt && !validType && !homeInitialImages?.length) return;
+        const { nodes: handoffNodes, focusNodeId } = buildHomeHandoffNodes({ initialNodeType: validType, initialPrompt: typeof homeInitialPrompt === "string" ? homeInitialPrompt : undefined, images: homeInitialImages });
+        if (handoffNodes.length) { setNodes((prev) => (prev.length ? [...prev, ...handoffNodes] : handoffNodes)); if (focusNodeId) { setSelectedNodeIds(new Set([focusNodeId])); if (validType) setDialogNodeId(focusNodeId); } }
+        if (hasPrompt) { const agent = useAgentStore.getState(); agent.setAgentState({ prompt: homeAgentPrompt as string, canvasReferences: [], activeTab: agent.connected ? "chat" : "setup" }); openAgentPanel(); }
         navigate({ pathname, search, hash }, { replace: true, state: null });
-    }, [hash, homeAgentPrompt, navigate, openAgentPanel, pathname, projectLoaded, search]);
-    useEffect(() => {
-        if (!projectLoaded || typeof homeInitialNodeType !== "string" || !Object.values(CanvasNodeType).includes(homeInitialNodeType as CanvasNodeType)) return;
-        const node = createCanvasNode(homeInitialNodeType as CanvasNodeType, { x: 0, y: 0 });
-        setNodes((prev) => (prev.length ? prev : [node]));
-        setSelectedNodeIds(new Set([node.id]));
-        setDialogNodeId(node.id);
-        navigate({ pathname, search, hash }, { replace: true, state: null });
-    }, [hash, homeInitialNodeType, navigate, pathname, projectLoaded, search]);
+    }, [hash, homeAgentPrompt, homeInitialImages, homeInitialNodeType, homeInitialPrompt, navigate, openAgentPanel, pathname, projectLoaded, search]);
 
     useEffect(() => {
         if (!projectLoaded || !["new", "recent", "choose"].includes(searchParams.get("mode") || "")) return;

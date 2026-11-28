@@ -474,6 +474,7 @@ export default {
         targetProject: "Project",
         projectUnavailable: "Project unavailable",
         continueWithAgent: "Continue with Agent",
+        composer: { modeAgent: "Agent", modeImage: "Image", modeVideo: "Video", attachImage: "Attach reference image (paste or drop)", enterToSend: "Enter to send", placeholderImage: "Describe the image to generate, or drop a reference image…", placeholderVideo: "Describe the motion and scene, or drop a first-frame image…", imageAttachmentPrompt: "Start creating based on the attached reference image." },
         setupModelsHint: "No AI model channels are configured yet. Set up a provider to start generating.",
         goToModelConfig: "Configure models",
         blankCanvas: "Blank canvas",
