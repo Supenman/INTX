@@ -41,7 +41,7 @@ import { diagnoseCapabilityCoverage, diagnoseChannel } from "@/lib/config/channe
 import { fetchChannelModels } from "@/services/api/image";
 import { exportAppConfig, importAppConfig } from "@/services/config-file";
 import { audioFormatOptions, audioVoiceOptions, normalizeAudioSpeedValue } from "@/lib/audio-generation";
-import { computeMediaSize, inferMediaRatio, inferMediaScale, mediaScaleOptions, parseVideoResolution } from "@/lib/media-size";
+import { computeMediaSize, inferMediaRatio, inferMediaScale, mediaRatioOptions, mediaScaleOptions, parseVideoResolution } from "@/lib/media-size";
 import {
     createModelChannel,
     guessCapability,
@@ -116,6 +116,7 @@ export function AppConfigPanel({
     const setConfigDialogOpen = useConfigStore((state) => state.setConfigDialogOpen);
     const clearPromptContinue = useConfigStore((state) => state.clearPromptContinue);
     const imageResolutionOptions = mediaScaleOptions.map((value) => ({ value, label: value === "auto" ? t("settingsPanels.common.auto") : value.toUpperCase() }));
+    const nodeRatioOptions = mediaRatioOptions.map((item) => ({ value: item.value, label: item.value === "auto" ? t("settingsPanels.common.auto") : item.value }));
     useEffect(() => setLocalTab(initialTab), [initialTab]);
 
     const saveConfig = (nextConfig: AiConfig) => {
@@ -422,8 +423,11 @@ export function AppConfigPanel({
                                                 onBlur={(event) => updateConfig("canvasImageCount", normalizeImageCount(event.target.value))}
                                             />
                                         </Form.Item>
+                                        <Form.Item label={t("config.preferences.defaultNodeRatio")} className="mb-4">
+                                            <Select aria-label={t("config.preferences.defaultNodeRatio")} value={inferMediaRatio(config.size, "16:9")} options={nodeRatioOptions} onChange={(ratio) => updateConfig("size", computeMediaSize(inferMediaScale(config.size), ratio))} />
+                                        </Form.Item>
                                         <Form.Item label={t("config.preferences.imageResolution")} className="mb-4">
-                                            <Select aria-label={t("config.preferences.imageResolution")} value={inferMediaScale(config.size)} options={imageResolutionOptions} onChange={(scale) => updateConfig("size", computeMediaSize(scale, inferMediaRatio(config.size)))} />
+                                            <Select aria-label={t("config.preferences.imageResolution")} value={inferMediaScale(config.size)} options={imageResolutionOptions} onChange={(scale) => updateConfig("size", computeMediaSize(scale, inferMediaRatio(config.size, "16:9")))} />
                                         </Form.Item>
                                         <Form.Item label={t("config.preferences.videoResolution")} className="mb-4">
                                             <Select aria-label={t("config.preferences.videoResolution")} value={parseVideoResolution(config.vquality)} options={videoResolutionOptions} onChange={(value) => updateConfig("vquality", value)} />
@@ -615,7 +619,7 @@ function pickDefaultModel(config: AiConfig, capability: ModelCapability, current
 }
 
 function normalizeImageCount(value: string) {
-    return String(Math.max(1, Math.min(15, Math.floor(Math.abs(Number(value)) || 3))));
+    return String(Math.max(1, Math.min(15, Math.floor(Math.abs(Number(value)) || 1))));
 }
 
 function apiFormatLabel(apiFormat: ApiCallFormat) {

@@ -1,10 +1,10 @@
 import { type ReactNode, useState } from "react";
 import { Slider } from "antd";
-import { ChevronDown } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import i18n from "@/i18n";
-import { ImageSettingsTheme } from "@/components/image-settings-panel";
+import { ImageSettingsTheme, SettingsFooter } from "@/components/image-settings-panel";
 import { type CanvasTheme } from "@/lib/canvas-theme";
 import { clampVideoSeconds, computeVideoSize, inferVideoRatio, parseVideoResolution, readVideoDimensions, VIDEO_SECONDS_MAX, VIDEO_SECONDS_MIN, videoRatioOptions } from "@/lib/media-size";
 import { type AiConfig } from "@/stores/use-config-store";
@@ -31,15 +31,16 @@ type VideoSettingsPanelProps = {
     className?: string;
 };
 
-export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = true, className = "w-[320px] space-y-4 rounded-2xl px-1 py-0.5" }: VideoSettingsPanelProps) {
+export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = true, className = "space-y-3.5" }: VideoSettingsPanelProps) {
     const { t } = useTranslation();
-    // 精确像素属于低频项，默认收起，让比例和清晰度先被看到。
     const [exactSizeOpen, setExactSizeOpen] = useState(false);
     const seconds = Number(clampVideoSeconds(config.videoSeconds || "6"));
     const videoMode = normalizeVideoModeValue(config.videoMode);
     const resolution = parseVideoResolution(config.vquality);
-    const selectedRatio = inferVideoRatio(config.size || "auto");
-    const dimensions = readVideoDimensions(config.size || "auto", resolution, selectedRatio);
+    const selectedRatio = inferVideoRatio(config.size || "16:9");
+    const dimensions = readVideoDimensions(config.size || "16:9", resolution, selectedRatio);
+    const ratioTiles = videoRatioOptions.filter((item) => item.value !== "auto");
+
     const applySize = (nextResolution: string, ratio: string) => {
         onConfigChange("vquality", nextResolution);
         onConfigChange("size", computeVideoSize(nextResolution, ratio));
@@ -48,83 +49,145 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
         if (selectedRatio === "auto") onConfigChange("vquality", nextResolution);
         else applySize(nextResolution, selectedRatio);
     };
+    const resetDefaults = () => {
+        onConfigChange("vquality", "720");
+        onConfigChange("size", "16:9");
+        onConfigChange("videoSeconds", "6");
+        onConfigChange("videoMode", "frames");
+    };
 
     return (
         <ImageSettingsTheme theme={theme}>
             <div className={className} style={{ color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()}>
-                {showTitle ? <div className="text-lg font-semibold">{t("settingsPanels.video.title")}</div> : null}
-                {/* 尺寸先行：比例和清晰度共同决定出图尺寸，之前清晰度排在最前、比例排第三，
-                    中间夹着精确像素，读起来像三个互不相干的参数。 */}
-                <SettingGroup title={t("settingsPanels.video.ratio")} color={theme.node.muted}>
-                    <div className="grid grid-cols-4 gap-1.5">
-                        {videoRatioOptions.map((item) => (
-                            <button
-                                key={item.value}
-                                type="button"
-                                aria-pressed={selectedRatio === item.value}
-                                className="flex h-14 cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--r-md)] border bg-transparent text-[length:var(--fs-body)] transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                style={{ borderColor: selectedRatio === item.value ? theme.node.activeStroke : theme.node.stroke, background: selectedRatio === item.value ? theme.toolbar.activeBg : "transparent", color: theme.node.text }}
-                                onMouseDown={(event) => event.stopPropagation()}
-                                onClick={() => applySize(resolution, item.value)}
-                            >
-                                <SizePreview width={item.width} height={item.height} color={theme.node.text} />
-                                <span>{item.value === "auto" ? t("settingsPanels.common.auto") : item.value}</span>
-                            </button>
-                        ))}
-                    </div>
-                </SettingGroup>
+                {showTitle ? <div className="text-sm font-semibold">{t("settingsPanels.video.title")}</div> : null}
+
+                {/* 清晰度 */}
                 <SettingGroup title={t("settingsPanels.video.quality")} color={theme.node.muted}>
                     <div className="grid grid-cols-4 gap-1.5">
-                        {resolutionOptions.map((item) => (
-                            <OptionPill key={item.value} selected={resolution === item.value} theme={theme} onClick={() => selectResolution(item.value)}>
-                                {item.label}
-                            </OptionPill>
-                        ))}
-                        <div className="col-span-1 w-full justify-self-start">
-                            <ResolutionInput value={resolution} theme={theme} onChange={selectResolution} />
-                        </div>
+                        {resolutionOptions.map((item) => {
+                            const active = resolution === item.value;
+                            return (
+                                <button
+                                    key={item.value}
+                                    type="button"
+                                    aria-pressed={active}
+                                    className="focus-ring h-8 cursor-pointer rounded-lg border text-xs font-medium transition hover:opacity-90"
+                                    style={{
+                                        background: active ? theme.toolbar.activeBg : theme.node.fill,
+                                        borderColor: active ? theme.node.activeStroke : "transparent",
+                                        color: theme.node.text,
+                                    }}
+                                    onMouseDown={(event) => event.stopPropagation()}
+                                    onClick={() => selectResolution(item.value)}
+                                >
+                                    {item.label}
+                                </button>
+                            );
+                        })}
+                        <ResolutionInput value={resolution} theme={theme} onChange={selectResolution} />
                     </div>
                 </SettingGroup>
-                {/* 高级：精确像素。比例选 auto 时尺寸由模型决定，这里禁用，收起状态下也能看到结果值。 */}
-                <button
-                    type="button"
-                    className="flex w-full cursor-pointer items-center justify-between rounded-[var(--r-md)] px-2.5 py-1.5 text-[length:var(--fs-caption)] transition hover:bg-[var(--surface-card-hover)]"
-                    style={{ color: theme.node.muted }}
-                    aria-expanded={exactSizeOpen}
-                    onMouseDown={(event) => event.stopPropagation()}
-                    onClick={() => setExactSizeOpen((value) => !value)}
-                >
-                    <span className="flex items-center gap-1.5">
-                        <ChevronDown className={`size-3.5 transition-transform ${exactSizeOpen ? "" : "-rotate-90"}`} />
-                        {t("settingsPanels.image.exactSize")}
-                    </span>
-                    <span style={{ opacity: 0.8 }}>{dimensions.width} × {dimensions.height}</span>
-                </button>
-                {exactSizeOpen ? (
-                    <SettingGroup title={t("settingsPanels.video.size")} color={theme.node.muted}>
-                        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5">
+
+                {/* 宽高比 */}
+                <SettingGroup title={t("settingsPanels.video.ratio")} color={theme.node.muted}>
+                    <div className="grid grid-cols-3 gap-1.5">
+                        {ratioTiles.map((item) => {
+                            const active = selectedRatio === item.value;
+                            return (
+                                <button
+                                    key={item.value}
+                                    type="button"
+                                    aria-pressed={active}
+                                    className="focus-ring flex h-12 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border text-[length:var(--fs-label)] font-medium transition hover:opacity-90"
+                                    style={{
+                                        borderColor: active ? theme.node.activeStroke : "transparent",
+                                        background: active ? theme.toolbar.activeBg : theme.node.fill,
+                                        color: theme.node.text,
+                                    }}
+                                    onMouseDown={(event) => event.stopPropagation()}
+                                    onClick={() => applySize(resolution, item.value)}
+                                >
+                                    <SizePreview width={item.width} height={item.height} color={active ? theme.node.text : theme.node.muted} />
+                                    <span>{item.value}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <button
+                        type="button"
+                        aria-pressed={selectedRatio === "auto"}
+                        className="focus-ring h-8 w-full cursor-pointer rounded-lg border text-xs font-medium transition hover:opacity-90"
+                        style={{
+                            background: selectedRatio === "auto" ? theme.toolbar.activeBg : theme.node.fill,
+                            borderColor: selectedRatio === "auto" ? theme.node.activeStroke : "transparent",
+                            color: theme.node.text,
+                        }}
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={() => applySize(resolution, "auto")}
+                    >
+                        {t("settingsPanels.image.autoSize")}
+                    </button>
+
+                    <div className="flex items-center justify-between rounded-lg px-3 py-1.5 text-xs tabular-nums" style={{ background: theme.node.fill, color: theme.node.muted }}>
+                        <span>{selectedRatio === "auto" ? t("settingsPanels.common.auto") : selectedRatio} · {dimensions.width} × {dimensions.height} px</span>
+                    </div>
+
+                    <button
+                        type="button"
+                        className="flex w-full cursor-pointer items-center gap-1.5 rounded-lg px-1 py-1 text-xs transition hover:opacity-90"
+                        style={{ color: theme.node.muted }}
+                        aria-expanded={exactSizeOpen}
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={() => setExactSizeOpen((value) => !value)}
+                    >
+                        <ChevronRight className={`size-3.5 transition-transform ${exactSizeOpen ? "rotate-90" : ""}`} />
+                        <span>{t("settingsPanels.image.customSizeToggle")}</span>
+                    </button>
+
+                    {exactSizeOpen ? (
+                        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-xl p-2.5" style={{ background: theme.node.fill }}>
                             <DimensionInput prefix="W" value={dimensions.width} disabled={selectedRatio === "auto"} theme={theme} onChange={(value) => updateDimension("width", value, dimensions, onConfigChange)} />
-                            <span className="text-lg opacity-45">↔</span>
+                            <span className="text-xs opacity-50">×</span>
                             <DimensionInput prefix="H" value={dimensions.height} disabled={selectedRatio === "auto"} theme={theme} onChange={(value) => updateDimension("height", value, dimensions, onConfigChange)} />
                         </div>
-                    </SettingGroup>
-                ) : null}
+                    ) : null}
+                </SettingGroup>
+
+                {/* 时长 */}
                 <SettingGroup title={t("settingsPanels.video.seconds")} color={theme.node.muted}>
                     <div className="flex items-center gap-3" onMouseDown={(event) => event.stopPropagation()}>
                         <Slider ariaLabelForHandle={t("settingsPanels.video.seconds")} className="min-w-0 flex-1" min={VIDEO_SECONDS_MIN} max={VIDEO_SECONDS_MAX} step={1} value={seconds} onChange={(value) => onConfigChange("videoSeconds", String(Array.isArray(value) ? value[0] : value))} />
                         <SecondsInput value={seconds} label={t("settingsPanels.video.seconds")} theme={theme} onCommit={(value) => onConfigChange("videoSeconds", String(value))} />
-                        <span className="shrink-0 text-[length:var(--fs-body)]" style={{ color: theme.node.muted }}>s</span>
+                        <span className="shrink-0 text-xs" style={{ color: theme.node.muted }}>s</span>
                     </div>
                 </SettingGroup>
+
+                {/* 生成方式 */}
                 <SettingGroup title={t("settingsPanels.video.mode")} color={theme.node.muted}>
-                    <div className="grid grid-cols-2 gap-1.5">
-                        {videoModeOptions.map((item) => (
-                            <OptionPill key={item.value} selected={videoMode === item.value} theme={theme} onClick={() => onConfigChange("videoMode", item.value)}>
-                                {t(`settingsPanels.video.modes.${item.labelKey}`)}
-                            </OptionPill>
-                        ))}
+                    <div className="grid grid-cols-2 gap-1 rounded-full p-1" style={{ background: theme.node.fill }}>
+                        {videoModeOptions.map((item) => {
+                            const active = videoMode === item.value;
+                            return (
+                                <button
+                                    key={item.value}
+                                    type="button"
+                                    aria-pressed={active}
+                                    className="focus-ring h-7 cursor-pointer rounded-full text-xs font-medium transition"
+                                    style={{
+                                        background: active ? theme.toolbar.activeBg : "transparent",
+                                        color: active ? theme.node.text : theme.node.muted,
+                                    }}
+                                    onMouseDown={(event) => event.stopPropagation()}
+                                    onClick={() => onConfigChange("videoMode", item.value)}
+                                >
+                                    {t(`settingsPanels.video.modes.${item.labelKey}`)}
+                                </button>
+                            );
+                        })}
                     </div>
                 </SettingGroup>
+
+                <SettingsFooter theme={theme} onReset={resetDefaults} />
             </div>
         </ImageSettingsTheme>
     );
@@ -168,17 +231,9 @@ function updateDimension(key: "width" | "height", value: number | null, dimensio
     onConfigChange("size", `${key === "width" ? next : dimensions.width}x${key === "height" ? next : dimensions.height}`);
 }
 
-function OptionPill({ selected, disabled = false, theme, onClick, children }: { selected: boolean; disabled?: boolean; theme: CanvasTheme; onClick: () => void; children: ReactNode }) {
-    return (
-        <button type="button" disabled={disabled} aria-pressed={selected} className="h-8 cursor-pointer rounded-[var(--r-md)] border px-2 text-[length:var(--fs-caption)] font-medium transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-35" style={{ background: selected ? theme.toolbar.activeBg : "transparent", borderColor: selected ? theme.node.activeStroke : theme.node.stroke, color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()} onClick={onClick}>
-            {children}
-        </button>
-    );
-}
-
 function SettingGroup({ title, color, children }: { title: string; color: string; children: ReactNode }) {
     return (
-        <div className="space-y-2.5">
+        <div className="space-y-1.5">
             <div className="text-xs font-medium" style={{ color }}>
                 {title}
             </div>
@@ -190,9 +245,9 @@ function SettingGroup({ title, color, children }: { title: string; color: string
 function ResolutionInput({ value, theme, onChange }: { value: string; theme: CanvasTheme; onChange: (value: string) => void }) {
     const { t } = useTranslation();
     return (
-        <label className="flex h-8 w-full overflow-hidden rounded-[var(--r-md)] border border-dashed text-[length:var(--fs-caption)]" title={t("settingsPanels.video.customQuality")} aria-label={t("settingsPanels.video.customQuality")} style={{ borderColor: theme.node.stroke, color: theme.node.text }}>
-            <input type="number" min={1} className="min-w-0 flex-1 bg-transparent px-3 text-center outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" value={value} onChange={(event) => onChange(event.target.value)} onMouseDown={(event) => event.stopPropagation()} />
-            <span className="grid w-7 place-items-center pr-1" style={{ color: theme.node.muted }}>
+        <label className="flex h-8 w-full overflow-hidden rounded-lg border border-dashed text-xs" title={t("settingsPanels.video.customQuality")} aria-label={t("settingsPanels.video.customQuality")} style={{ borderColor: theme.toolbar.border, background: theme.node.fill, color: theme.node.text }}>
+            <input type="number" min={1} className="min-w-0 flex-1 bg-transparent px-2 text-center outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" value={value} onChange={(event) => onChange(event.target.value)} onMouseDown={(event) => event.stopPropagation()} />
+            <span className="grid w-5 place-items-center pr-1 text-[length:var(--fs-label)]" style={{ color: theme.node.muted }}>
                 p
             </span>
         </label>
@@ -207,7 +262,7 @@ function SecondsInput({ value, label, theme, onCommit }: { value: number; label:
     };
 
     return (
-        <label className="flex h-9 w-[68px] shrink-0 overflow-hidden rounded-xl text-sm" style={{ background: theme.node.fill, color: theme.node.text }}>
+        <label className="flex h-8 w-14 shrink-0 overflow-hidden rounded-full border text-xs" style={{ borderColor: theme.toolbar.border, background: theme.node.fill, color: theme.node.text }}>
             <input
                 type="number"
                 aria-label={label}
@@ -228,19 +283,17 @@ function SecondsInput({ value, label, theme, onCommit }: { value: number; label:
 
 function DimensionInput({ prefix, value, disabled, theme, onChange }: { prefix: string; value: number; disabled: boolean; theme: CanvasTheme; onChange: (value: number | null) => void }) {
     return (
-        <label className="flex h-9 overflow-hidden rounded-xl text-sm" style={{ background: theme.node.fill, color: theme.node.text, opacity: disabled ? 0.55 : 1 }}>
-            <span className="grid w-9 place-items-center" style={{ color: theme.node.muted }}>
+        <label className="flex h-8 overflow-hidden rounded-lg border text-xs" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel, color: theme.node.text, opacity: disabled ? 0.5 : 1 }}>
+            <span className="grid w-7 place-items-center text-[length:var(--fs-label)]" style={{ color: theme.node.muted }}>
                 {prefix}
             </span>
-            <input type="number" min={1} disabled={disabled} className="min-w-0 flex-1 bg-transparent px-2 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" value={value || ""} onChange={(event) => onChange(Number(event.target.value) || null)} onMouseDown={(event) => event.stopPropagation()} />
+            <input type="number" min={1} disabled={disabled} className="min-w-0 flex-1 bg-transparent px-1.5 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" value={value || ""} onChange={(event) => onChange(Number(event.target.value) || null)} onMouseDown={(event) => event.stopPropagation()} />
         </label>
     );
 }
 
 function SizePreview({ width, height, color }: { width: number; height: number; color: string }) {
     if (!width || !height) return null;
-    const longSide = Math.max(width, height);
-    const previewWidth = Math.max(10, Math.round((width / longSide) * 26));
-    const previewHeight = Math.max(10, Math.round((height / longSide) * 26));
-    return <span className="rounded-sm border-2" style={{ width: previewWidth, height: previewHeight, borderColor: color }} />;
+    const scale = 15 / Math.max(width, height);
+    return <span className="block rounded-xs border" style={{ width: Math.max(6, Math.round(width * scale)), height: Math.max(6, Math.round(height * scale)), borderColor: color }} />;
 }

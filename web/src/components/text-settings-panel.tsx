@@ -1,8 +1,7 @@
-import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import i18n from "@/i18n";
-import { ImageSettingsTheme } from "@/components/image-settings-panel";
+import { ImageSettingsTheme, SettingsFooter } from "@/components/image-settings-panel";
 import { type CanvasTheme } from "@/lib/canvas-theme";
 import type { AiConfig, ReasoningEffort } from "@/stores/use-config-store";
 
@@ -21,19 +20,34 @@ export function TextSettingsPanel({ config, onConfigChange, theme, showTitle = t
     return (
         <ImageSettingsTheme theme={theme}>
             <div className={className} style={{ color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()}>
-                {showTitle ? <div className="text-base font-semibold">{t("settingsPanels.text.title")}</div> : null}
-                <div className="space-y-2">
-                    <div className="text-[length:var(--fs-caption)] font-medium" style={{ color: theme.node.muted }}>
+                {showTitle ? <div className="text-sm font-semibold">{t("settingsPanels.text.title")}</div> : null}
+                <div className="space-y-1.5">
+                    <div className="text-xs font-medium" style={{ color: theme.node.muted }}>
                         {t("settingsPanels.text.reasoning")}
                     </div>
-                    <div className="grid grid-cols-5 gap-1.5">
-                        {reasoningEffortOptions.map((value) => (
-                            <OptionPill key={value} selected={config.reasoningEffort === value} theme={theme} onClick={() => onConfigChange("reasoningEffort", value)}>
-                                {t(`settingsPanels.common.${value}`)}
-                            </OptionPill>
-                        ))}
+                    <div className="grid grid-cols-5 gap-1 rounded-full p-1" style={{ background: theme.node.fill }}>
+                        {reasoningEffortOptions.map((value) => {
+                            const active = config.reasoningEffort === value;
+                            return (
+                                <button
+                                    key={value}
+                                    type="button"
+                                    aria-pressed={active}
+                                    className="focus-ring h-7 cursor-pointer rounded-full px-1 text-xs font-medium transition"
+                                    style={{
+                                        background: active ? theme.toolbar.activeBg : "transparent",
+                                        color: active ? theme.node.text : theme.node.muted,
+                                    }}
+                                    onMouseDown={(event) => event.stopPropagation()}
+                                    onClick={() => onConfigChange("reasoningEffort", value)}
+                                >
+                                    {t(`settingsPanels.common.${value}`)}
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
+                <SettingsFooter theme={theme} onReset={() => onConfigChange("reasoningEffort", "auto")} />
             </div>
         </ImageSettingsTheme>
     );
@@ -41,19 +55,4 @@ export function TextSettingsPanel({ config, onConfigChange, theme, showTitle = t
 
 export function reasoningEffortLabel(value: ReasoningEffort) {
     return reasoningEffortOptions.includes(value) ? i18n.t(`settingsPanels.common.${value}`) : value;
-}
-
-function OptionPill({ selected, theme, onClick, children }: { selected: boolean; theme: CanvasTheme; onClick: () => void; children: ReactNode }) {
-    return (
-        <button
-            type="button"
-            aria-pressed={selected}
-            className="focus-ring h-8 cursor-pointer rounded-[var(--r-md)] border px-2 text-[length:var(--fs-caption)] font-medium transition hover:opacity-85"
-            style={{ background: selected ? theme.toolbar.activeBg : "transparent", borderColor: selected ? theme.node.activeStroke : theme.node.stroke, color: theme.node.text }}
-            onMouseDown={(event) => event.stopPropagation()}
-            onClick={onClick}
-        >
-            {children}
-        </button>
-    );
 }

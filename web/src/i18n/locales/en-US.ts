@@ -53,8 +53,8 @@ export default {
         imageReadFailed: "Failed to read image",
     },
     settingsPanels: {
-        common: { auto: "Auto", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum" },
-        image: { title: "Image settings", quality: "Quality", size: "Size", align16: "Align to multiples of 16", align16Hint: "Round dimensions up to the next multiple of 16 after input", resolution: "Resolution", aspectRatio: "Aspect ratio", exactSize: "Exact size", transparent: "Transparent background", transparentHint: "Generate an image without a background when supported by the model", count: "Image count", output: "Output", images: "{{count}} images", capabilityHint: "This channel does not send the following settings: {{fields}}. They are restored when you switch channels.", capabilityFields: { quality: "quality", size: "size / resolution / aspect ratio", background: "transparent background" }, capabilityCountHint: "Multiple images are submitted one by one, each billed separately." },
+        common: { auto: "Auto", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum", autoSavedDefault: "Saved as default automatically", resetDefaults: "Reset defaults", inputPlaceholder: "Custom" },
+        image: { title: "Image settings", quality: "Quality", size: "Size", align16: "Align to multiples of 16", align16Hint: "Round dimensions up to the next multiple of 16 after input", resolution: "Resolution", aspectRatio: "Aspect ratio", exactSize: "Exact size", autoSize: "Auto size", customSizeToggle: "Custom ratio or size", transparent: "Transparent background", transparentHint: "Generate an image without a background when supported by the model", count: "Image count", output: "Output", images: "{{count}} images", capabilityHint: "This channel does not send the following settings: {{fields}}. They are restored when you switch channels.", capabilityFields: { quality: "quality", size: "size / resolution / aspect ratio", background: "transparent background" }, capabilityCountHint: "Multiple images are submitted one by one, each billed separately." },
         video: { title: "Video settings", quality: "Quality", customQuality: "Custom quality", size: "Size", seconds: "Seconds", mode: "Mode", modes: { frames: "First & last frame", reference: "General reference" }, resolution: "Resolution", ratio: "Aspect ratio", duration: "Duration", smart: "Smart", output: "Output", generateAudio: "Generate audio", watermark: "Add watermark", adaptive: "Adaptive", sizes: { landscape: "Landscape", portrait: "Portrait", square: "Square", widescreen: "Widescreen", tall: "Tall", auto: "Auto" }, ratios: { landscape: "Landscape", portrait: "Portrait", square: "Square", standardLandscape: "Standard landscape", standardPortrait: "Standard portrait", cinematic: "Cinematic", adaptive: "Adaptive" } },
         audio: { title: "Audio settings", voice: "Voice", format: "Format", speed: "Speed", instructions: "Voice instructions", instructionsPlaceholder: "For example: natural, warm, and suitable for narration." },
         text: { title: "Text settings", reasoning: "Reasoning effort", count: "Generation count" },
@@ -926,6 +926,7 @@ export default {
             multimodalModelPlaceholder: "Do not use a separate multimodal model",
             defaultAudioModel: "Default audio model",
             generation: "Generation preferences",
+            defaultNodeRatio: "Default node aspect ratio",
             imageResolution: "Default image resolution",
             videoResolution: "Default video resolution",
             canvasImageCount: "Default canvas image count",

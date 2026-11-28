@@ -53,8 +53,8 @@ export default {
         imageReadFailed: "读取图片失败",
     },
     settingsPanels: {
-        common: { auto: "自动", low: "低", medium: "中", high: "高", xhigh: "极高", max: "最高" },
-        image: { title: "图像设置", quality: "质量", size: "尺寸", align16: "16 倍数对齐", align16Hint: "输入完成后自动向上补成 16 的倍数", resolution: "分辨率", aspectRatio: "宽高比", exactSize: "精确尺寸", transparent: "透明背景", transparentHint: "开启后生成无背景的透明图像（仅部分模型可用）", count: "生成张数", output: "输出", images: "{{count}} 张", capabilityHint: "当前渠道不会发送以下设置：{{fields}}；切换渠道后会恢复原值。", capabilityFields: { quality: "质量", size: "尺寸 / 分辨率 / 宽高比", background: "透明背景" }, capabilityCountHint: "多张通过逐张提交实现，每张单独计费。" },
+        common: { auto: "自动", low: "低", medium: "中", high: "高", xhigh: "极高", max: "最高", autoSavedDefault: "当前参数已自动设为默认", resetDefaults: "恢复初始默认", inputPlaceholder: "输入" },
+        image: { title: "图像设置", quality: "质量", size: "尺寸", align16: "16 倍数对齐", align16Hint: "输入完成后自动向上补成 16 的倍数", resolution: "分辨率", aspectRatio: "宽高比", exactSize: "精确尺寸", autoSize: "自动尺寸", customSizeToggle: "自定义比例或尺寸", transparent: "透明背景", transparentHint: "开启后生成无背景的透明图像（仅部分模型可用）", count: "生成张数", output: "输出", images: "{{count}} 张", capabilityHint: "当前渠道不会发送以下设置：{{fields}}；切换渠道后会恢复原值。", capabilityFields: { quality: "质量", size: "尺寸 / 分辨率 / 宽高比", background: "透明背景" }, capabilityCountHint: "多张通过逐张提交实现，每张单独计费。" },
         video: { title: "视频设置", quality: "清晰度", customQuality: "自定义清晰度", size: "尺寸", seconds: "秒数", mode: "模式", modes: { frames: "首尾帧模式", reference: "全能参考模式" }, resolution: "分辨率", ratio: "比例", duration: "时长", smart: "智能", output: "输出", generateAudio: "生成声音", watermark: "添加水印", adaptive: "自适应", sizes: { landscape: "横屏", portrait: "竖屏", square: "方形", widescreen: "宽屏", tall: "长图", auto: "自动" }, ratios: { landscape: "横屏", portrait: "竖屏", square: "方形", standardLandscape: "标准横屏", standardPortrait: "标准竖屏", cinematic: "宽银幕", adaptive: "自适应" } },
         audio: { title: "音频设置", voice: "声音", format: "格式", speed: "语速", instructions: "声音指令", instructionsPlaceholder: "例如：自然、温暖、适合旁白。" },
         text: { title: "文本设置", reasoning: "推理强度", count: "生成次数" },
@@ -924,6 +924,7 @@ export default {
             multimodalModelPlaceholder: "不使用独立多模态模型",
             defaultAudioModel: "默认音频模型",
             generation: "生成偏好",
+            defaultNodeRatio: "默认节点尺寸比例",
             imageResolution: "默认生图分辨率",
             videoResolution: "默认视频分辨率",
             canvasImageCount: "画布默认生图张数",
