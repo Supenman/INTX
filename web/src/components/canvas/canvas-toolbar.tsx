@@ -404,7 +404,7 @@ export function CanvasToolbar({
             {/* Canvas Appearance Popover */}
             {appearanceOpen ? (
                 <div
-                    className="pointer-events-auto absolute bottom-[62px] z-30 w-64 -translate-x-1/2 rounded-2xl border p-3.5 shadow-2xl backdrop-blur-xl"
+                    className="pointer-events-auto absolute bottom-[62px] z-30 w-72 -translate-x-1/2 rounded-2xl border p-3.5 shadow-2xl backdrop-blur-xl"
                     style={{ left: panelX || "50%", background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`, borderColor: theme.toolbar.border, color: theme.node.text }}
                     onKeyDown={(event) => {
                         if (event.key !== "Escape") return;
@@ -474,34 +474,34 @@ export function CanvasToolbar({
                         </div>
                     </div>
 
-                    <div className="mt-2.5 flex items-center justify-between gap-1 border-t pt-2" style={{ borderColor: theme.toolbar.border }}>
+                    <div className="mt-2.5 flex items-center gap-1 border-t pt-2" style={{ borderColor: theme.toolbar.border }}>
                         <button
                             type="button"
-                            className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs transition hover:bg-[var(--surface-card-hover)]"
+                            className="flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs transition hover:bg-[var(--surface-card-hover)]"
                             style={{ color: theme.node.muted }}
                             onClick={() => {
                                 setAppearanceOpen(false);
                                 onFitCanvas();
                             }}
                         >
-                            <LocateFixed className="size-3.5" />
+                            <LocateFixed className="size-3.5 shrink-0" />
                             <span>{t("canvas.toolbar.fitAll")}</span>
                         </button>
                         <button
                             type="button"
-                            className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs transition hover:bg-[var(--surface-card-hover)]"
+                            className="flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs transition hover:bg-[var(--surface-card-hover)]"
                             style={{ color: theme.node.muted }}
                             onClick={() => {
                                 setAppearanceOpen(false);
                                 setPrefsOpen(true);
                             }}
                         >
-                            <SlidersHorizontal className="size-3.5" />
+                            <SlidersHorizontal className="size-3.5 shrink-0" />
                             <span>{t("toolbarPrefs.title")}</span>
                         </button>
                         <button
                             type="button"
-                            className="flex cursor-pointer items-center justify-center rounded-lg px-2 py-1.5 text-xs text-destructive/80 transition hover:bg-destructive/15 hover:text-destructive"
+                            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-xs text-destructive/80 transition hover:bg-destructive/15 hover:text-destructive"
                             title={t("canvas.toolbar.clear")}
                             onClick={() => {
                                 setAppearanceOpen(false);

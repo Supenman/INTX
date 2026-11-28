@@ -122,7 +122,7 @@ export const CanvasAssetsTab = memo(function CanvasAssetsTab({ onInsert, theme }
                         </div>
                     ))
                 ) : (
-                    <div className="py-12">
+                    <div className="flex h-full min-h-40 items-center justify-center">
                         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("canvas.sidePanel.noAssets")} />
                     </div>
                 )}

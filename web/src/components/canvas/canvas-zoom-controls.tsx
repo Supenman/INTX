@@ -130,13 +130,13 @@ export function CanvasZoomControls({
                             }}
                         >
                             {/* Top grab handle + collapse chevron */}
-                            <div className="relative mb-2.5 flex items-center justify-center pt-0.5">
+                            <div className="relative mb-2.5 flex h-7 shrink-0 items-center justify-center">
                                 <span aria-hidden className="h-1 w-9 rounded-full opacity-25" style={{ background: theme.node.text }} />
                                 <button
                                     type="button"
                                     onClick={() => setAssetsOpen(false)}
                                     aria-label={t("common.close")}
-                                    className="absolute right-0 grid size-6 cursor-pointer place-items-center rounded-full transition hover:bg-[var(--surface-card-hover)]"
+                                    className="absolute right-0 top-1/2 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-full transition hover:bg-[var(--surface-card-hover)]"
                                     style={{ background: theme.node.fill, color: theme.node.muted }}
                                 >
                                     <ChevronDown className="size-3.5" />
@@ -206,7 +206,9 @@ export function CanvasZoomControls({
                                                     );
                                                 })}
                                             {!canvasImages.length ? (
-                                                <p className="px-2 py-10 text-center text-xs text-muted-foreground">{t("canvas.projectPage.noImageToSave")}</p>
+                                                <div className="flex h-full min-h-40 items-center justify-center px-2 text-center text-xs text-muted-foreground">
+                                                    {t("canvas.projectPage.noImageToSave")}
+                                                </div>
                                             ) : null}
                                         </div>
                                     </div>
