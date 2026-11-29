@@ -364,8 +364,31 @@ fn find_local_gateway_dir(app: &tauri::AppHandle) -> Option<std::path::PathBuf> 
     candidates.into_iter().find(|dir| dir.join("src").join("server.js").is_file())
 }
 
+fn ensure_loopback_no_proxy() {
+    let required = ["127.0.0.1", "localhost", "::1"];
+    for key in ["NO_PROXY", "no_proxy"] {
+        let current = std::env::var(key).unwrap_or_default();
+        let mut items: Vec<String> = current
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let mut changed = false;
+        for host in required {
+            if !items.iter().any(|item| item.eq_ignore_ascii_case(host)) {
+                items.push(host.to_string());
+                changed = true;
+            }
+        }
+        if changed || current.is_empty() {
+            std::env::set_var(key, items.join(","));
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    ensure_loopback_no_proxy();
     if !cfg!(debug_assertions) && tauri::is_dev() {
         panic!("release 包缺少 custom-protocol：请用 `pnpm tauri:build`，不要裸 cargo build --release");
     }

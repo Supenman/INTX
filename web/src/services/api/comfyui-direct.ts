@@ -82,7 +82,10 @@ export async function probeComfyServer(baseUrl: string, opts?: ComfyRequestOpts)
             signal: opts?.signal,
         });
         if (!response.ok) {
-            return { ok: false, baseUrl: origin, devices: [], error: `HTTP ${response.status}` };
+            const rawText = (await response.text().catch(() => "")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+            const isLoopback = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?/i.test(origin);
+            const hint = response.status === 403 && isLoopback ? "（本机地址可能被系统代理拦截，请将 127.0.0.1/localhost 加入代理绕过列表，或更新桌面端）" : "";
+            return { ok: false, baseUrl: origin, devices: [], error: `HTTP ${response.status}${rawText ? `: ${rawText}` : ""}${hint}` };
         }
         const data = (await response.json()) as {
             system?: { comfyui_version?: string };
