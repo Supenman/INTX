@@ -39,6 +39,18 @@ export function versionRootIdOf(node: CanvasNodeData): string {
     return node.metadata?.versionOfNodeId || node.id;
 }
 
+export function compareGroupRootIdOf(node: CanvasNodeData): string {
+    if (node.metadata?.versionOfNodeId) return node.metadata.versionOfNodeId;
+    const batchRoot = (node.metadata as Record<string, unknown> | undefined)?.batchRootId;
+    if (typeof batchRoot === "string" && batchRoot) return batchRoot;
+    return node.id;
+}
+
+export function hasCompareCandidates(node: CanvasNodeData): boolean {
+    const meta = node.metadata as Record<string, unknown> | undefined;
+    return Boolean(node.metadata?.versionLabel || meta?.isBatchRoot || meta?.batchRootId);
+}
+
 export function nextVersionLabel(nodes: readonly CanvasNodeData[], rootId: string): string {
     const labels = nodes.filter((node) => versionRootIdOf(node) === rootId).map((node) => node.metadata?.versionLabel).filter((label): label is string => Boolean(label));
     if (!labels.length) return "A";

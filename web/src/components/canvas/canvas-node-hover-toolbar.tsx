@@ -4,6 +4,7 @@ import { Download, Ellipsis, FolderPlus, Image as ImageIcon, Info, Layers, Minus
 import { useTranslation } from "react-i18next";
 
 import { resolveToolbarTools } from "@/domain";
+import { hasCompareCandidates } from "@/domain/node/media-version";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { isBrokenVideoContent } from "@/lib/media-blob";
 import { getNodeDefinition, isBuiltinNodeType } from "@/lib/canvas/node-registry";
@@ -264,9 +265,11 @@ export function CanvasNodeHoverToolbar({
         if (!onClick || !icon) return [];
         return [{ id: def.id, title: t(def.labelKey ?? def.hint), label: t(def.labelKey ?? def.label), icon, danger: def.danger, onClick }];
     });
+    const isGroup = node.type === CanvasNodeType.Group;
     const nodeToolbarTools: ToolbarTool[] = [
         ...(canQueryVideoTask ? [{ id: "queryVideoTask", title: t("canvas.nodeToolbar.queryVideoTaskTitle"), label: t("canvas.nodeToolbar.queryVideoTask"), icon: <RefreshCw className="size-4" />, onClick: () => onRetry(node) }] : []),
         ...(canRetry ? [{ id: "retry", title: t("canvas.nodeToolbar.retryTitle"), label: t("canvas.node.retry"), icon: <RefreshCw className="size-4" />, onClick: () => onRetry(node) }] : []),
+        ...(isGroup && onUngroup ? [{ id: "ungroup", title: t("canvas.nodeToolbar.ungroupTitle"), label: t("canvas.nodeToolbar.ungroup"), icon: <Ungroup className="size-4" />, onClick: () => onUngroup(node) }] : []),
         ...(hasImage || hasVideo || hasText ? [{ id: "saveAsset", title: t("common.addToAssets"), label: t("canvas.nodeToolbar.saveAsset"), icon: <FolderPlus className="size-4" />, onClick: () => onSaveAsset(node) }] : []),
         ...(hasImage || hasVideo || hasAudio ? [{ id: "download", title: t(hasAudio ? "canvas.nodeToolbar.downloadAudio" : hasVideo ? "canvas.nodeToolbar.downloadVideo" : "canvas.nodeToolbar.downloadImage"), label: t("common.download"), icon: <Download className="size-4" />, onClick: () => onDownload(node) }] : []),
         ...(hasText ? [{ id: "generateImage", title: t("canvas.node.generateImage"), label: t("canvas.node.generate"), icon: <ImageIcon className="size-4" />, onClick: () => onGenerateImage(node) }] : []),
@@ -284,6 +287,11 @@ export function CanvasNodeHoverToolbar({
               return tool.id === "node-duplicate" || quickImageToolIdSet.has(quickToolId as ImageQuickToolId);
           })
         : [...baseToolbarTools, ...nodeToolbarTools, ...extraTools];
+    const UTILITY_IDS = new Set(["saveAsset", "download", "node-info", "node-duplicate"]);
+    const primaryToolbarTools = toolbarTools.filter((tool) => !tool.danger && !UTILITY_IDS.has(tool.id));
+    const utilityToolbarTools = toolbarTools.filter((tool) => !tool.danger && UTILITY_IDS.has(tool.id));
+    const dangerToolbarTools = toolbarTools.filter((tool) => Boolean(tool.danger));
+    const showVersionsButton = (hasImage || hasVideo || hasAudio) && hasCompareCandidates(node);
     const selectableImageToolbarTools = [...baseToolbarTools, ...nodeToolbarTools].filter((tool) => tool.id !== "retry") as ImageToolbarSettingsTool[];
 
     const closeImageToolSettings = () => {
@@ -311,7 +319,8 @@ export function CanvasNodeHoverToolbar({
         <>
             <div
                 ref={toolbarRef}
-                className="absolute z-[70] flex h-10 -translate-x-1/2 -translate-y-full items-center overflow-visible rounded-xl border text-sm shadow-md"
+                data-canvas-no-zoom
+                className="absolute z-[70] flex h-10 -translate-x-1/2 -translate-y-full items-center overflow-visible rounded-2xl border px-1 text-sm shadow-lg backdrop-blur-md"
                 data-node-toolbar={node.id}
                 style={{
                     left, top,
@@ -320,6 +329,7 @@ export function CanvasNodeHoverToolbar({
                 } as CSSProperties}
                 onMouseDown={(event) => event.stopPropagation()}
                 onPointerDown={(event) => event.stopPropagation()}
+                onWheel={(event) => event.stopPropagation()}
                 onMouseEnter={() => onKeep(node.id)}
                 onMouseLeave={() => onLeave(node.id)}
                 onFocus={() => onKeep(node.id)}
@@ -339,11 +349,25 @@ export function CanvasNodeHoverToolbar({
                         showLabel={false}
                     />
                 )}
-                {toolbarTools.map((tool) => (
+                {primaryToolbarTools.map((tool) => (
                     <ToolbarAction key={tool.id} {...tool} showLabel={isImage ? showImageToolLabels : true} />
                 ))}
-                {(hasImage || hasVideo || hasAudio) && node.metadata?.versionLabel ? <ToolbarAction id="node-versions" title={t("canvas.node.openVersions")} label={t("canvas.node.openVersions")} icon={<Layers className="size-4" />} onClick={() => onOpenVersions(node)} showLabel={isImage ? showImageToolLabels : true} /> : null}
+                {showVersionsButton ? <ToolbarAction id="node-versions" title={t("canvas.node.openVersions")} label={t("canvas.node.openVersions")} icon={<Layers className="size-4" />} onClick={() => onOpenVersions(node)} showLabel={isImage ? showImageToolLabels : true} /> : null}
                 {hasImage ? <ToolbarAction id="more" title={t("canvas.imageTools.configure")} label={t("canvas.imageTools.more")} icon={<Ellipsis className="size-4" />} active={imageToolSettingsOpen} onClick={openImageToolSettings} showLabel={showImageToolLabels} /> : null}
+                {utilityToolbarTools.length > 0 && (primaryToolbarTools.length > 0 || showVersionsButton || hasImage) ? (
+                    <span className="mx-1 h-4 w-px shrink-0" style={{ background: theme.toolbar.border }} />
+                ) : null}
+                {utilityToolbarTools.map((tool) => (
+                    <ToolbarAction key={tool.id} {...tool} showLabel={isImage ? showImageToolLabels : true} />
+                ))}
+                {dangerToolbarTools.length > 0 ? (
+                    <>
+                        <span className="mx-1 h-4 w-px shrink-0" style={{ background: theme.toolbar.border }} />
+                        {dangerToolbarTools.map((tool) => (
+                            <ToolbarAction key={tool.id} {...tool} showLabel={isImage ? showImageToolLabels : false} />
+                        ))}
+                    </>
+                ) : null}
             </div>
             {hasImage ? (
                 <ImageToolSettingsModal

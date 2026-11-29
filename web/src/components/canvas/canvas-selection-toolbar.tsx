@@ -1,5 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Bot, Copy, Download, FileDown, Group, LayoutGrid, Lock, LockOpen, Trash2, Ungroup } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Bot, ChevronDown, Copy, Download, FileDown, Group, LayoutGrid, Lock, LockOpen, Trash2, Ungroup } from "lucide-react";
 import { Tooltip } from "antd";
 import { requestCanvasAutoArrange } from "@/lib/canvas/canvas-auto-arrange";
 import { useTranslation } from "react-i18next";
@@ -70,6 +70,9 @@ export function CanvasSelectionToolbar({
     const colorTheme = useThemeStore((state) => state.theme);
     const theme = canvasThemes[colorTheme];
     const toolbarRef = useRef<HTMLDivElement>(null);
+    const alignMenuRef = useRef<HTMLDivElement>(null);
+    const [alignMenuOpen, setAlignMenuOpen] = useState(false);
+
     // 分布按钮的「至少 3 个节点」判定改由注册表给出；节点数仍是唯一真源。
     const toolCtx = useMemo(
         () => buildToolContext({ toolMode: "select", selectedCount: nodes.length, nodeCount: nodes.length, clipboardCount: 0, canUndo: false, canRedo: false, demoMode: false }),
@@ -79,6 +82,29 @@ export function CanvasSelectionToolbar({
     const distributeView = toolView("selection", "distribute-horizontal", toolCtx, prefs);
     const downloadView = toolView("selection", "download-selection", toolCtx, prefs);
     const batchExport = useBatchExport();
+
+    useEffect(() => {
+        if (!showToolbar || nodes.length < 2) setAlignMenuOpen(false);
+    }, [nodes.length, showToolbar]);
+
+    useEffect(() => {
+        if (!alignMenuOpen) return;
+        const onPointerDown = (event: PointerEvent) => {
+            if (!alignMenuRef.current?.contains(event.target as Node)) {
+                setAlignMenuOpen(false);
+            }
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setAlignMenuOpen(false);
+        };
+        window.addEventListener("pointerdown", onPointerDown, true);
+        window.addEventListener("keydown", onKeyDown);
+        return () => {
+            window.removeEventListener("pointerdown", onPointerDown, true);
+            window.removeEventListener("keydown", onKeyDown);
+        };
+    }, [alignMenuOpen]);
+
     if (nodes.length < 2) return null;
 
     const bounds = nodeBounds(nodes);
@@ -137,26 +163,93 @@ export function CanvasSelectionToolbar({
             {showActions ? (
                 <div
                     ref={toolbarRef}
-                    className="absolute z-[70] flex h-11 -translate-x-1/2 -translate-y-full items-center overflow-visible rounded-2xl border px-1 text-sm shadow-lg backdrop-blur"
-                    style={{ left: left + width / 2, top: top - 8, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text, "--selection-toolbar-hover": theme.toolbar.itemHover } as CSSProperties}
+                    data-canvas-no-zoom
+                    className="absolute z-[70] flex h-11 -translate-x-1/2 -translate-y-full items-center overflow-visible rounded-2xl border px-1.5 text-sm shadow-lg backdrop-blur-md"
+                    style={{ left: left + width / 2, top: top - 8, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text, "--selection-toolbar-hover": theme.toolbar.itemHover, "--selection-toolbar-active": theme.toolbar.activeBg } as CSSProperties}
                     onMouseDown={(event) => event.stopPropagation()}
                     onPointerDown={(event) => event.stopPropagation()}
+                    onWheel={(event) => event.stopPropagation()}
                 >
-                    {ALIGN_ITEMS.map((item) => (
-                        <SelectionIconAction key={item.axis} title={t(item.labelKey)} icon={item.icon} tooltipBg={theme.toolbar.panel} tooltipStyles={tooltipStyles} onClick={() => onAlign(item.axis)} />
-                    ))}
+                    <span
+                        className="mx-1 inline-flex h-6 shrink-0 items-center rounded-lg px-2 text-xs font-medium tabular-nums"
+                        style={{ background: theme.toolbar.itemHover, color: theme.node.muted }}
+                    >
+                        {t("canvas.nodeToolbar.selectedCount", { count: nodes.length })}
+                    </span>
                     <Divider color={theme.toolbar.border} />
-                    {DISTRIBUTE_ITEMS.map((item) => (
-                        <SelectionIconAction
-                            key={item.axis}
-                            title={t(item.labelKey)}
-                            icon={item.icon}
-                            disabled={!canDistribute}
-                            tooltipBg={theme.toolbar.panel}
-                            tooltipStyles={tooltipStyles}
-                            onClick={() => onDistribute(item.axis)}
-                        />
-                    ))}
+
+                    <div ref={alignMenuRef} className="relative">
+                        <Tooltip title={t("canvas.nodeToolbar.alignGroupTitle")} placement="top" arrow={false} color={theme.toolbar.panel} styles={tooltipStyles}>
+                            <button
+                                type="button"
+                                aria-expanded={alignMenuOpen}
+                                aria-label={t("canvas.nodeToolbar.alignGroupTitle")}
+                                className={`focus-ring flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-xl px-2 text-sm font-medium transition active:scale-95 ${alignMenuOpen ? "bg-[var(--selection-toolbar-active)]" : "hover:bg-[var(--selection-toolbar-hover)]"}`}
+                                onClick={() => setAlignMenuOpen((open) => !open)}
+                            >
+                                <AlignStartVertical className="size-4" />
+                                <ChevronDown className={`size-3 opacity-70 transition-transform ${alignMenuOpen ? "rotate-180" : ""}`} />
+                            </button>
+                        </Tooltip>
+                        {alignMenuOpen ? (
+                            <div
+                                data-canvas-no-zoom
+                                className="absolute left-0 top-full z-[80] mt-2 w-[236px] space-y-2.5 rounded-2xl border p-2.5 shadow-xl backdrop-blur-xl"
+                                style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
+                                onMouseDown={(event) => event.stopPropagation()}
+                                onPointerDown={(event) => event.stopPropagation()}
+                                onWheel={(event) => event.stopPropagation()}
+                            >
+                                <div className="space-y-1.5">
+                                    <div className="px-1 text-xs font-medium" style={{ color: theme.node.muted }}>
+                                        {t("canvas.nodeToolbar.alignSection")}
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-1">
+                                        {ALIGN_ITEMS.map((item) => (
+                                            <button
+                                                key={item.axis}
+                                                type="button"
+                                                title={t(item.labelKey)}
+                                                onClick={() => {
+                                                    onAlign(item.axis);
+                                                    setAlignMenuOpen(false);
+                                                }}
+                                                className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-xs transition hover:bg-[var(--selection-toolbar-hover)] active:scale-95"
+                                            >
+                                                {item.icon}
+                                                <span className="truncate">{t(item.labelKey)}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="border-t pt-2 space-y-1.5" style={{ borderColor: theme.toolbar.border }}>
+                                    <div className="flex items-center justify-between px-1 text-xs font-medium" style={{ color: theme.node.muted }}>
+                                        <span>{t("canvas.nodeToolbar.distributeSection")}</span>
+                                        {!canDistribute ? <span className="opacity-70">{t("canvas.nodeToolbar.distributeNeedThree")}</span> : null}
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-1">
+                                        {DISTRIBUTE_ITEMS.map((item) => (
+                                            <button
+                                                key={item.axis}
+                                                type="button"
+                                                disabled={!canDistribute}
+                                                title={t(item.labelKey)}
+                                                onClick={() => {
+                                                    onDistribute(item.axis);
+                                                    setAlignMenuOpen(false);
+                                                }}
+                                                className={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs transition ${canDistribute ? "cursor-pointer hover:bg-[var(--selection-toolbar-hover)] active:scale-95" : "cursor-not-allowed opacity-35"}`}
+                                            >
+                                                {item.icon}
+                                                <span className="truncate">{t(item.labelKey)}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        ) : null}
+                    </div>
+
                     <SelectionIconAction title={t("canvas.nodeToolbar.autoArrange")} icon={<LayoutGrid className="size-4" />} tooltipBg={theme.toolbar.panel} tooltipStyles={tooltipStyles} onClick={onAutoArrange ?? requestCanvasAutoArrange} />
                     {canGroup || canUngroup ? <Divider color={theme.toolbar.border} /> : null}
                     {canGroup ? <SelectionAction title={t("canvas.nodeToolbar.groupTitle")} label={t("canvas.nodeToolbar.group")} icon={<Group className="size-4" />} tooltipBg={theme.toolbar.panel} tooltipStyles={tooltipStyles} onClick={onGroup} /> : null}
@@ -176,7 +269,7 @@ export function CanvasSelectionToolbar({
                         />
                     ) : null}
                     <SelectionIconAction title={t("canvas.workflow.save")} icon={<FileDown className="size-4" />} tooltipBg={theme.toolbar.panel} tooltipStyles={tooltipStyles} onClick={onSaveWorkflow} />
-                    {onCopySelection || onToggleLock || onDeleteSelection ? <Divider color={theme.toolbar.border} /> : null}
+                    {onCopySelection || onToggleLock ? <Divider color={theme.toolbar.border} /> : null}
                     {onCopySelection ? (
                         <SelectionIconAction title={t("canvas.contextMenu.copySelection")} icon={<Copy className="size-4" />} tooltipBg={theme.toolbar.panel} tooltipStyles={tooltipStyles} onClick={onCopySelection} />
                     ) : null}
@@ -184,7 +277,10 @@ export function CanvasSelectionToolbar({
                         <SelectionIconAction title={t(allLocked ? "canvas.contextMenu.unlock" : "canvas.contextMenu.lock")} icon={allLocked ? <LockOpen className="size-4" /> : <Lock className="size-4" />} tooltipBg={theme.toolbar.panel} tooltipStyles={tooltipStyles} onClick={onToggleLock} />
                     ) : null}
                     {onDeleteSelection ? (
-                        <SelectionIconAction title={t("canvas.contextMenu.deleteSelection")} icon={<Trash2 className="size-4" />} danger tooltipBg={theme.toolbar.panel} tooltipStyles={tooltipStyles} onClick={onDeleteSelection} />
+                        <>
+                            <Divider color={theme.toolbar.border} />
+                            <SelectionIconAction title={t("canvas.contextMenu.deleteSelection")} icon={<Trash2 className="size-4" />} danger tooltipBg={theme.toolbar.panel} tooltipStyles={tooltipStyles} onClick={onDeleteSelection} />
+                        </>
                     ) : null}
                 </div>
             ) : null}

@@ -55,7 +55,7 @@ import { CanvasNodePromptPanel, type CanvasNodeGenerationMode } from "@/componen
 import { CanvasToolbar } from "@/components/canvas/canvas-toolbar";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import type { Timeline } from "@/domain/timeline/model";
-import { adoptPrimaryMediaVersion, clearVersionFields, listMediaVersions, prepareMediaGenerationVersion, setPrimaryMediaVersion, versionRootIdOf } from "@/domain/node/media-version";
+import { adoptPrimaryMediaVersion, clearVersionFields, compareGroupRootIdOf, listMediaVersions, prepareMediaGenerationVersion, setPrimaryMediaVersion, versionRootIdOf } from "@/domain/node/media-version";
 import { CanvasStoryboardDialog } from "@/components/canvas/canvas-storyboard-dialog";
 import { CanvasZoomControls } from "@/components/canvas/canvas-zoom-controls";
 import { useAgentStore } from "@/stores/use-agent-store";
@@ -2302,7 +2302,7 @@ function InfiniteCanvasPage() {
         setContextMenu({ type: "node", x: event.clientX, y: event.clientY, nodeId });
     }, [referencePickerNodeId]);
 
-    const handleOpenNodeVersions = useCallback((node: CanvasNodeData) => setVersionCompareRootId(versionRootIdOf(node)), []);
+    const handleOpenNodeVersions = useCallback((node: CanvasNodeData) => setVersionCompareRootId(compareGroupRootIdOf(node)), []);
     const renderNodePanel = useCallback(
         (panelNode: CanvasNodeData) =>
             getNodeDefinition(panelNode.type)?.Panel ? (
@@ -2632,7 +2632,7 @@ function InfiniteCanvasPage() {
                     onGenerateImage={generateImageFromTextNode}
                     onUpload={(node) => handleUploadRequest(node.id)}
                     onDownload={downloadNodeImage}
-                    onOpenVersions={(node) => setVersionCompareRootId(versionRootIdOf(node))}
+                    onOpenVersions={(node) => setVersionCompareRootId(compareGroupRootIdOf(node))}
                     onSaveAsset={(node) => void saveNodeAsset(node)}
                     onMaskEdit={(node) => setMaskEditNodeId(node.id)}
                     onCrop={(node) => setCropNodeId(node.id)}
