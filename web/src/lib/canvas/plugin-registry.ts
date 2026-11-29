@@ -1,4 +1,5 @@
 import { PLUGIN_REGISTRY_URL } from "@/constant/env";
+import i18n from "@/i18n";
 
 // An official registry item whose entry has been resolved to an absolute URL.
 export type OfficialPluginEntry = {
@@ -13,9 +14,17 @@ export type OfficialPluginEntry = {
 type RawEntry = { id?: string; name?: string; version?: string; description?: string; icon?: string; entry?: string; url?: string };
 type RawManifest = { plugins?: RawEntry[] };
 
+function withCacheBust(url: string): string {
+    return `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
+}
+
 // Fetch the official registry and resolve relative entries against its URL for the existing URL installation flow.
+// Always bypass browser/WebView HTTP disk caches because jsDelivr serves branch refs with long max-age headers.
 export async function fetchOfficialPlugins(registryUrl: string = PLUGIN_REGISTRY_URL): Promise<OfficialPluginEntry[]> {
-    const response = await fetch(registryUrl, { headers: { accept: "application/json" } });
+    const response = await fetch(withCacheBust(registryUrl), {
+        cache: "no-store",
+        headers: { accept: "application/json" },
+    });
     if (!response.ok) throw new Error(i18n.t("canvas.pluginErrors.registryFailed", { status: response.status }));
     const data = (await response.json()) as RawManifest;
     const list = Array.isArray(data?.plugins) ? data.plugins : [];
@@ -47,4 +56,3 @@ function compareSemver(a: string, b: string): number {
 export function hasUpgrade(installedVersion: string, remoteVersion: string): boolean {
     return compareSemver(remoteVersion, installedVersion) > 0;
 }
-import i18n from "@/i18n";

@@ -45,3 +45,11 @@ jobs:
           git add -A
           git commit -q -m "publish official plugins @ ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" plugins-dist
+
+      - name: Purge jsDelivr CDN cache
+        working-directory: plugins/canvas/registry/dist
+        run: |
+          for f in official-plugins.json *.js; do
+            [ -f "$f" ] || continue
+            curl -fsS "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@plugins-dist/${f}" >/dev/null || true
+          done
