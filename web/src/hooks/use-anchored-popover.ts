@@ -118,6 +118,7 @@ export function useAnchoredPopover({ anchorSelector = "[data-canvas-prompt-panel
             const target = event.target;
             if (!(target instanceof Node)) return;
             if (buttonRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+            if (target instanceof Element && target.closest(".ant-select-dropdown,.ant-dropdown,.ant-picker-dropdown,.ant-popover")) return;
             if (document.activeElement instanceof HTMLElement && panelRef.current?.contains(document.activeElement)) document.activeElement.blur();
             setOpen(false);
         };

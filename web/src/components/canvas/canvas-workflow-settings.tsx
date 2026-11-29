@@ -13,6 +13,12 @@ import { getCachedComfyObjectInfo, resolveLiveFieldOptions } from "@/services/ap
 import { LOCAL_COMFY_CHANNEL_ID, modelWorkflowOf, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 import type { WorkflowValues, WorkflowValue } from "@/types/comfy-workflow";
 
+function formatDefaultValue(value: WorkflowValue | undefined): string {
+    if (value === undefined) return "";
+    if (typeof value === "number" && Number.isFinite(value)) return String(Number(value.toPrecision(12)));
+    return String(value);
+}
+
 export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { config: AiConfig; onChange: (values: WorkflowValues) => void; onOpenChange?: (open: boolean) => void }) {
     const { t } = useTranslation();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
@@ -122,10 +128,10 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                     <label key={field.key} className="block space-y-1 text-sm">
                         <span>{t(`settingsPanels.workflow.fieldLabels.${field.key}`, { defaultValue: field.label || field.key })}</span>
                         {options?.length ? (
-                            <Select showSearch allowClear className="w-full" placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : String(field.default)} value={values[field.key] === undefined ? undefined : String(values[field.key])} options={options.map((opt) => ({ value: opt, label: opt }))} onChange={(value) => update(field.key, value || undefined)} />
+                            <Select showSearch allowClear className="w-full" styles={{ popup: { root: { zIndex: layer + 20 } } }} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : formatDefaultValue(field.default)} value={values[field.key] === undefined ? undefined : String(values[field.key])} options={options.map((opt) => ({ value: opt, label: opt }))} onChange={(value) => update(field.key, value || undefined)} />
                         ) : field.type === "number" || field.type === "integer" ? (
                             <div className="flex items-center gap-1.5">
-                                <InputNumber className="!w-full flex-1" min={field.min} max={field.max} precision={field.type === "integer" ? 0 : undefined} value={typeof values[field.key] === "number" ? values[field.key] as number : null} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : String(field.default)} onChange={(value) => update(field.key, value)} />
+                                <InputNumber className="!w-full flex-1" min={field.min} max={field.max} precision={field.type === "integer" ? 0 : undefined} value={typeof values[field.key] === "number" ? values[field.key] as number : null} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : formatDefaultValue(field.default)} onChange={(value) => update(field.key, value)} />
                                 {isSeedField ? (
                                     <button
                                         type="button"
@@ -139,9 +145,9 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                                 ) : null}
                             </div>
                         ) : field.type === "boolean" ? (
-                            <Select className="w-full" allowClear placeholder={t("settingsPanels.workflow.defaultValue")} value={values[field.key] === undefined ? undefined : String(values[field.key])} options={[{ value: "true", label: t("settingsPanels.workflow.enabled") }, { value: "false", label: t("settingsPanels.workflow.disabled") }]} onChange={(value) => update(field.key, value === undefined ? undefined : value === "true")} />
+                            <Select className="w-full" allowClear styles={{ popup: { root: { zIndex: layer + 20 } } }} placeholder={t("settingsPanels.workflow.defaultValue")} value={values[field.key] === undefined ? undefined : String(values[field.key])} options={[{ value: "true", label: t("settingsPanels.workflow.enabled") }, { value: "false", label: t("settingsPanels.workflow.disabled") }]} onChange={(value) => update(field.key, value === undefined ? undefined : value === "true")} />
                         ) : (
-                            <Input allowClear value={String(values[field.key] ?? "")} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : String(field.default)} onChange={(event) => update(field.key, event.target.value || undefined)} />
+                            <Input allowClear value={String(values[field.key] ?? "")} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : formatDefaultValue(field.default)} onChange={(event) => update(field.key, event.target.value || undefined)} />
                         )}
                     </label>
                 );
