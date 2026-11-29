@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Archive, Download, Ellipsis, Images, Menu, Plus, Redo2, Scissors, Trash2, Undo2, Upload, Workflow } from "lucide-react";
-import { Button, Dropdown, Popover, Tooltip } from "antd";
+import { Archive, Download, Images, Menu, Plus, Puzzle, Redo2, Scissors, Settings2, Trash2, Undo2, Upload, Workflow } from "lucide-react";
+import { Dropdown, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
-import { UserStatusActions } from "@/components/layout/user-status-actions";
 import { canvasThemes } from "@/lib/canvas-theme";
+import { useConfigStore } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { SnapshotStorageStatus } from "@/components/layout/snapshot-storage-status";
 import { CanvasAgentCompanion } from "./canvas-agent-companion";
@@ -78,26 +78,19 @@ export function CanvasTopBar({
     const theme = canvasThemes[colorTheme];
     const titleRef = useRef<HTMLDivElement>(null);
     const menuTriggerRef = useRef<HTMLButtonElement>(null);
-    const moreTriggerRef = useRef<HTMLButtonElement>(null);
     const [menuOpen, setMenuOpen] = useState(false);
-    const [moreOpen, setMoreOpen] = useState(false);
+    const openConfigDialog = useConfigStore((state) => state.openConfigDialog);
 
     useEffect(() => {
-        if (!menuOpen && !moreOpen) return;
+        if (!menuOpen) return;
         const onPointerDown = (event: PointerEvent) => {
             const target = event.target instanceof Element ? event.target : null;
-            if (menuOpen && !menuTriggerRef.current?.contains(target) && !target?.closest(".ant-dropdown,.ant-dropdown-menu-submenu-popup")) {
+            if (!menuTriggerRef.current?.contains(target) && !target?.closest(".ant-dropdown,.ant-dropdown-menu-submenu-popup")) {
                 setMenuOpen(false);
-            }
-            if (moreOpen && !moreTriggerRef.current?.contains(target) && !target?.closest(".ant-popover")) {
-                setMoreOpen(false);
             }
         };
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === "Escape") {
-                setMenuOpen(false);
-                setMoreOpen(false);
-            }
+            if (event.key === "Escape") setMenuOpen(false);
         };
         document.addEventListener("pointerdown", onPointerDown, true);
         window.addEventListener("keydown", onKeyDown, true);
@@ -105,7 +98,7 @@ export function CanvasTopBar({
             document.removeEventListener("pointerdown", onPointerDown, true);
             window.removeEventListener("keydown", onKeyDown, true);
         };
-    }, [menuOpen, moreOpen]);
+    }, [menuOpen]);
     const workflowItems = [
         { key: "save-workflow", icon: <Download className="size-4" />, label: t("canvas.workflow.save"), disabled: !canSaveWorkflow, onClick: onSaveWorkflow },
         { key: "insert-workflow", icon: <Upload className="size-4" />, label: t("canvas.workflow.insert"), onClick: onInsertWorkflow },
@@ -177,6 +170,9 @@ export function CanvasTopBar({
                                         { key: "redo", disabled: !canRedo, icon: <Redo2 className="size-4" />, label: <MenuLabel text={t("canvas.redo")} shortcut={isApplePlatform ? "⌘ ⇧ Z / ⌘ Y" : "Ctrl+Shift+Z / Ctrl+Y"} />, onClick: onRedo },
                                     ],
                                 },
+                                { type: "divider" },
+                                { key: "plugins", icon: <Puzzle className="size-4" />, label: t("topNav.plugins"), onClick: onOpenPlugins },
+                                { key: "config", icon: <Settings2 className="size-4" />, label: t("navigation.config"), onClick: () => openConfigDialog(false) },
                             ],
                         }}
                     >
@@ -217,20 +213,6 @@ export function CanvasTopBar({
                     </div>
                 </div>
 
-                <div
-                    className="pointer-events-auto flex h-11 shrink-0 items-center gap-1 rounded-2xl border px-1.5 shadow-[var(--shadow-lg)] backdrop-blur-xl motion-safe:transition-shadow"
-                    style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
-                >
-                    <Popover
-                        trigger="click"
-                        placement="bottomRight"
-                        open={moreOpen}
-                        onOpenChange={setMoreOpen}
-                        content={<UserStatusActions variant="canvas" onOpenPlugins={onOpenPlugins} />}
-                    >
-                        <Button ref={moreTriggerRef} type="text" className="!h-8 !w-8 !min-w-8 !p-0" icon={<Ellipsis className="size-4" />} aria-label={t("canvas.imageTools.more")} title={t("canvas.imageTools.more")} />
-                    </Popover>
-                </div>
             </div>
             <CanvasAgentCompanion agentOpen={agentOpen} status={compactAgentStatus} onToggle={onToggleAgent} />
         </>
@@ -243,21 +225,6 @@ function MenuLabel({ text, shortcut }: { text: string; shortcut: string }) {
             <span>{text}</span>
             <span className="text-xs opacity-45">{shortcut}</span>
         </span>
-    );
-}
-
-function CompactAgentStatus({ status, onClick }: { status: { connected: boolean; enabled: boolean; activity: string }; onClick: () => void }) {
-    const colorTheme = useThemeStore((state) => state.theme);
-    const theme = canvasThemes[colorTheme];
-    const { t } = useTranslation();
-    const kind = t("agent.kind.opencode");
-    const label = status.connected ? t("canvas.agentConnected", { kind }) : status.enabled ? t("canvas.agentConnecting", { kind, activity: status.activity || t("canvas.connecting") }) : t("canvas.agentDisconnected", { kind });
-    const dotColor = status.connected ? "#22c55e" : status.enabled ? "#f59e0b" : theme.node.muted;
-    return (
-        <button type="button" className="flex h-8 items-center gap-1.5 text-xs transition hover:opacity-75" style={{ color: status.connected ? "#16a34a" : status.enabled ? "#d97706" : theme.node.muted }} onClick={onClick} title={t("canvas.openAgent")}>
-            <span className="size-2 rounded-full" style={{ background: dotColor }} />
-            <span className="max-w-[140px] truncate">{label}</span>
-        </button>
     );
 }
 
