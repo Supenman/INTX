@@ -66,6 +66,10 @@
 - [修复] BeefTV 画布面部润色：空文本节点隐藏内容操作按钮，减少设计令牌违规（130→106）、结构预算（6442→6372），清理已废弃的 WebDAV i18n 文案，同步 `features.mdx` / `todo.mdx` 的存储描述为本地文件夹备份与 `.intx.zip` 工作区整包。
 - [功能] 画布节点进度/错误状态卡片：新增 `canvas-node-status-cards.tsx`，在节点上直接展示生成进度与失败原因；增强视频预览、活动任务可停止、项目页文件夹卡片；`canvas-node.tsx` 相关逻辑外移以收敛结构预算。
 
+## v0.2.4-beta.15（测试版）
+
+- [发版] INTX v0.2.4-beta.15 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.4-beta.15，推送 `v0.2.4-beta.15` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版新增官方插件「参考图鉴 (PoseAtlas)」：在线按需浏览姿势 / 衣装 / 人像三图鉴（RuiC-PoseAtlas），零图片打包并可直接连线作参考图，卡片双击直达浏览；画布交互收口：新增统一捕获阶段插件拖拽守卫与 `data-canvas-no-drag` 契约（支持 `data-canvas-no-zoom` 根容器插件与失败节点错误卡拖拽、排除链接），活动任务胶囊移至右上并压缩加载模型徽标，Select/CanvasSizePicker 下拉层级提到工作流浮层之上，Agent 伴侣精灵随窗口缩放锚定最近视口边缘。
+
 ## v0.2.4-beta.14（测试版）
 
 - [发版] INTX v0.2.4-beta.14 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.4-beta.14，推送 `v0.2.4-beta.14` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版为 Windows 热修复：修复打开原生 ComfyUI 子窗口在 WebView2 下同步 command 导致的主线程死锁（改为 async 并在地址变化时重新导航）、Origin 头剥离与节点加载态，新增 HTTP 历史同步回退、保留原生工作流尺寸并持久化同步生成的视频。
