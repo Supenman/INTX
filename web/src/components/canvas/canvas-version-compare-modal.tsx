@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Modal, Segmented } from "antd";
-import { Check, ChevronLeft, ChevronRight, Columns2, Maximize2, Music2, Star } from "lucide-react";
+import { Check, CheckCheck, ChevronLeft, ChevronRight, Columns2, Maximize2, Music2, Star } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { previewUrlFor } from "@/services/image-storage";
@@ -21,12 +21,14 @@ export function CanvasVersionCompareModal({
     versions,
     onClose,
     onSetPrimary,
+    onAdoptAndCollapse,
     onFocus,
 }: {
     open: boolean;
     versions: CanvasNodeData[];
     onClose: () => void;
     onSetPrimary: (nodeId: string) => void;
+    onAdoptAndCollapse?: (nodeId: string) => void;
     onFocus: (nodeId: string) => void;
 }) {
     const { t } = useTranslation();
@@ -158,6 +160,16 @@ export function CanvasVersionCompareModal({
                             >
                                 {activeNode.metadata?.versionPrimary ? t("canvas.versionCompare.currentPrimary") : t("canvas.versionCompare.setPrimary")}
                             </Button>
+                            {onAdoptAndCollapse && versions.length > 1 ? (
+                                <Button
+                                    size="small"
+                                    type="primary"
+                                    icon={<CheckCheck className="size-3.5" />}
+                                    onClick={() => onAdoptAndCollapse(activeNode.id)}
+                                >
+                                    {t("canvas.versionCompare.adoptAndCollapse")}
+                                </Button>
+                            ) : null}
                         </div>
                     </div>
                     <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -237,7 +249,12 @@ export function CanvasVersionCompareModal({
                                     <Info label={t("canvas.versionCompare.model")} value={node.metadata?.model || "—"} />
                                     <Info label={t("canvas.versionCompare.size")} value={node.metadata?.size || "—"} />
                                     <div><div className="opacity-45">{t("canvas.versionCompare.prompt")}</div><div className="mt-1 line-clamp-5 whitespace-pre-wrap break-words leading-5" style={{ color: theme.node.text }}>{node.metadata?.composerContent || node.metadata?.prompt || "—"}</div></div>
-                                    <Button block size="small" type={primary ? "default" : "primary"} disabled={primary} icon={<Star className="size-3.5" />} onClick={() => onSetPrimary(node.id)}>{primary ? t("canvas.versionCompare.currentPrimary") : t("canvas.versionCompare.setPrimary")}</Button>
+                                    <div className="flex items-center gap-1.5">
+                                        <Button className="flex-1" size="small" type={primary ? "default" : "primary"} disabled={primary} icon={<Star className="size-3.5" />} onClick={() => onSetPrimary(node.id)}>{primary ? t("canvas.versionCompare.currentPrimary") : t("canvas.versionCompare.setPrimary")}</Button>
+                                        {onAdoptAndCollapse && versions.length > 1 ? (
+                                            <Button className="flex-1" size="small" type="primary" icon={<CheckCheck className="size-3.5" />} onClick={(event) => { event.stopPropagation(); onAdoptAndCollapse(node.id); }}>{t("canvas.versionCompare.adoptAndCollapse")}</Button>
+                                        ) : null}
+                                    </div>
                                 </div>
                             </article>
                         );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
-import { clearVersionFields, listMediaVersions, nextVersionLabel, prepareMediaGenerationVersion, setPrimaryMediaVersion } from "./media-version";
+import { adoptPrimaryMediaVersion, clearVersionFields, listMediaVersions, nextVersionLabel, prepareMediaGenerationVersion, setPrimaryMediaVersion } from "./media-version";
 
 function node(id: string, overrides: Partial<CanvasNodeData> = {}): CanvasNodeData {
     return { id, type: CanvasNodeType.Image, title: id, position: { x: 0, y: 0 }, width: 100, height: 100, metadata: {}, ...overrides };
@@ -103,5 +103,75 @@ describe("media version snapshots", () => {
         const clean = clearVersionFields({ versionOfNodeId: "root", versionLabel: "B", versionPrimary: true, content: "x" });
         expect(clean).toEqual({ content: "x" });
         expect(nextVersionLabel([node("solo")], "solo")).toBe("A");
+    });
+
+
+    const makeNode = (id: string, overrides: Partial<CanvasNodeData> = {}): CanvasNodeData => ({
+        id,
+        type: CanvasNodeType.Image,
+        title: id,
+        position: { x: 0, y: 0 },
+        width: 300,
+        height: 300,
+        ...overrides,
+    });
+
+    it("adopts a sibling version onto the root node, preserves root connections, and collapses rejected siblings", () => {
+        const nodes: CanvasNodeData[] = [
+            makeNode("root", {
+                title: "主角定妆",
+                metadata: { content: "img-v2.png", status: "success", versionOfNodeId: "root", versionLabel: "B", versionPrimary: true, model: "flux" },
+            }),
+            makeNode("snap-a", {
+                title: "主角定妆 · A",
+                metadata: { content: "img-v1.png", status: "success", versionOfNodeId: "root", versionLabel: "A", versionPrimary: false, model: "moss", prompt: "cinematic portrait" },
+            }),
+            makeNode("downstream", { title: "视频节点" }),
+        ];
+        const connections = [
+            { id: "c1", fromNodeId: "root", toNodeId: "downstream" },
+            { id: "c2", fromNodeId: "snap-a", toNodeId: "downstream" },
+        ];
+
+        const result = adoptPrimaryMediaVersion(nodes, connections, "snap-a");
+        expect(result.adoptedNodeId).toBe("root");
+        expect(result.removedCount).toBe(1);
+        expect(result.nodes.map((n) => n.id)).toEqual(["root", "downstream"]);
+        const adopted = result.nodes[0];
+        expect(adopted.title).toBe("主角定妆");
+        expect(adopted.metadata?.content).toBe("img-v1.png");
+        expect(adopted.metadata?.model).toBe("moss");
+        expect(adopted.metadata?.versionLabel).toBeUndefined();
+        expect(adopted.metadata?.versionOfNodeId).toBeUndefined();
+        expect(result.connections).toEqual([{ id: "c1", fromNodeId: "root", toNodeId: "downstream" }]);
+    });
+
+    it("lists and adopts batch-expanded image groups cleanly", () => {
+        const nodes: CanvasNodeData[] = [
+            makeNode("batch-root", {
+                title: "抽卡 1",
+                metadata: { content: "gacha-1.png", status: "success", isBatchRoot: true, batchChildIds: ["batch-2", "batch-3"] } as CanvasNodeData["metadata"],
+            }),
+            makeNode("batch-2", {
+                title: "抽卡 2",
+                metadata: { content: "gacha-2.png", status: "success", batchRootId: "batch-root" } as CanvasNodeData["metadata"],
+            }),
+            makeNode("batch-3", {
+                title: "抽卡 3",
+                metadata: { content: "gacha-3.png", status: "success", batchRootId: "batch-root" } as CanvasNodeData["metadata"],
+            }),
+        ];
+
+        const listed = listMediaVersions(nodes, "batch-root");
+        expect(listed.map((n) => n.id)).toEqual(["batch-root", "batch-2", "batch-3"]);
+
+        const result = adoptPrimaryMediaVersion(nodes, [], "batch-2");
+        expect(result.adoptedNodeId).toBe("batch-root");
+        expect(result.removedCount).toBe(2);
+        expect(result.nodes).toHaveLength(1);
+        expect(result.nodes[0].metadata?.content).toBe("gacha-2.png");
+        const adoptedMeta = result.nodes[0].metadata as Record<string, unknown> | undefined;
+        expect(adoptedMeta?.isBatchRoot).toBeUndefined();
+        expect(adoptedMeta?.batchChildIds).toBeUndefined();
     });
 });

@@ -71,6 +71,7 @@ export type CanvasProjectModalsProps = {
     versionCompareVersions: CanvasNodeData[];
     onCloseVersionCompare: () => void;
     onSetPrimaryMediaVersion: (nodeId: string) => void;
+    onAdoptPrimaryMediaVersion: (nodeId: string) => void;
 };
 
 export function CanvasProjectModals(props: CanvasProjectModalsProps) {
@@ -127,6 +128,7 @@ export function CanvasProjectModals(props: CanvasProjectModalsProps) {
         versionCompareVersions,
         onCloseVersionCompare,
         onSetPrimaryMediaVersion,
+        onAdoptPrimaryMediaVersion,
     } = props;
 
     return (
@@ -323,6 +325,7 @@ export function CanvasProjectModals(props: CanvasProjectModalsProps) {
                         restoreCanvasFocus();
                     }}
                     onSetPrimary={onSetPrimaryMediaVersion}
+                    onAdoptAndCollapse={onAdoptPrimaryMediaVersion}
                     onFocus={(nodeId) => {
                         onCloseVersionCompare();
                         onFocusNode(nodeId);

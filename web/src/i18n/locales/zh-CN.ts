@@ -343,7 +343,7 @@ export default {
             invalidUrl: "请输入有效的 http:// 或 https:// 素材链接",
             unsupportedSkipped: "已跳过 {{count}} 个不支持的文件格式",
         },
-        versionCompare: { title: "节点版本对比", empty: "还没有可对比的版本", currentPrimary: "当前主版本", setPrimary: "设为主版本", focus: "点击定位到画布节点", model: "模型", size: "尺寸", prompt: "提示词", imageAlt: "版本图片", sideBySide: "并排对比", lightbox: "大图选片" },
+        versionCompare: { title: "节点版本对比", empty: "还没有可对比的版本", currentPrimary: "当前主版本", setPrimary: "设为主版本", adoptAndCollapse: "采用并收起其余", adoptedToast: "已采用该版本并收起其余 {{count}} 个候选（可 Ctrl+Z 撤销）", focus: "点击定位到画布节点", model: "模型", size: "尺寸", prompt: "提示词", imageAlt: "版本图片", sideBySide: "并排对比", lightbox: "大图选片" },
         defaultTitle: "画布项目 {{count}}",
         library: "画布库",
         title: "无限画布",

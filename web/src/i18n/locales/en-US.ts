@@ -343,7 +343,7 @@ export default {
             invalidUrl: "Enter a valid http:// or https:// media URL",
             unsupportedSkipped: "Skipped {{count}} unsupported file(s)",
         },
-        versionCompare: { title: "Compare node versions", empty: "No versions to compare yet", currentPrimary: "Current primary", setPrimary: "Set as primary", focus: "Click to locate on canvas", model: "Model", size: "Size", prompt: "Prompt", imageAlt: "Version image", sideBySide: "Side by side", lightbox: "Lightbox" },
+        versionCompare: { title: "Compare node versions", empty: "No versions to compare yet", currentPrimary: "Current primary", setPrimary: "Set as primary", adoptAndCollapse: "Adopt & collapse others", adoptedToast: "Adopted version and collapsed {{count}} other candidate(s) (Ctrl+Z to undo)", focus: "Click to locate on canvas", model: "Model", size: "Size", prompt: "Prompt", imageAlt: "Version image", sideBySide: "Side by side", lightbox: "Lightbox" },
         defaultTitle: "Canvas Project {{count}}",
         library: "Canvas library",
         title: "Infinite Canvas",

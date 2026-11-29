@@ -1,4 +1,4 @@
-import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
+import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 
 /** 版本标签只用 A-Z；到 Z 后不再递增，避免生成非法标签。 */
 const LABEL_A = "A".charCodeAt(0);
@@ -112,7 +112,12 @@ export function prepareMediaGenerationVersion(nodes: readonly CanvasNodeData[], 
 }
 
 export function listMediaVersions(nodes: readonly CanvasNodeData[], rootId: string): CanvasNodeData[] {
-    return nodes.filter((node) => versionRootIdOf(node) === rootId && Boolean(node.metadata?.versionLabel)).sort((a, b) => (a.metadata?.versionLabel || "").localeCompare(b.metadata?.versionLabel || ""));
+    const versionMatches = nodes
+        .filter((node) => versionRootIdOf(node) === rootId && Boolean(node.metadata?.versionLabel))
+        .sort((a, b) => (a.metadata?.versionLabel || "").localeCompare(b.metadata?.versionLabel || ""));
+    if (versionMatches.length > 0) return versionMatches;
+    const batchMatches = nodes.filter((node) => node.id === rootId || (node.metadata as Record<string, unknown> | undefined)?.batchRootId === rootId);
+    return batchMatches.length > 1 ? batchMatches : [];
 }
 
 export function setPrimaryMediaVersion(nodes: readonly CanvasNodeData[], nodeId: string): CanvasNodeData[] {
@@ -120,4 +125,78 @@ export function setPrimaryMediaVersion(nodes: readonly CanvasNodeData[], nodeId:
     if (!target) return [...nodes];
     const rootId = versionRootIdOf(target);
     return nodes.map((node) => (versionRootIdOf(node) === rootId ? { ...node, metadata: { ...node.metadata, versionPrimary: node.id === nodeId } } : node));
+}
+
+export type AdoptMediaVersionResult = {
+    nodes: CanvasNodeData[];
+    connections: CanvasConnection[];
+    adoptedNodeId: string;
+    removedCount: number;
+};
+
+/**
+ * 抽卡选优收口：将选中的候选版本提升为根节点主内容，保留根节点稳定 ID 与上下游连线，
+ * 同时清理其余未选中的同族候选节点及其悬空连线。纯函数，便于画布撤销栈完整回退。
+ */
+export function adoptPrimaryMediaVersion(
+    nodes: readonly CanvasNodeData[],
+    connections: readonly CanvasConnection[],
+    nodeId: string,
+): AdoptMediaVersionResult {
+    const target = nodes.find((node) => node.id === nodeId);
+    if (!target) return { nodes: [...nodes], connections: [...connections], adoptedNodeId: nodeId, removedCount: 0 };
+
+    const isVersionFamily = Boolean(target.metadata?.versionOfNodeId || target.metadata?.versionLabel);
+    const batchRoot = (target.metadata as Record<string, unknown> | undefined)?.batchRootId;
+    const rootId = isVersionFamily ? versionRootIdOf(target) : (typeof batchRoot === "string" && batchRoot ? batchRoot : target.id);
+    const siblings = nodes.filter((node) =>
+        isVersionFamily
+            ? versionRootIdOf(node) === rootId && Boolean(node.metadata?.versionLabel)
+            : node.id === rootId || (node.metadata as Record<string, unknown> | undefined)?.batchRootId === rootId,
+    );
+    if (siblings.length <= 1) {
+        return { nodes: [...nodes], connections: [...connections], adoptedNodeId: target.id, removedCount: 0 };
+    }
+
+    const rootNode = nodes.find((node) => node.id === rootId) || target;
+    const siblingIds = new Set(siblings.map((node) => node.id));
+    siblingIds.delete(rootNode.id);
+
+    const nextMeta = clearVersionFields({
+        ...rootNode.metadata,
+        ...target.metadata,
+    }) as CanvasNodeMetadata & Record<string, unknown>;
+    delete nextMeta.isBatchRoot;
+    delete nextMeta.batchRootId;
+    delete nextMeta.batchChildIds;
+    delete nextMeta.imageBatchExpanded;
+    if (nextMeta.content) {
+        delete nextMeta.images;
+        delete nextMeta.primaryImageId;
+        nextMeta.count = 1;
+        nextMeta.status = "success";
+    }
+
+    const adoptedRoot: CanvasNodeData = {
+        ...rootNode,
+        title: stripVersionSuffix(rootNode.title),
+        width: target.width || rootNode.width,
+        height: target.height || rootNode.height,
+        metadata: nextMeta,
+    };
+
+    const nextNodes = nodes
+        .filter((node) => !siblingIds.has(node.id))
+        .map((node) => (node.id === rootNode.id ? adoptedRoot : node));
+
+    const nextConnections = connections.filter(
+        (conn) => !siblingIds.has(conn.fromNodeId) && !siblingIds.has(conn.toNodeId),
+    );
+
+    return {
+        nodes: nextNodes,
+        connections: nextConnections,
+        adoptedNodeId: rootNode.id,
+        removedCount: siblingIds.size,
+    };
 }

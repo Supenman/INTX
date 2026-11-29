@@ -55,7 +55,7 @@ import { CanvasNodePromptPanel, type CanvasNodeGenerationMode } from "@/componen
 import { CanvasToolbar } from "@/components/canvas/canvas-toolbar";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import type { Timeline } from "@/domain/timeline/model";
-import { clearVersionFields, listMediaVersions, prepareMediaGenerationVersion, setPrimaryMediaVersion, versionRootIdOf } from "@/domain/node/media-version";
+import { adoptPrimaryMediaVersion, clearVersionFields, listMediaVersions, prepareMediaGenerationVersion, setPrimaryMediaVersion, versionRootIdOf } from "@/domain/node/media-version";
 import { CanvasStoryboardDialog } from "@/components/canvas/canvas-storyboard-dialog";
 import { CanvasZoomControls } from "@/components/canvas/canvas-zoom-controls";
 import { useAgentStore } from "@/stores/use-agent-store";
@@ -2868,6 +2868,16 @@ function InfiniteCanvasPage() {
                     versionCompareVersions={versionCompareVersions}
                     onCloseVersionCompare={() => setVersionCompareRootId(null)}
                     onSetPrimaryMediaVersion={(nodeId) => setNodes((prev) => setPrimaryMediaVersion(prev, nodeId))}
+                    onAdoptPrimaryMediaVersion={(nodeId) => {
+                        const result = adoptPrimaryMediaVersion(nodes, connections, nodeId);
+                        setNodes(result.nodes);
+                        setConnections(result.connections);
+                        setSelectedNodeIds(new Set([result.adoptedNodeId]));
+                        setVersionCompareRootId(null);
+                        if (result.removedCount > 0) {
+                            message.success(t("canvas.versionCompare.adoptedToast", { count: result.removedCount }));
+                        }
+                    }}
                 />
                 </div>
             </section>
