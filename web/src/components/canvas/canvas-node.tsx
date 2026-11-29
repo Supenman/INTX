@@ -293,7 +293,7 @@ export const CanvasNode = React.memo(function CanvasNode({
             data-node-id={data.id} data-node-status={data.metadata?.status || "idle"} data-resizing={resizeRef.current.isResizing ? "true" : undefined} data-resize-label={`${Math.round(data.width)} × ${Math.round(data.height)}`} role="group" aria-label={data.title || t("canvas.node.untitled")} tabIndex={-1}
             className={`node-element group/node absolute flex select-none flex-col transition-shadow duration-200 ${isGroup ? "z-[5]" : isSelected ? "z-50" : "z-10"} ${isDragging ? "cursor-grabbing" : referenceSelectionState === "available" ? "cursor-pointer" : referenceSelectionState ? "cursor-not-allowed" : ""}`}
             style={{
-                transform: `translate3d(${data.position.x}px, ${data.position.y}px, 0)`, willChange: isDragging ? "transform" : undefined,
+                transform: `translate3d(${data.position.x}px, ${data.position.y}px, 0)`,
                 width: data.width,
                 height: data.height,
                 contain: "layout style",
@@ -365,7 +365,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     // 静止/媒体节点用透明描边占位：选中时只换颜色不换宽度，避免边界跳动。
                     borderColor: isGroup ? (isGroupDropTarget ? selectionBlue : isActive ? theme.node.activeStroke : theme.node.stroke) : hasImageContent ? imageBorderColor : isActive ? theme.node.activeStroke : isRelated ? theme.node.muted : transparentBg || (hasTitleIcon && !hovered) ? "transparent" : theme.node.stroke,
                     borderStyle: isGroup ? "dashed" : "solid",
-                    boxShadow: isGroupDropTarget ? `0 0 0 2px ${selectionBlue}66, inset 0 0 0 999px ${selectionBlue}10` : isActive ? `0 0 0 1px ${theme.node.activeStroke}55, ${theme.node.hoverShadow}` : isRelated ? `0 0 0 1px ${theme.node.muted}55, ${theme.node.hoverShadow}` : hasImageContent || transparentBg ? undefined : theme.node.shadow,
+                    boxShadow: isGroupDropTarget ? `0 0 0 2px ${selectionBlue}66, inset 0 0 0 999px ${selectionBlue}10` : isActive ? `0 0 0 1.5px ${theme.node.activeStroke}99, ${theme.node.hoverShadow}` : isRelated ? `0 0 0 1px ${theme.node.muted}55, ${theme.node.hoverShadow}` : hasImageContent || transparentBg ? undefined : theme.node.shadow,
                 }}
                 onPointerDown={(event) => {
                     const target = event.target instanceof Element ? event.target : null;
