@@ -1,361 +1,463 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Popconfirm, Tag } from "antd";
-import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
-import { ChevronDown } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Alert, App, Button, Checkbox, Input, Modal, Popconfirm, Select } from "antd";
+import { CheckCircle2, ChevronDown, Cpu, FileUp, PlugZap, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 
-import { useConfigStore, type ModelCapability } from "@/stores/use-config-store";
+import { extractComfyWorkflowFromPng, parseComfyWorkflowJson } from "@/domain/comfyui/png-workflow";
+import { inspectComfyWorkflow, type ComfyCapability, type ComfyInspectionResult } from "@/domain/comfyui/workflow-inspector";
 import {
-    deleteGatewayWorkflow,
-    fetchGatewayHealth,
-    fetchGatewayModels,
-    fetchSetupStatus,
-    fetchWorkflows,
-    ProviderTransportError,
-    rescanGateway,
-    setGatewayWorkflowVisibility,
-    type GatewayHealth,
-    type GatewaySetupStatus,
-    type GatewayWorkflow,
-} from "@/services/api/comfyui-gateway";
-import { ComfyWorkflowImport } from "./comfy-workflow-import";
-import { ComfyWorkflowEditor } from "./comfy-workflow-editor";
+    DEFAULT_COMFYUI_BASE_URL,
+    fetchComfyObjectInfo,
+    normalizeComfyBaseUrl,
+    probeComfyServer,
+    type ComfyServerProbeResult,
+} from "@/services/api/comfyui-direct";
+import { LOCAL_COMFY_CHANNEL_ID, useConfigStore, type ChannelModel, type ModelCapability } from "@/stores/use-config-store";
+import type { ComfyWorkflowContract } from "@/types/comfy-workflow";
 
-/** 网关 type（image/video/…）到画布能力的映射，未知按 image 兜底。 */
-function toCapability(type: string | undefined): ModelCapability {
-    if (type === "video") return "video";
-    if (type === "text") return "text";
-    if (type === "audio") return "audio";
-    return "image";
+type PendingImport = {
+    fileName: string;
+    name: string;
+    capability: ComfyCapability;
+    source: "api-json" | "png-prompt";
+    inspection: ComfyInspectionResult;
+    enabledKeys: Set<string>;
+};
+
+function formatVram(bytes?: number): string {
+    if (!bytes || bytes <= 0) return "";
+    return `${(bytes / 1024 / 1024 / 1024).toFixed(0)} GB`;
 }
 
-/** 把网关扫描结果规整成设置页要显示的工作流列表。 */
-function workflowRows(workflows: GatewayWorkflow[]): GatewayWorkflow[] {
-    return workflows.filter((workflow) => workflow.enabled !== false);
+function capLabel(cap: ModelCapability): string {
+    if (cap === "video") return "视频";
+    if (cap === "audio") return "音频";
+    if (cap === "text") return "文本";
+    return "图片";
 }
 
-/** 从工作流 / availability 中挑出要展示的缺失描述（最多几条，避免刷屏）。 */
-function problemLines(workflow: GatewayWorkflow): string[] {
-    const problems = workflow.availability?.problems || [];
-    return problems.map((problem) => problem.message).filter(Boolean).slice(0, 3);
+function parseErrorText(code: string): string {
+    if (code === "UI_FORMAT_UNSUPPORTED") {
+        return "这是 ComfyUI 普通界面格式（nodes/links），无法直接执行。请直接拖入 ComfyUI 生成的 PNG 原图，或在 ComfyUI 中开启 Dev Mode 后导出 API JSON。";
+    }
+    if (code === "PNG_NO_PROMPT") {
+        return "这张 PNG 未包含 ComfyUI 内嵌工作流（prompt 元数据）。请使用 ComfyUI 直接保存的原图（未经过微信/浏览器二次压缩）。";
+    }
+    if (code === "NOT_A_PNG") return "无法识别的文件格式，请拖入 .png 原图或 .json 工作流文件。";
+    if (code === "EMPTY_GRAPH") return "工作流中未检测到有效节点。";
+    return "JSON 解析失败，请检查文件是否完整。";
 }
-
-type ViewPhase = "loading" | "gatewayDown" | "comfyDown" | "scanning" | "readyEmpty" | "ready";
 
 export function ConfigComfyUI() {
-    const { t } = useTranslation();
+    const { message } = App.useApp();
+    const config = useConfigStore((state) => state.config);
+    const updateConfig = useConfigStore((state) => state.updateConfig);
     const syncLocalComfyChannel = useConfigStore((state) => state.syncLocalComfyChannel);
 
-    const [phase, setPhase] = useState<ViewPhase>("loading");
-    const [health, setHealth] = useState<GatewayHealth | null>(null);
-    const [setup, setSetup] = useState<GatewaySetupStatus | null>(null);
-    const [workflows, setWorkflows] = useState<GatewayWorkflow[]>([]);
-    const [error, setError] = useState("");
-    const [busy, setBusy] = useState(false);
-    const [lastSyncedCount, setLastSyncedCount] = useState<number | null>(null);
-    const pollTimer = useRef<number | null>(null);
-    const pollCount = useRef(0);
-    // 网关启动比 WebView 首屏慢（随包 Node 首次探测 ComfyUI 约需数秒），
-    // 首屏那次请求可能赶在网关监听前失败。gatewayDown 时限次重试，成功后归零。
-    const gatewayRetry = useRef(0);
-    const [gatewayRetryTick, setGatewayRetryTick] = useState(0);
+    const comfyChannel = useMemo(
+        () => config.channels.find((ch) => ch.id === LOCAL_COMFY_CHANNEL_ID),
+        [config.channels],
+    );
+    const savedModels = useMemo(() => comfyChannel?.models ?? [], [comfyChannel]);
 
-    // 自定义工作流：导入 / 编辑 / 删除。
-    const [importOpen, setImportOpen] = useState(false);
-    const [editingId, setEditingId] = useState<string | null>(null);
-    const [expanded, setExpanded] = useState(false);
-    const [actionError, setActionError] = useState("");
+    const [baseUrlInput, setBaseUrlInput] = useState(
+        () => config.comfyBaseUrl?.trim() || (comfyChannel?.baseUrl && !comfyChannel.baseUrl.includes(":8190") ? comfyChannel.baseUrl : DEFAULT_COMFYUI_BASE_URL),
+    );
+    const [apiKeyInput, setApiKeyInput] = useState(() => config.comfyApiKey || "");
+    const [expanded, setExpanded] = useState(() => savedModels.length > 0);
+    const [probing, setProbing] = useState(false);
+    const [probeResult, setProbeResult] = useState<ComfyServerProbeResult | null>(null);
+    const [objectInfo, setObjectInfo] = useState<Record<string, unknown> | undefined>(undefined);
+    const [draggingFile, setDraggingFile] = useState(false);
+    const [importError, setImportError] = useState("");
+    const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const load = useCallback(
-        async (options?: { rescan?: boolean }) => {
-            setBusy(true);
-            setError("");
-            try {
-                if (options?.rescan) await rescanGateway();
-                const [healthResult, statusResult, workflowList] = await Promise.all([fetchGatewayHealth(), fetchSetupStatus(), fetchWorkflows()]);
+    const persistChannel = useCallback(
+        (models: ChannelModel[], urlOverride?: string, keyOverride?: string) => {
+            const normalizedUrl = normalizeComfyBaseUrl(urlOverride ?? baseUrlInput);
+            const cleanKey = (keyOverride ?? apiKeyInput).trim();
+            updateConfig("comfyBaseUrl", normalizedUrl);
+            updateConfig("comfyApiKey", cleanKey);
+            syncLocalComfyChannel(models, { baseUrl: normalizedUrl, apiKey: cleanKey || "local", proxyMode: "direct" });
+        },
+        [apiKeyInput, baseUrlInput, syncLocalComfyChannel, updateConfig],
+    );
 
-                const models = await fetchGatewayModels()
-                    .then((list) => list.map((model) => ({ name: model.id, capability: toCapability(model.metadata?.type), label: model.metadata?.label, workflow: model.metadata?.workflow })))
-                    // 拉取失败返回 null，与「确实没有可用模型（[]）」区分：
-                    // 否则一次请求抖动就会把内置渠道误删。失败时保留渠道、只不更新。
-                    .catch(() => null);
-
-                // 拿到确定性结果：网关确实是通的，重置重试计数。
-                gatewayRetry.current = 0;
-                setHealth(healthResult);
-                setSetup(statusResult);
-                setWorkflows(workflowRows(workflowList));
-
-                const comfyReachable = healthResult.comfy?.reachable !== false;
-                const scanning = statusResult.scanning === true || statusResult.phase === "scanning" || statusResult.phase === "idle";
-
-                if (!comfyReachable) setPhase("comfyDown");
-                else if (scanning) setPhase("scanning");
-                else if ((statusResult.counts?.available || 0) === 0) setPhase("readyEmpty");
-                else setPhase("ready");
-
-                // 只有拿到确定性结果才同步渠道：扫描未定或模型列表请求失败都保持现状。
-                if (!scanning && comfyReachable && models !== null) {
-                    syncLocalComfyChannel(models);
-                    setLastSyncedCount(models.length);
+    const handleTestConnection = useCallback(async () => {
+        const normalizedUrl = normalizeComfyBaseUrl(baseUrlInput);
+        setBaseUrlInput(normalizedUrl);
+        setProbing(true);
+        setImportError("");
+        try {
+            const result = await probeComfyServer(normalizedUrl, { apiKey: apiKeyInput, proxyMode: "direct" });
+            setProbeResult(result);
+            if (result.ok) {
+                updateConfig("comfyBaseUrl", normalizedUrl);
+                updateConfig("comfyApiKey", apiKeyInput.trim());
+                if (savedModels.length > 0) {
+                    syncLocalComfyChannel(savedModels, { baseUrl: normalizedUrl, apiKey: apiKeyInput.trim() || "local", proxyMode: "direct" });
                 }
-            } catch (caught) {
-                setPhase("gatewayDown");
-                // 网关刚起时首屏请求可能扑空，限次重试覆盖启动慢的竞态。
-                if (gatewayRetry.current < 6) {
-                    gatewayRetry.current += 1;
-                    setGatewayRetryTick((n) => n + 1);
-                }
-                // 带上真实错误，便于 transport 层真出问题时定位（界面仍显示固定文案）。
-                const detail = caught instanceof Error ? caught.message : String(caught);
-                const base = caught instanceof ProviderTransportError
-                    ? t("config.comfyui.gatewayUnreachable")
-                    : detail;
-                setError(detail && detail !== base ? `${base}（${detail}）` : base);
-            } finally {
-                setBusy(false);
+                const info = await fetchComfyObjectInfo(normalizedUrl, { apiKey: apiKeyInput, proxyMode: "direct" }).catch(() => undefined);
+                setObjectInfo(info);
+                message.success("ComfyUI 连接成功");
+            } else {
+                message.error(`连接失败：${result.error || "请确认 ComfyUI 已启动"}`);
             }
-        },
-        [syncLocalComfyChannel, t],
-    );
-
-    // 自定义工作流操作：导入/编辑/删除后统一重扫并同步渠道。
-    const afterWrite = useCallback(() => {
-        setActionError("");
-        pollCount.current = 0;
-        void load({ rescan: true });
-    }, [load]);
-
-    const handleDelete = useCallback(
-        async (id: string) => {
-            setActionError("");
-            try {
-                await deleteGatewayWorkflow(id);
-                afterWrite();
-            } catch (caught) {
-                setActionError(caught instanceof Error ? caught.message : String(caught));
-            }
-        },
-        [afterWrite],
-    );
-
-    const handleVisibility = useCallback(
-        async (id: string, enabled: boolean) => {
-            setActionError("");
-            try {
-                await setGatewayWorkflowVisibility(id, enabled);
-                afterWrite();
-            } catch (caught) {
-                setActionError(caught instanceof Error ? caught.message : String(caught));
-            }
-        },
-        [afterWrite],
-    );
-
-    // 首屏加载，并在扫描未完成时轮询直到有确定性结果。
-    useEffect(() => {
-        void load();
-        return () => {
-            if (pollTimer.current) window.clearTimeout(pollTimer.current);
-        };
-        // 仅首屏触发；重扫走按钮。
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-    // 网关比 WebView 首屏慢启动时，首屏请求失败会卡在 gatewayDown。
-    // 这里限次重试；重试触发 load 成功拿到 health 后会归零计数并跳出。
-    useEffect(() => {
-        if (gatewayRetryTick === 0) return;
-        const timer = window.setTimeout(() => void load(), 2000);
-        return () => window.clearTimeout(timer);
-    }, [gatewayRetryTick, load]);
-
-    useEffect(() => {
-        const phaseValue = setup?.phase;
-        // idle：网关刚起还没扫过；scanning：扫描中。两种都要继续等。
-        const waiting = setup?.scanning === true || phaseValue === "scanning" || phaseValue === "idle";
-        if (!waiting) return;
-        // 通常几秒内完成；限 20 次（约 50 秒）兜底，防止网关异常时无限轮询。
-        if (pollCount.current >= 20) return;
-        pollCount.current += 1;
-        // idle 说明网关没自己在扫，下一次主动触发一次，避免一直停在 idle。
-        const needRescan = phaseValue === "idle" && pollCount.current === 1;
-        pollTimer.current = window.setTimeout(() => void load({ rescan: needRescan }), 2500);
-        return () => {
-            if (pollTimer.current) window.clearTimeout(pollTimer.current);
-        };
-    }, [setup, load]);
-
-    const counts = setup?.counts;
-    const availableRows = useMemo(() => workflows.filter((workflow) => workflow.availability?.available === true), [workflows]);
-
-    const statusText = useMemo(() => {
-        switch (phase) {
-            case "loading":
-                return t("config.comfyui.status.loading");
-            case "gatewayDown":
-                return t("config.comfyui.status.gatewayDown");
-            case "comfyDown":
-                return t("config.comfyui.status.comfyDown");
-            case "scanning":
-                return t("config.comfyui.status.scanning");
-            case "readyEmpty":
-                return t("config.comfyui.status.readyEmpty");
-            case "ready":
-                return t("config.comfyui.status.ready", { available: counts?.available ?? availableRows.length, total: counts?.total ?? workflows.length });
-            default:
-                return "";
+        } finally {
+            setProbing(false);
         }
-    }, [phase, counts, workflows.length, availableRows.length, t]);
+    }, [apiKeyInput, baseUrlInput, message, savedModels, syncLocalComfyChannel, updateConfig]);
 
-    const statusColor = phase === "ready" ? "success" : phase === "scanning" || phase === "loading" ? "processing" : "warning";
+    const handleReadWorkflowFile = useCallback(
+        async (file: File | undefined) => {
+            if (!file) return;
+            setImportError("");
+            const lower = file.name.toLowerCase();
+            try {
+                let parsed;
+                if (lower.endsWith(".png") || file.type === "image/png") {
+                    const buffer = await file.arrayBuffer();
+                    parsed = extractComfyWorkflowFromPng(new Uint8Array(buffer));
+                } else {
+                    const text = await file.text();
+                    parsed = parseComfyWorkflowJson(text, "api-json");
+                }
+                if (!parsed.ok) {
+                    setImportError(parseErrorText(parsed.code));
+                    return;
+                }
+                const inspection = inspectComfyWorkflow(parsed.graph, { objectInfo });
+                const defaultName = file.name.replace(/\.(png|json)$/i, "").trim() || "ComfyUI 工作流";
+                setPendingImport({
+                    fileName: file.name,
+                    name: defaultName,
+                    capability: inspection.capability,
+                    source: parsed.source,
+                    inspection,
+                    enabledKeys: new Set(inspection.contract.fields.map((f) => f.key)),
+                });
+            } catch (error) {
+                setImportError(error instanceof Error ? error.message : String(error));
+            }
+        },
+        [objectInfo],
+    );
 
-    const showExpanded = expanded || availableRows.length > 0 || workflows.length > 0;
+    const handleConfirmImport = useCallback(() => {
+        if (!pendingImport) return;
+        const cleanLabel = pendingImport.name.trim() || "ComfyUI 工作流";
+        const slug = `comfy-${cleanLabel.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, "-").replace(/^-|-$/g, "") || Date.now().toString(36)}`;
+        const baseContract = pendingImport.inspection.contract;
+        const filteredContract: ComfyWorkflowContract = {
+            ...baseContract,
+            fields: baseContract.fields.filter((f) => f.from === "prompt" || f.media === "image" || pendingImport.enabledKeys.has(f.key)),
+            bindings: (baseContract.bindings || []).map((b) => ({
+                ...b,
+                enabled: b.key === "prompt" || baseContract.fields.some((f) => f.key === b.key && f.media === "image") || pendingImport.enabledKeys.has(b.key),
+            })),
+        };
+        const nextModel: ChannelModel = {
+            name: slug,
+            label: cleanLabel,
+            capability: pendingImport.capability,
+            workflow: filteredContract,
+        };
+        const nextModels = [...savedModels.filter((m) => m.name !== slug), nextModel];
+        persistChannel(nextModels);
+        setPendingImport(null);
+        setExpanded(true);
+        message.success(`已导入工作流「${cleanLabel}」，现在可在画布节点中直接选用`);
+    }, [message, pendingImport, persistChannel, savedModels]);
 
-    if (!showExpanded) {
+    const handleDeleteWorkflow = useCallback(
+        (modelName: string) => {
+            const nextModels = savedModels.filter((m) => m.name !== modelName);
+            persistChannel(nextModels);
+            message.success("已移除工作流");
+        },
+        [message, persistChannel, savedModels],
+    );
+
+    const statusBadge = useMemo(() => {
+        if (probeResult?.ok) {
+            const gpu = probeResult.devices[0];
+            const gpuText = gpu ? `${gpu.name}${gpu.vramTotal ? ` (${formatVram(gpu.vramTotal)})` : ""}` : "";
+            return {
+                ok: true,
+                text: `已直连${probeResult.comfyVersion ? ` · v${probeResult.comfyVersion}` : ""}${gpuText ? ` · ${gpuText}` : ""}`,
+            };
+        }
+        if (probeResult && !probeResult.ok) {
+            return { ok: false, text: `未连通（${probeResult.error || "连接失败"}）` };
+        }
+        if (savedModels.length > 0) {
+            return { ok: true, text: `直连就绪 · 已导入 ${savedModels.length} 个工作流` };
+        }
+        return { ok: false, text: "可选 · 支持本机 / 局域网 / 云端 ComfyUI 直连" };
+    }, [probeResult, savedModels.length]);
+
+    const canCollapse = savedModels.length === 0;
+    const isCollapsed = canCollapse && !expanded;
+
+    if (isCollapsed) {
         return (
-            <section className="mt-6 rounded-[var(--r-lg)] border border-border/60 bg-[var(--surface-card)] px-4 py-3" aria-label={t("config.comfyui.title")}>
-                <button
-                    type="button"
-                    onClick={() => setExpanded(true)}
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 text-left"
-                >
-                    <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-                        <span className="text-sm font-medium text-foreground">{t("config.comfyui.title")}</span>
-                        <Tag color={statusColor}>{statusText}</Tag>
-                    </div>
-                    <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-                </button>
-            </section>
+            <button
+                type="button"
+                onClick={() => setExpanded(true)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border/70 bg-[var(--surface-card)]/60 px-4 py-3 text-left transition hover:bg-[var(--surface-card-hover)]/70"
+            >
+                <div className="flex min-w-0 items-center gap-2.5">
+                    <PlugZap className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="text-sm font-medium text-foreground">ComfyUI 原生直连</span>
+                    <span className="truncate text-xs text-muted-foreground">{statusBadge.text}</span>
+                </div>
+                <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+            </button>
         );
     }
 
     return (
-        <section className="surface-card mt-5 space-y-3 p-5" aria-label={t("config.comfyui.title")}>
-            <div className="flex items-center justify-between gap-3">
-                <div>
-                    <h2 className="text-base font-semibold">{t("config.comfyui.title")}</h2>
-                    <p className="mt-1 text-sm text-[var(--text-secondary)]">{t("config.comfyui.description")}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                    {availableRows.length === 0 && workflows.length === 0 ? (
-                        <Button type="text" size="small" onClick={() => setExpanded(false)} icon={<ChevronDown className="size-4 rotate-180" />} />
-                    ) : null}
-                    <Button
-                        disabled={busy}
-                        onClick={() => {
-                            pollCount.current = 0;
-                            void load();
-                        }}
-                    >
-                        {t("config.comfyui.refresh")}
-                    </Button>
-                    <Button
-                        type="primary"
-                        disabled={busy}
-                        onClick={() => {
-                            pollCount.current = 0;
-                            void load({ rescan: true });
-                        }}
-                    >
-                        {t("config.comfyui.rescan")}
-                    </Button>
-                </div>
-            </div>
-
-            <div className="flex items-center gap-2 text-sm">
-                <Tag color={statusColor}>{statusText}</Tag>
-                {health?.comfy?.url && <span className="text-[var(--text-secondary)]">ComfyUI: {health.comfy.url}</span>}
-            </div>
-
-            {error && <Alert type="error" showIcon message={error} />}
-
-            {phase === "gatewayDown" && <p className="text-sm text-[var(--text-secondary)]">{t("config.comfyui.gatewayHint")}</p>}
-            {phase === "comfyDown" && <p className="text-sm text-[var(--text-secondary)]">{t("config.comfyui.comfyHint")}</p>}
-            {phase === "readyEmpty" && (
-                <div className="space-y-2">
-                    <Alert type="warning" showIcon message={t("config.comfyui.emptyTitle")} description={t("config.comfyui.emptyDescription")} />
-                    {setup?.missing && (
-                        <p className="text-xs text-[var(--text-secondary)]">
-                            {t("config.comfyui.missingSummary", {
-                                models: setup.missing.models?.length || 0,
-                                nodes: setup.missing.nodes?.length || 0,
-                            })}
+        <section className="rounded-2xl border border-border/70 bg-[var(--surface-card)]/70 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-[var(--surface-sunken)] text-foreground">
+                        <PlugZap className="size-4" />
+                    </span>
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-foreground">ComfyUI 原生直连</span>
+                            <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[length:var(--fs-label)] font-medium ${
+                                    statusBadge.ok ? "bg-emerald-500/15 text-emerald-500" : "bg-[var(--surface-sunken)] text-muted-foreground"
+                                }`}
+                            >
+                                {statusBadge.ok ? <CheckCircle2 className="size-3" /> : <Cpu className="size-3" />}
+                                {statusBadge.text}
+                            </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                            直连任意本机、局域网或云端 ComfyUI 地址，拖入 PNG 原图或 API JSON 即可自动转为画布可用模型。
                         </p>
-                    )}
-                </div>
-            )}
-            {phase === "ready" && lastSyncedCount !== null && (
-                <p className="text-xs text-[var(--text-secondary)]">{t("config.comfyui.synced", { count: lastSyncedCount })}</p>
-            )}
-
-            {/* 我的工作流：导入用户自己的 ComfyUI API 工作流。 */}
-            <div className="space-y-2 border-t border-[var(--border-color)] pt-4">
-                <div className="flex items-center justify-between gap-3">
-                    <div>
-                        <h3 className="text-sm font-medium">{t("config.comfyWorkflow.title")}</h3>
-                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{t("config.comfyWorkflow.description")}</p>
                     </div>
-                    <Button type="primary" icon={<PlusOutlined />} disabled={busy} onClick={() => setImportOpen(true)}>
-                        {t("config.comfyWorkflow.addButton")}
-                    </Button>
                 </div>
-
-                {actionError && <Alert type="error" showIcon message={actionError} />}
-
-                {workflows.length > 0 ? (
-                    <ul className="divide-y divide-[var(--border-color)]">
-                        {workflows.map((workflow) => {
-                            const checking = workflow.availability?.checking === true;
-                            const ok = workflow.availability?.available === true;
-                            const isUserWorkflow = workflow.source?.kind === "json" || workflow.source?.kind === "path" || workflow.source?.kind === "url";
-                            return (
-                                <li key={workflow.id} className="space-y-1 py-2">
-                                    <div className="flex items-center gap-2">
-                                        <Tag color={checking ? "processing" : ok ? "success" : "default"}>
-                                            {checking ? t("config.comfyui.checking") : ok ? t("config.comfyui.available") : t("config.comfyui.unavailable")}
-                                        </Tag>
-                                        <span className="text-sm">{workflow.label || workflow.name}</span>
-                                        {workflow.draft && <Tag>待确认输入与输出</Tag>}
-                                        {workflow.type && <span className="text-xs text-[var(--text-secondary)]">({workflow.type})</span>}
-                                        <div className="ml-auto flex shrink-0 gap-1">
-                                            {isUserWorkflow && (
-                                                <>
-                                                    <Button type="link" size="small" icon={<EditOutlined />} onClick={() => setEditingId(workflow.id)}>
-                                                        {t("common.edit")}
-                                                    </Button>
-                                                    <Popconfirm title={t("config.comfyWorkflow.deleteConfirm")} onConfirm={() => void handleDelete(workflow.id)}>
-                                                        <Button type="link" size="small" danger icon={<DeleteOutlined />}>
-                                                            {t("common.delete")}
-                                                        </Button>
-                                                    </Popconfirm>
-                                                </>
-                                            )}
-                                            <Button type="link" size="small" onClick={() => void handleVisibility(workflow.id, workflow.enabled === false)}>
-                                                {workflow.enabled === false ? t("config.comfyWorkflow.show") : t("config.comfyWorkflow.hide")}
-                                            </Button>
-                                        </div>
-                                    </div>
-                                    {!ok && !checking && problemLines(workflow).length > 0 && (
-                                        <ul className="ml-1 list-disc space-y-0.5 pl-4 text-xs text-[var(--text-secondary)]">
-                                            {problemLines(workflow).map((line, index) => (
-                                                <li key={index}>{line}</li>
-                                            ))}
-                                        </ul>
-                                    )}
-                                </li>
-                            );
-                        })}
-                    </ul>
-                ) : (
-                    <p className="text-sm text-[var(--text-secondary)]">{t("config.comfyWorkflow.empty")}</p>
-                )}
+                {canCollapse ? (
+                    <Button type="text" size="small" onClick={() => setExpanded(false)}>
+                        收起
+                    </Button>
+                ) : null}
             </div>
 
-            <p className="text-xs text-[var(--text-secondary)]">{t("config.comfyui.footer")}</p>
+            {/* 连接地址与一键测活 */}
+            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_180px_auto]">
+                <Input
+                    value={baseUrlInput}
+                    onChange={(e) => setBaseUrlInput(e.target.value)}
+                    placeholder={DEFAULT_COMFYUI_BASE_URL}
+                    aria-label="ComfyUI 服务地址"
+                />
+                <Input.Password
+                    value={apiKeyInput}
+                    onChange={(e) => setApiKeyInput(e.target.value)}
+                    placeholder="认证 Token（本机可留空）"
+                    aria-label="ComfyUI 认证 Token"
+                />
+                <Button
+                    icon={<RefreshCw className={`size-3.5 ${probing ? "animate-spin" : ""}`} />}
+                    loading={probing}
+                    onClick={() => void handleTestConnection()}
+                >
+                    测试连接
+                </Button>
+            </div>
 
-            <ComfyWorkflowImport open={importOpen} onClose={() => setImportOpen(false)} onImported={(id) => { setImportOpen(false); setEditingId(id); afterWrite(); }} />
-            <ComfyWorkflowEditor id={editingId} open={editingId !== null} onClose={() => setEditingId(null)} onSaved={afterWrite} />
+            {/* PNG 原图 / API JSON 拖入导入区 */}
+            <div
+                onDragOver={(e) => {
+                    e.preventDefault();
+                    setDraggingFile(true);
+                }}
+                onDragLeave={() => setDraggingFile(false)}
+                onDrop={(e) => {
+                    e.preventDefault();
+                    setDraggingFile(false);
+                    void handleReadWorkflowFile(e.dataTransfer.files?.[0]);
+                }}
+                onClick={() => fileInputRef.current?.click()}
+                className={`mt-3.5 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 transition ${
+                    draggingFile
+                        ? "border-foreground/50 bg-[var(--surface-card-hover)]"
+                        : "border-border/80 bg-[var(--surface-sunken)]/50 hover:border-foreground/30 hover:bg-[var(--surface-sunken)]"
+                }`}
+            >
+                <div className="flex min-w-0 items-center gap-3">
+                    <FileUp className="size-4 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                        <div className="text-xs font-medium text-foreground">拖入 ComfyUI 生成的 PNG 原图 或 API 工作流 JSON</div>
+                        <div className="mt-0.5 text-[length:var(--fs-label)] text-muted-foreground">
+                            自动提取内嵌工作流并识别提示词、参考图槽位、宽高与采样参数
+                        </div>
+                    </div>
+                </div>
+                <Button size="small" type="default" onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}>
+                    选择文件
+                </Button>
+                <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".png,.json,image/png,application/json"
+                    className="hidden"
+                    onChange={(e) => {
+                        void handleReadWorkflowFile(e.target.files?.[0]);
+                        e.target.value = "";
+                    }}
+                />
+            </div>
+
+            {importError ? <Alert className="mt-3" type="warning" showIcon message={importError} closable onClose={() => setImportError("")} /> : null}
+
+            {/* 已导入的工作流列表 */}
+            {savedModels.length > 0 ? (
+                <div className="mt-4 overflow-hidden rounded-xl border border-border/60 divide-y divide-border/60">
+                    {savedModels.map((model) => {
+                        const fields = model.workflow?.fields || [];
+                        const imageSlots = fields.filter((f) => f.media === "image").length;
+                        const tunableCount = fields.filter((f) => !f.media && f.from !== "prompt").length;
+                        const healthCheck = model.workflow?.promptGraph && objectInfo ? inspectComfyWorkflow(model.workflow.promptGraph, { objectInfo }) : null;
+                        const hasMissing = Boolean(healthCheck && (healthCheck.missingNodes.length > 0 || healthCheck.missingModels.length > 0));
+                        return (
+                            <div key={model.name} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="truncate font-semibold text-foreground">{model.label || model.name}</span>
+                                        <span className="rounded-md bg-[var(--surface-sunken)] px-1.5 py-0.5 text-[length:var(--fs-label)] text-muted-foreground">
+                                            {capLabel(model.capability)}
+                                        </span>
+                                        {imageSlots > 0 ? (
+                                            <span className="text-[length:var(--fs-label)] text-muted-foreground">{imageSlots} 张参考图槽位</span>
+                                        ) : null}
+                                        {tunableCount > 0 ? (
+                                            <span className="text-[length:var(--fs-label)] text-muted-foreground">{tunableCount} 项可调参数</span>
+                                        ) : null}
+                                        {hasMissing ? (
+                                            <span className="inline-flex items-center gap-1 text-[length:var(--fs-label)] text-amber-500">
+                                                <TriangleAlert className="size-3" />
+                                                缺少 {healthCheck!.missingNodes.length} 节点 / {healthCheck!.missingModels.length} 模型
+                                            </span>
+                                        ) : healthCheck ? (
+                                            <span className="inline-flex items-center gap-1 text-[length:var(--fs-label)] text-emerald-500">
+                                                <CheckCircle2 className="size-3" />
+                                                依赖就绪
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                </div>
+                                <Popconfirm
+                                    title={`移除工作流「${model.label || model.name}」？`}
+                                    okText="移除"
+                                    cancelText="取消"
+                                    onConfirm={() => handleDeleteWorkflow(model.name)}
+                                >
+                                    <Button type="text" size="small" danger icon={<Trash2 className="size-3.5" />} aria-label="删除工作流" />
+                                </Popconfirm>
+                            </div>
+                        );
+                    })}
+                </div>
+            ) : null}
+
+            {/* 导入确认与参数勾选暴露弹窗 */}
+            <Modal
+                open={Boolean(pendingImport)}
+                title="导入 ComfyUI 工作流"
+                okText="保存并启用"
+                cancelText="取消"
+                onCancel={() => setPendingImport(null)}
+                onOk={handleConfirmImport}
+                destroyOnHidden
+            >
+                {pendingImport ? (
+                    <div className="space-y-4 pt-2 text-xs">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_120px]">
+                            <div>
+                                <div className="mb-1 text-muted-foreground">工作流显示名称</div>
+                                <Input
+                                    value={pendingImport.name}
+                                    onChange={(e) => setPendingImport({ ...pendingImport, name: e.target.value })}
+                                    placeholder="例如：Flux 写实人像"
+                                />
+                            </div>
+                            <div>
+                                <div className="mb-1 text-muted-foreground">节点类型</div>
+                                <Select<ComfyCapability>
+                                    className="w-full"
+                                    value={pendingImport.capability}
+                                    onChange={(value) => setPendingImport({ ...pendingImport, capability: value })}
+                                    options={[
+                                        { value: "image", label: "图片" },
+                                        { value: "video", label: "视频" },
+                                        { value: "audio", label: "音频" },
+                                    ]}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="rounded-xl bg-[var(--surface-sunken)] px-3 py-2.5 text-muted-foreground">
+                            来源：{pendingImport.source === "png-prompt" ? "PNG 原图内嵌工作流" : "API JSON 工作流"} · 共识别{" "}
+                            <span className="font-medium text-foreground">{pendingImport.inspection.requiredNodes.length}</span> 类节点、
+                            <span className="font-medium text-foreground">
+                                {pendingImport.inspection.contract.fields.filter((f) => f.media === "image").length}
+                            </span>{" "}
+                            个参考图输入口。
+                        </div>
+
+                        {pendingImport.inspection.missingNodes.length > 0 || pendingImport.inspection.missingModels.length > 0 ? (
+                            <Alert
+                                type="warning"
+                                showIcon
+                                message="当前 ComfyUI 服务缺少部分依赖"
+                                description={
+                                    <div className="space-y-1 text-xs">
+                                        {pendingImport.inspection.missingNodes.length > 0 ? (
+                                            <div>缺失节点：{pendingImport.inspection.missingNodes.join("、")}</div>
+                                        ) : null}
+                                        {pendingImport.inspection.missingModels.length > 0 ? (
+                                            <div>缺失模型：{pendingImport.inspection.missingModels.map((m) => m.modelName).join("、")}</div>
+                                        ) : null}
+                                    </div>
+                                }
+                            />
+                        ) : null}
+
+                        <div>
+                            <div className="mb-2 font-medium text-foreground">勾选需要在画布参数面板中暴露的选项</div>
+                            <div className="grid grid-cols-2 gap-2">
+                                {pendingImport.inspection.contract.fields
+                                    .filter((f) => f.from !== "prompt" && f.media !== "image")
+                                    .map((field) => {
+                                        const checked = pendingImport.enabledKeys.has(field.key);
+                                        return (
+                                            <Checkbox
+                                                key={field.key}
+                                                checked={checked}
+                                                onChange={(e) => {
+                                                    const next = new Set(pendingImport.enabledKeys);
+                                                    if (e.target.checked) next.add(field.key);
+                                                    else next.delete(field.key);
+                                                    setPendingImport({ ...pendingImport, enabledKeys: next });
+                                                }}
+                                            >
+                                                <span className="text-xs text-foreground">{field.label || field.key}</span>
+                                                {field.default !== undefined ? (
+                                                    <span className="ml-1 text-[length:var(--fs-label)] text-muted-foreground">({String(field.default)})</span>
+                                                ) : null}
+                                            </Checkbox>
+                                        );
+                                    })}
+                            </div>
+                        </div>
+                    </div>
+                ) : null}
+            </Modal>
         </section>
     );
 }

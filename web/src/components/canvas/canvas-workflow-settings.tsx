@@ -53,9 +53,11 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
             })}
             {fields.map((field) => (
                 <label key={field.key} className="block space-y-1 text-sm">
-                    <span>{t(`settingsPanels.workflow.fieldLabels.${field.key}`, { defaultValue: field.key })}</span>
-                    {field.type === "number" ? (
-                        <InputNumber className="!w-full" value={typeof values[field.key] === "number" ? values[field.key] as number : null} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : String(field.default)} onChange={(value) => update(field.key, value)} />
+                    <span>{t(`settingsPanels.workflow.fieldLabels.${field.key}`, { defaultValue: field.label || field.key })}</span>
+                    {field.options?.length ? (
+                        <Select showSearch allowClear className="w-full" placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : String(field.default)} value={values[field.key] === undefined ? undefined : String(values[field.key])} options={field.options.map((opt) => ({ value: opt, label: opt }))} onChange={(value) => update(field.key, value || undefined)} />
+                    ) : field.type === "number" || field.type === "integer" ? (
+                        <InputNumber className="!w-full" min={field.min} max={field.max} precision={field.type === "integer" ? 0 : undefined} value={typeof values[field.key] === "number" ? values[field.key] as number : null} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : String(field.default)} onChange={(value) => update(field.key, value)} />
                     ) : field.type === "boolean" ? (
                         <Select className="w-full" allowClear placeholder={t("settingsPanels.workflow.defaultValue")} value={values[field.key] === undefined ? undefined : String(values[field.key])} options={[{ value: "true", label: t("settingsPanels.workflow.enabled") }, { value: "false", label: t("settingsPanels.workflow.disabled") }]} onChange={(value) => update(field.key, value === undefined ? undefined : value === "true")} />
                     ) : (

@@ -377,7 +377,9 @@ pub fn run() {
             app.manage(ManagedCanvasAgent::default());
             app.manage(ManagedLocalGateway::default());
             ManagedCanvasAgent::spawn_in_background(app.handle().clone());
-            ManagedLocalGateway::spawn_in_background(app.handle().clone());
+            if std::env::var("INTX_LEGACY_COMFY_GATEWAY").ok().as_deref() == Some("1") {
+                ManagedLocalGateway::spawn_in_background(app.handle().clone());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![read_agent_config, check_comfy_connections, updater::download_and_install_update, secrets::load_channel_secrets, secrets::save_channel_secrets])

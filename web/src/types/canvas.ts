@@ -104,7 +104,7 @@ export type CanvasNodeMetadata = {
     colorGrade?: CanvasColorGrade;
     imageTaskId?: string;
     videoTaskId?: string;
-    videoTaskProvider?: "openai" | "gemini" | "runninghub" | "protocol";
+    videoTaskProvider?: "openai" | "gemini" | "runninghub" | "protocol" | "comfyui";
     groupId?: string;
     interactive?: boolean; // Plugin node interaction/move state; see CanvasNodeDefinition.interactionToggle.
 };

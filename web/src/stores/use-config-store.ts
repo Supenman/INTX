@@ -44,6 +44,8 @@ export type ModelChannel = {
 
 export type AiConfig = {
     workflowValues?: WorkflowValues;
+    comfyBaseUrl?: string;
+    comfyApiKey?: string;
     channelMode: "remote" | "local";
     baseUrl: string;
     apiKey: string;
@@ -179,7 +181,7 @@ type ConfigStore = {
     updateConfig: <K extends keyof AiConfig>(key: K, value: AiConfig[K]) => void;
     importChannelCredentials: (input: { baseUrl?: string | null; apiKey?: string | null }) => ChannelCredentialsImportResult;
     /** 用网关当前可用工作流同步内置本地渠道；没有可用工作流时移除该渠道。幂等，不动其他渠道。 */
-    syncLocalComfyChannel: (models: ChannelModel[]) => void;
+    syncLocalComfyChannel: (models: ChannelModel[], options?: { baseUrl?: string; apiKey?: string; proxyMode?: AiConfig["proxyMode"] }) => void;
     isAiConfigReady: (config: AiConfig, model: string) => boolean;
     openConfigDialog: (shouldPromptContinue?: boolean, tab?: ConfigTabKey) => void;
     setConfigDialogOpen: (isOpen: boolean) => void;
@@ -286,7 +288,7 @@ export const useConfigStore = create<ConfigStore>()(
                 if (result.config !== currentConfig) set({ config: result.config });
                 return { status: result.status, channelName: result.channelName };
             },
-            syncLocalComfyChannel: (models) => {
+            syncLocalComfyChannel: (models, options) => {
                 const currentConfig = get().config;
                 const existing = currentConfig.channels.find((channel) => channel.id === LOCAL_COMFY_CHANNEL_ID);
                 const others = currentConfig.channels.filter((channel) => channel.id !== LOCAL_COMFY_CHANNEL_ID);
@@ -298,17 +300,20 @@ export const useConfigStore = create<ConfigStore>()(
                     return;
                 }
 
+                const targetBaseUrl = (options?.baseUrl ?? currentConfig.comfyBaseUrl ?? "").trim() || LOCAL_COMFY_BASE_URL;
+                const targetApiKey = (options?.apiKey ?? currentConfig.comfyApiKey ?? "").trim() || LOCAL_COMFY_API_KEY;
+                const targetProxyMode = options?.proxyMode ?? "direct";
                 const channel = createModelChannel({
                     id: LOCAL_COMFY_CHANNEL_ID,
                     name: i18n.t("config.comfyui.channelName"),
-                    baseUrl: LOCAL_COMFY_BASE_URL,
-                    apiKey: LOCAL_COMFY_API_KEY,
+                    baseUrl: targetBaseUrl,
+                    apiKey: targetApiKey,
                     apiFormat: "openai",
-                    proxyMode: "direct",
+                    proxyMode: targetProxyMode,
                     models,
                 });
                 // 内容没变就不写，避免每次打开设置页都触发持久化与重渲染。
-                if (existing && sameChannelModels(existing, channel)) return;
+                if (existing && existing.baseUrl === channel.baseUrl && existing.apiKey === channel.apiKey && sameChannelModels(existing, channel)) return;
                 // 保留原顺序：已有就原位替换，没有就追加到末尾。
                 const nextChannels = existing ? currentConfig.channels.map((item) => (item.id === LOCAL_COMFY_CHANNEL_ID ? channel : item)) : [...others, channel];
                 set({ config: { ...currentConfig, channels: nextChannels } });

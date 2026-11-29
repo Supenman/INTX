@@ -4,7 +4,7 @@ import { readTaskOutcome } from '@/domain/task/outcome';
 import { evidenceStore } from './taskEvidence';
 import { browserTaskLog, commit, resumableTasks, retainTaskWriteFailure, TaskPersistenceError, type LoggedTask, type TaskLog } from './taskLog';
 
-export type VideoProvider = 'openai' | 'gemini' | 'plugin' | 'runninghub' | 'protocol';
+export type VideoProvider = 'openai' | 'gemini' | 'plugin' | 'runninghub' | 'protocol' | 'comfyui';
 export interface VideoTaskHandle { id: string; provider: VideoProvider; model: string }
 export interface VideoConfigView { model?: string; videoModel?: string; apiFormat?: string; size?: string; videoSeconds?: string; count?: string }
 export interface VideoTransport { submit(config: VideoConfigView, prompt: string, signal?: AbortSignal): Promise<VideoTaskHandle> }

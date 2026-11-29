@@ -1,0 +1,101 @@
+import type { ComfyPromptGraph, ComfyWorkflowContract, WorkflowValue } from "@/types/comfy-workflow";
+
+export type ComfyCompileInput = {
+    prompt?: string;
+    negative?: string;
+    width?: number;
+    height?: number;
+    /** 按顺序上传到 ComfyUI `input/` 后的服务端文件名列表。 */
+    uploadedImages?: string[];
+    /** 画布节点设置面板里用户调整的参数（workflowValues[model]）。 */
+    values?: Record<string, WorkflowValue>;
+    /** 可注入随机数生成器，便于单测确定性校验。 */
+    randomSeed?: () => number;
+};
+
+function defaultRandomSeed() {
+    return Math.floor(Math.random() * 900719925474099) + 1;
+}
+
+/**
+ * 将画布运行时输入（提示词、宽高、已上传参考图文件名、参数面板值）
+ * 注入 ComfyUI API 工作流节点图，返回可直接发往 `POST /prompt` 的纯 JSON 图。
+ */
+export function compileComfyPromptGraph(
+    contract: ComfyWorkflowContract,
+    input: ComfyCompileInput,
+): ComfyPromptGraph {
+    if (!contract.promptGraph) {
+        throw new Error("ComfyUI direct workflow contract is missing promptGraph");
+    }
+    const graph: ComfyPromptGraph = {};
+    for (const [nodeId, node] of Object.entries(contract.promptGraph)) {
+        graph[nodeId] = {
+            class_type: node.class_type,
+            inputs: { ...node.inputs },
+            ...(node._meta ? { _meta: { ...node._meta } } : {}),
+        };
+    }
+
+    const fieldByKey = new Map(contract.fields.map((field) => [field.key, field]));
+    const bindings = contract.bindings || [];
+    const values = input.values || {};
+    const uploadedImages = input.uploadedImages || [];
+    const seedFn = input.randomSeed || defaultRandomSeed;
+
+    let seedInjected = false;
+
+    for (const binding of bindings) {
+        if (binding.enabled === false) continue;
+        const targetNode = graph[binding.nodeId];
+        if (!targetNode) continue;
+        const field = fieldByKey.get(binding.key);
+
+        if (binding.key === "prompt" && typeof input.prompt === "string" && input.prompt.trim().length > 0) {
+            targetNode.inputs[binding.inputKey] = input.prompt;
+            continue;
+        }
+        if (binding.key === "negative" && typeof input.negative === "string") {
+            targetNode.inputs[binding.inputKey] = input.negative;
+            continue;
+        }
+        if (field?.media === "image") {
+            const idx = field.imageIndex ?? 0;
+            const filename = uploadedImages[idx];
+            if (filename) targetNode.inputs[binding.inputKey] = filename;
+            continue;
+        }
+
+        const override = values[binding.key];
+        if (override !== undefined && override !== "") {
+            if (binding.key === "seed") {
+                const numeric = Number(override);
+                targetNode.inputs[binding.inputKey] = Number.isFinite(numeric) && numeric > 0 ? numeric : seedFn();
+                seedInjected = true;
+            } else {
+                targetNode.inputs[binding.inputKey] = override;
+            }
+            continue;
+        }
+
+        if (binding.key === "width" && typeof input.width === "number" && input.width > 0) {
+            targetNode.inputs[binding.inputKey] = input.width;
+        } else if (binding.key === "height" && typeof input.height === "number" && input.height > 0) {
+            targetNode.inputs[binding.inputKey] = input.height;
+        } else if (binding.key === "seed") {
+            // 未指定固定种子时自动随机，避免连点生成反复出完全一样的图
+            targetNode.inputs[binding.inputKey] = seedFn();
+            seedInjected = true;
+        }
+    }
+
+    // 兜底：若工作流里有未绑定到 seed 字段的 KSampler，也在未显式固定种子时刷新随机种子
+    if (!seedInjected) {
+        for (const node of Object.values(graph)) {
+            if (typeof node.inputs.seed === "number") node.inputs.seed = seedFn();
+            else if (typeof node.inputs.noise_seed === "number") node.inputs.noise_seed = seedFn();
+        }
+    }
+
+    return graph;
+}

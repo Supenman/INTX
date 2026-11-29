@@ -8,7 +8,8 @@ import { clampVideoSeconds, computeVideoSize, inferVideoRatio } from "@/lib/medi
 import { getMediaBlob, resolveMediaUrl, uploadMediaFile, type UploadedFile } from "@/services/file-storage";
 import { imageToDataUrl } from "@/services/image-storage";
 import { isRunningHubEndpoint, RUNNINGHUB_ORIGIN, RUNNINGHUB_VIDU_MODEL } from "@/domain/provider/endpoints";
-import { boolConfig, buildApiUrl, modelOptionName, resolveModelRequestConfig, resolveModelScript, type AiConfig } from "@/stores/use-config-store";
+import { boolConfig, buildApiUrl, modelOptionName, modelWorkflowOf, resolveModelRequestConfig, resolveModelScript, type AiConfig } from "@/stores/use-config-store";
+import { fetchComfyViewBlob, pollDirectComfyHistory, submitDirectComfyVideoWorkflow } from "./comfyui-direct";
 import { runModelPlugin } from "./model-plugin";
 import { pollProtocolVideoTask, resolveActiveProtocolManifest, submitProtocolVideoTask } from "./protocol-executor";
 import { readApiErrorMessage } from "./provider-errors";
@@ -135,6 +136,12 @@ export async function createVideoGenerationTask(config: AiConfig, prompt: string
 async function createVideoGenerationTaskRaw(config: AiConfig, prompt: string, references: ReferenceImage[] = [], options?: VideoMediaOptions): Promise<VideoGenerationTask> {
     const selectedModel = (config.model || config.videoModel).trim();
     const requestConfig = resolveModelRequestConfig(config, selectedModel);
+    const directContract = modelWorkflowOf(config, selectedModel);
+    if (directContract?.direct && directContract.promptGraph) {
+        const refFiles = await Promise.all(references.map(async (image) => dataUrlToFile({ ...image, dataUrl: await imageToDataUrl(image, options) })));
+        const { promptId } = await submitDirectComfyVideoWorkflow({ baseUrl: requestConfig.baseUrl, apiKey: requestConfig.apiKey, proxyMode: requestConfig.proxyMode, contract: directContract, prompt, size: normalizeVideoSize(config.size, config.vquality) || undefined, referenceFiles: refFiles, values: config.workflowValues?.[selectedModel], signal: options?.signal });
+        return { id: promptId, provider: "comfyui", model: selectedModel };
+    }
     const script = resolveModelScript(config, selectedModel);
     if (script) return createPluginVideoTask(requestConfig, selectedModel, script, prompt, references, options);
     const protocol = resolveActiveProtocolManifest(requestConfig.protocolId);
@@ -171,6 +178,16 @@ export async function pollVideoGenerationTask(config: AiConfig, task: VideoGener
         const polled = await pollProtocolVideoTask(protocol, requestConfig, task.id, options?.signal);
         if (polled.status !== "completed") return polled;
         return { status: "completed", result: await videoResultFromUrl(polled.videoUrl, requestConfig, options) };
+    }
+    if (task.provider === "comfyui") {
+        const directContract = modelWorkflowOf(config, task.model);
+        const polled = await pollDirectComfyHistory(requestConfig.baseUrl, task.id, directContract?.outputNodes || [], { apiKey: requestConfig.apiKey, proxyMode: requestConfig.proxyMode, signal: options?.signal });
+        if (polled.status === "failed") return { status: "failed", error: polled.error || apiText("videoTaskQueryFailed") };
+        if (polled.status !== "completed") return { status: "pending" };
+        const target = polled.outputs.find((item) => item.mediaType === "video") || polled.outputs[0];
+        if (!target) return { status: "failed", error: apiText("noPlayableVideo") };
+        const blob = await fetchComfyViewBlob(requestConfig.baseUrl, target, { apiKey: requestConfig.apiKey, proxyMode: requestConfig.proxyMode, signal: options?.signal });
+        return { status: "completed", result: { blob, mimeType: blob.type || "video/mp4" } };
     }
     if (task.provider === "runninghub") return pollRunningHubVideoTask(requestConfig, task.id, options);
     if (task.provider === "gemini") return pollGeminiVideoTask(requestConfig, task, options);
