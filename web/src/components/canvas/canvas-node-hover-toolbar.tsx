@@ -219,7 +219,7 @@ export function CanvasNodeHoverToolbar({
         node: { kind: node.type, category: "source", hasAsset: Boolean(node.metadata?.content), busy: node.metadata?.status === "loading" },
     });
     const left = viewport.x + (node.position.x + node.width / 2) * viewport.k;
-    const top = viewport.y + node.position.y * viewport.k - 14;
+    const top = viewport.y + node.position.y * viewport.k - 36;
     const isImage = node.type === CanvasNodeType.Image;
     const isVideo = node.type === CanvasNodeType.Video;
     const isAudio = node.type === CanvasNodeType.Audio;

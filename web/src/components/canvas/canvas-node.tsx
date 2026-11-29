@@ -4,7 +4,7 @@ import { ChevronRight, FileText, Group, Image as ImageIcon, Lock, Music2, Pencil
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { isNativeMediaControlHit } from "@/lib/canvas/canvas-project-helpers";
-import { getNodeDefinition } from "@/lib/canvas/node-registry";
+import { getNodeDefinition, isBuiltinNodeType } from "@/lib/canvas/node-registry";
 import { buildNodeContext } from "@/lib/canvas/plugin-node-context";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { CanvasNodeErrorBoundary } from "@/components/layout/app-error-boundary";
@@ -318,7 +318,7 @@ export const CanvasNode = React.memo(function CanvasNode({
         >
             {data.type !== CanvasNodeType.Image && data.metadata?.versionLabel && onOpenVersions ? <button type="button" data-version-badge={data.metadata.versionLabel} title={`${t("canvas.node.versionBadge", { label: data.metadata.versionLabel })}${data.metadata.versionPrimary ? ` · ${t("canvas.node.versionBadgePrimary")}` : ""} · ${t("canvas.node.openVersions")}`} className="absolute left-2 top-2 z-[66] rounded-full border px-2 py-1 text-xs font-medium shadow-sm" style={{ background: data.metadata.versionPrimary ? theme.toolbar.activeBg : theme.toolbar.panel, borderColor: data.metadata.versionPrimary ? theme.node.activeStroke : theme.toolbar.border, color: data.metadata.versionPrimary ? theme.node.activeStroke : theme.node.text }} onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onOpenVersions(data); }}>{data.metadata.versionLabel}</button> : null}
             {(!referenceSelectionState || referenceSelectionState === "target") && (hasTitleIcon || isSelected || hovered || isEditingTitle) && (
-                <div data-canvas-node-control className="absolute bottom-full left-1 z-[65] mb-1" style={{ width: titleHeaderWidth, transform: `scale(${1 / Math.max(scale, 0.05)})`, transformOrigin: "left bottom" }} onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+                <div data-canvas-node-control={isEditingTitle ? "true" : undefined} className={`absolute bottom-full left-1 z-[65] mb-1 ${isEditingTitle ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ width: titleHeaderWidth, transform: `scale(${1 / Math.max(scale, 0.05)})`, transformOrigin: "left bottom" }} onPointerDown={(event) => { if (isEditingTitle || (event.target instanceof Element && event.target.closest(".canvas-node-title-edit-icon"))) { event.stopPropagation(); return; } if (!referenceSelectionState) onPointerDown(event, data.id); }}>
                     {isEditingTitle ? (
                         <input
                             ref={titleInputRef}
@@ -344,10 +344,10 @@ export const CanvasNode = React.memo(function CanvasNode({
                             title={t("canvas.node.renameHint")}
                             onClick={(event) => {
                                 event.stopPropagation();
-                                if (data.type === CanvasNodeType.Image && event.detail !== 0 && !(event.target instanceof Element && event.target.closest(".canvas-node-title-edit-icon"))) return;
+                                if (event.detail !== 0 && !(event.target instanceof Element && event.target.closest(".canvas-node-title-edit-icon"))) return;
                                 setIsEditingTitle(true);
                             }}
-                            onDoubleClick={data.type === CanvasNodeType.Image ? (event) => { event.stopPropagation(); setIsEditingTitle(true); } : undefined}
+                            onDoubleClick={(event) => { event.stopPropagation(); setIsEditingTitle(true); }}
                         >
                             {TitleIcon ? <TitleIcon aria-hidden className="size-3.5 shrink-0" /> : null}
                             {!TitleIcon && definition?.icon ? <span aria-hidden className="grid size-3.5 shrink-0 place-items-center [&_svg]:size-3.5">{definition.icon}</span> : null}
@@ -369,10 +369,12 @@ export const CanvasNode = React.memo(function CanvasNode({
                 }}
                 onPointerDown={(event) => {
                     const target = event.target instanceof Element ? event.target : null;
-                    if (target?.closest("[data-canvas-node-control],[data-canvas-node-resize],button,input,textarea,select,[contenteditable='true'],[data-canvas-no-zoom]") || isNativeMediaControlHit(target, event.clientY)) {
+                    const isUnselectedPluginTextarea = !isSelected && !isBuiltinNodeType(data.type) && Boolean(target?.closest("textarea")) && !target?.closest("[data-canvas-node-control],[data-canvas-node-resize],button,input,select");
+                    if (!isUnselectedPluginTextarea && (target?.closest("[data-canvas-node-control],[data-canvas-node-resize],button,input,textarea,select,[contenteditable='true'],[data-canvas-no-zoom]") || isNativeMediaControlHit(target, event.clientY))) {
                         event.stopPropagation();
                         return;
                     }
+                    if (isUnselectedPluginTextarea) event.preventDefault();
                     if (!referenceSelectionState) onPointerDown(event, data.id);
                     else if (event.button === 0 && referenceSelectionState === "available") {
                         event.stopPropagation();

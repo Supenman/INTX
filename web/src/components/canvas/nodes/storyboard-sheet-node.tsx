@@ -205,15 +205,13 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
 
     const renderBody = (isModal: boolean) => (
         <div
-            data-canvas-no-zoom
-            onPointerDown={(e) => e.stopPropagation()}
             onWheel={(e) => e.stopPropagation()}
             className={`flex h-full w-full flex-col overflow-hidden text-xs ${isModal ? "h-[74vh]" : ""}`}
             style={{ background: ctx.theme.node.panel, color: ctx.theme.node.text }}
         >
-            {/* 顶部栏 */}
+            {/* 顶部栏（非全屏态可按住直接拖动整个分镜节点） */}
             <div
-                className="flex shrink-0 items-center justify-between gap-2 border-b px-3.5 py-2.5"
+                className={`flex shrink-0 items-center justify-between gap-2 border-b px-3.5 py-2.5 ${isModal ? "" : "cursor-grab active:cursor-grabbing"}`}
                 style={{ borderColor: ctx.theme.toolbar.border }}
             >
                 <div className="flex min-w-0 items-center gap-2">
@@ -269,6 +267,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                 </div>
             </div>
 
+            <div data-canvas-no-zoom onPointerDown={(e) => e.stopPropagation()} className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* 四阶段流程条 */}
             <div
                 className="flex shrink-0 items-center justify-center gap-2 border-b px-4 py-2"
@@ -545,6 +544,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                         {sheet.splitMode === "auto" ? "AI 拆镜" : "拆为分镜"}
                     </Button>
                 </div>
+            </div>
             </div>
         </div>
     );
