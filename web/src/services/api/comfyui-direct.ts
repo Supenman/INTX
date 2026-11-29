@@ -5,6 +5,7 @@
  * 无需常驻 8190 Node 网关，支持一键测活、`/object_info` 节点与模型体检、
  * 参考图上传、`/prompt` 提交、WebSocket `/ws` 实时步数进度（自动降级轮询）以及 `/interrupt` 显存中断。
  */
+import { runtime } from "@/lib/runtime/capabilities";
 import { createProviderTransport } from "./provider-transport";
 import type { AiConfig } from "@/stores/use-config-store";
 type ProxyMode = AiConfig["proxyMode"];
@@ -55,9 +56,12 @@ export function normalizeComfyBaseUrl(raw?: string): string {
     return trimmed.replace(/\/v1$/i, "");
 }
 
-function authHeaders(apiKey?: string, contentType?: string): Record<string, string> {
+function authHeaders(apiKey?: string, contentType?: string, origin?: string): Record<string, string> {
     const headers: Record<string, string> = {};
     if (contentType) headers["Content-Type"] = contentType;
+    // 桌面端 tauri-plugin-http 默认会带 WebView 的 Origin (http://tauri.localhost)，触发新版 ComfyUI origin_only_middleware 返回 403；
+    // 显式将 Origin 对齐为目标 ComfyUI 服务地址（需 Cargo.toml 开启 unsafe-headers）。
+    if (runtime === "desktop" && origin) headers.Origin = origin;
     const key = (apiKey || "").trim();
     if (key && key !== "local" && key !== "none") {
         headers.Authorization = key.toLowerCase().startsWith("bearer ") ? key : `Bearer ${key}`;
@@ -77,7 +81,7 @@ export async function probeComfyServer(baseUrl: string, opts?: ComfyRequestOpts)
         const response = await transport.request({
             method: "GET",
             url: `${origin}/system_stats`,
-            headers: authHeaders(opts?.apiKey),
+            headers: authHeaders(opts?.apiKey, undefined, origin),
             timeoutMs: opts?.timeoutMs ?? 6000,
             signal: opts?.signal,
         });
@@ -122,7 +126,7 @@ export async function fetchComfyObjectInfo(baseUrl: string, opts?: ComfyRequestO
     const response = await transport.request({
         method: "GET",
         url: `${origin}/object_info`,
-        headers: authHeaders(opts?.apiKey),
+        headers: authHeaders(opts?.apiKey, undefined, origin),
         timeoutMs: opts?.timeoutMs ?? 15_000,
         signal: opts?.signal,
     });
@@ -141,7 +145,7 @@ export async function uploadComfyImage(baseUrl: string, file: File, opts?: Comfy
     const response = await transport.request({
         method: "POST",
         url: `${origin}/upload/image`,
-        headers: authHeaders(opts?.apiKey),
+        headers: authHeaders(opts?.apiKey, undefined, origin),
         body: form,
         timeoutMs: opts?.timeoutMs ?? 30_000,
         signal: opts?.signal,
@@ -160,7 +164,7 @@ export async function interruptComfyServer(baseUrl: string, opts?: ComfyRequestO
         await transport.request({
             method: "POST",
             url: `${origin}/interrupt`,
-            headers: authHeaders(opts?.apiKey, "application/json"),
+            headers: authHeaders(opts?.apiKey, "application/json", origin),
             body: "{}",
             timeoutMs: 4000,
         });
@@ -181,7 +185,7 @@ export async function submitDirectComfyPrompt(
     const response = await transport.request({
         method: "POST",
         url: `${origin}/prompt`,
-        headers: authHeaders(opts?.apiKey, "application/json"),
+        headers: authHeaders(opts?.apiKey, "application/json", origin),
         body: JSON.stringify({ prompt: graph, client_id: clientId }),
         timeoutMs: opts?.timeoutMs ?? 30_000,
         signal: opts?.signal,
@@ -249,7 +253,7 @@ export async function pollDirectComfyHistory(
     const response = await transport.request({
         method: "GET",
         url: `${origin}/history/${encodeURIComponent(promptId)}`,
-        headers: authHeaders(opts?.apiKey),
+        headers: authHeaders(opts?.apiKey, undefined, origin),
         timeoutMs: opts?.timeoutMs ?? 15_000,
         signal: opts?.signal,
     });
@@ -284,7 +288,7 @@ export async function fetchComfyViewBlob(baseUrl: string, output: ComfyOutputFil
     return transport.blob({
         method: "GET",
         url: `${origin}/view?${params.toString()}`,
-        headers: authHeaders(opts?.apiKey),
+        headers: authHeaders(opts?.apiKey, undefined, origin),
         timeoutMs: opts?.timeoutMs ?? 60_000,
         signal: opts?.signal,
     });

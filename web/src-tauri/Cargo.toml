@@ -19,7 +19,7 @@ tauri-build = { version = "2.7.4", features = [] }
 tauri = { version = "2.12.5", features = [] }
 # 桌面 WebView 同样执行 CORS 预检，ModelScope 的 X-ModelScope-Async-Mode
 # 不在其允许头里，直连必被拦。厂商请求改走 Rust 侧（reqwest），彻底绕开跨域。
-tauri-plugin-http = "2.5.0"
+tauri-plugin-http = { version = "2.5.0", features = ["unsafe-headers"] }
 # M2.5-③ 原生另存为：系统保存对话框 + 写盘。dialog 选中的路径会在运行时
 # 自动进入 fs scope（见 tauri-plugin-dialog 的 save 命令），所以 capabilities
 # 里只给命令权限、不静态放开整个磁盘。
