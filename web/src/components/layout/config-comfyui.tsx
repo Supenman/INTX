@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, App, Button, Checkbox, Input, Modal, Popconfirm, Select } from "antd";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, ChevronDown, Cpu, FileUp, KeyRound, Pencil, PlugZap, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, Cpu, ExternalLink, FileUp, KeyRound, Pencil, PlugZap, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 
 import { extractComfyWorkflowFromPng, parseComfyWorkflowJson } from "@/domain/comfyui/png-workflow";
+import { openNativeComfyWindow } from "@/lib/comfyui/native-window";
+import { useComfySyncStore } from "@/stores/use-comfy-sync-store";
 import { inspectComfyWorkflow, type ComfyCapability, type ComfyInspectionResult } from "@/domain/comfyui/workflow-inspector";
 import {
     DEFAULT_COMFYUI_BASE_URL,
@@ -66,6 +68,7 @@ export function ConfigComfyUI() {
     const config = useConfigStore((state) => state.config);
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const syncLocalComfyChannel = useConfigStore((state) => state.syncLocalComfyChannel);
+    const syncActive = useComfySyncStore((state) => state.syncActive);
 
     const comfyChannel = useMemo(
         () => config.channels.find((ch) => ch.id === LOCAL_COMFY_CHANNEL_ID),
@@ -316,6 +319,12 @@ export function ConfigComfyUI() {
                     {t("config.comfyuiDirect.testConnection")}
                 </Button>
                 <Button
+                    icon={<ExternalLink className="size-3.5" />}
+                    onClick={() => void openNativeComfyWindow(baseUrlInput).catch((err) => message.error(err instanceof Error ? err.message : String(err)))}
+                >
+                    {t("config.comfyuiDirect.openNativeWindow")}
+                </Button>
+                <Button
                     type="text"
                     icon={<KeyRound className="size-3.5" />}
                     onClick={() => setShowAdvancedAuth((v) => !v)}
@@ -380,6 +389,7 @@ export function ConfigComfyUI() {
                 />
             </div>
 
+            {syncActive ? <div className="mt-2.5 flex items-center gap-1.5 text-[length:var(--fs-label)] text-emerald-500"><span className="size-1.5 rounded-full bg-emerald-500" /><span>{t("config.comfyuiDirect.syncActiveLabel")}</span></div> : null}
             {importError ? <Alert className="mt-3" type="warning" showIcon message={importError} closable onClose={() => setImportError("")} /> : null}
 
             {/* 已导入的工作流列表 */}

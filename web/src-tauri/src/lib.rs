@@ -364,6 +364,32 @@ fn find_local_gateway_dir(app: &tauri::AppHandle) -> Option<std::path::PathBuf> 
     candidates.into_iter().find(|dir| dir.join("src").join("server.js").is_file())
 }
 
+
+/// 打开或聚焦独立的原生 ComfyUI 桌面窗口，保留 100% 原生节点连线、自定义插件与 Manager 体验。
+#[tauri::command]
+fn open_comfy_window(app: tauri::AppHandle, url: String, title: Option<String>) -> Result<(), String> {
+    let trimmed = url.trim().to_string();
+    let parsed = tauri::Url::parse(&trimmed).map_err(|e| format!("无效的 ComfyUI 地址: {e}"))?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err("仅支持 http 或 https 协议的 ComfyUI 地址".to_string());
+    }
+    if let Some(existing) = app.get_webview_window("comfyui-native") {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+    let win_title = title.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "ComfyUI Native".to_string());
+    tauri::WebviewWindowBuilder::new(&app, "comfyui-native", tauri::WebviewUrl::External(parsed))
+        .title(win_title)
+        .inner_size(1280.0, 840.0)
+        .min_inner_size(900.0, 600.0)
+        .resizable(true)
+        .build()
+        .map_err(|e| format!("无法打开原生 ComfyUI 窗口: {e}"))?;
+    Ok(())
+}
+
 fn ensure_loopback_no_proxy() {
     let required = ["127.0.0.1", "localhost", "::1"];
     for key in ["NO_PROXY", "no_proxy"] {
@@ -405,7 +431,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![read_agent_config, check_comfy_connections, updater::download_and_install_update, secrets::load_channel_secrets, secrets::save_channel_secrets])
+        .invoke_handler(tauri::generate_handler![read_agent_config, check_comfy_connections, open_comfy_window, updater::download_and_install_update, secrets::load_channel_secrets, secrets::save_channel_secrets])
         .build(tauri::generate_context!())
         .expect("启动 INTX 窗口失败")
         .run(|app, event| {

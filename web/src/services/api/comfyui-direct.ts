@@ -82,6 +82,19 @@ function authHeaders(apiKey?: string, contentType?: string, origin?: string): Re
     return headers;
 }
 
+
+const intxPromptIds = new Set<string>();
+function trackIntxPromptId(promptId: string) {
+    intxPromptIds.add(promptId);
+    if (intxPromptIds.size > 200) {
+        const first = intxPromptIds.values().next().value;
+        if (first) intxPromptIds.delete(first);
+    }
+}
+export function isIntxSubmittedComfyPrompt(promptId: string): boolean {
+    return intxPromptIds.has(promptId);
+}
+
 function makeClientId(): string {
     return `intx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -217,6 +230,7 @@ export async function submitDirectComfyPrompt(
             : errObj?.message || errObj?.details || (payload.node_errors && Object.keys(payload.node_errors).length ? `节点校验失败：${Object.keys(payload.node_errors).join(", ")}` : "") || `ComfyUI /prompt failed (${response.status})`;
         throw new Error(msg);
     }
+    trackIntxPromptId(payload.prompt_id);
     return { promptId: payload.prompt_id };
 }
 
@@ -602,4 +616,103 @@ export async function executeDirectComfyAudioWorkflow(params: {
     } finally {
         params.signal?.removeEventListener("abort", onAbort);
     }
+}
+
+
+export type ComfyExternalExecutionResult = {
+    promptId: string;
+    graph?: ComfyPromptGraph;
+    outputs: Array<{ file: ComfyOutputFile; dataUrl: string }>;
+};
+
+/** 监听原生 ComfyUI 窗口触发的外部生成任务（忽略 INTX 自身提交的任务），完成后拉取节点图与成品。 */
+export function subscribeComfyExternalExecutions(
+    baseUrl: string,
+    opts: ComfyRequestOpts & {
+        onCompleted: (result: ComfyExternalExecutionResult) => void;
+        onStatusChange?: (connected: boolean) => void;
+    },
+): () => void {
+    if (typeof WebSocket === "undefined" || hasCustomAuthToken(opts.apiKey)) {
+        opts.onStatusChange?.(false);
+        return () => {};
+    }
+    const origin = normalizeComfyBaseUrl(baseUrl);
+    const clientId = makeClientId();
+    const seenPrompts = new Set<string>();
+    let ws: WebSocket | null = null;
+    let closed = false;
+
+    const handlePromptFinished = async (promptId: string) => {
+        if (closed || !promptId || isIntxSubmittedComfyPrompt(promptId) || seenPrompts.has(promptId)) return;
+        seenPrompts.add(promptId);
+        try {
+            const transport = createProviderTransport(opts.proxyMode ?? "direct");
+            const response = await transport.request({
+                method: "GET",
+                url: `${origin}/history/${encodeURIComponent(promptId)}`,
+                headers: authHeaders(opts.apiKey, undefined, origin),
+                timeoutMs: 15_000,
+            });
+            if (!response.ok) return;
+            const history = (await response.json()) as Record<string, { prompt?: unknown[]; outputs?: Record<string, unknown> }>;
+            const entry = history[promptId];
+            if (!entry) return;
+            const rawOutputs = collectOutputsFromHistoryEntry(entry as Record<string, unknown>, []);
+            const mediaOutputs = rawOutputs.filter((o) => o.mediaType === "image" || o.mediaType === "video");
+            if (!mediaOutputs.length) return;
+
+            const graphCandidate = Array.isArray(entry.prompt) ? entry.prompt[2] : undefined;
+            const graph = graphCandidate && typeof graphCandidate === "object" ? (graphCandidate as ComfyPromptGraph) : undefined;
+            const outputs: Array<{ file: ComfyOutputFile; dataUrl: string }> = [];
+            for (const file of mediaOutputs.slice(0, 4)) {
+                const blob = await fetchComfyViewBlob(origin, file, opts);
+                outputs.push({ file, dataUrl: await blobToDataUrl(blob) });
+            }
+            if (!closed && outputs.length > 0) {
+                opts.onCompleted({ promptId, graph, outputs });
+            }
+        } catch {
+            // ignore transient sync fetch error
+        }
+    };
+
+    try {
+        const wsUrl = `${origin.replace(/^http/i, "ws")}/ws?clientId=${encodeURIComponent(clientId)}`;
+        ws = new WebSocket(wsUrl);
+        ws.onopen = () => opts.onStatusChange?.(true);
+        ws.onclose = () => opts.onStatusChange?.(false);
+        ws.onerror = () => opts.onStatusChange?.(false);
+        ws.onmessage = (event) => {
+            if (typeof event.data !== "string") return;
+            try {
+                const msg = JSON.parse(event.data) as { type?: string; data?: Record<string, unknown> };
+                const data = msg.data || {};
+                const promptId = typeof data.prompt_id === "string" ? data.prompt_id : "";
+                if (!promptId) return;
+                if (msg.type === "executed" || (msg.type === "executing" && data.node === null) || msg.type === "execution_success") {
+                    void handlePromptFinished(promptId);
+                }
+            } catch {
+                // ignore malformed WS frames
+            }
+        };
+    } catch {
+        opts.onStatusChange?.(false);
+    }
+
+    return () => {
+        closed = true;
+        if (!ws) return;
+        try {
+            ws.onopen = null;
+            ws.onclose = null;
+            ws.onerror = null;
+            ws.onmessage = null;
+            ws.close();
+        } catch {
+            // ignore
+        }
+        ws = null;
+    };
 }

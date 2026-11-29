@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Input, InputNumber, Select, Tooltip } from "antd";
-import { Dices, RefreshCw, Settings2 } from "lucide-react";
+import { Dices, ExternalLink, RefreshCw, Settings2 } from "lucide-react";
+import { openNativeComfyWindow } from "@/lib/comfyui/native-window";
 import { useTranslation } from "react-i18next";
 import { resolvePopoverPosition } from "@/lib/canvas/popover-position";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
@@ -79,16 +80,28 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
             <div className="flex items-start justify-between gap-2">
                 <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>{t("settingsPanels.workflow.hint")}</p>
                 {isDirectComfy ? (
-                    <Tooltip title={t("config.comfyui.refresh")}>
-                        <button
-                            type="button"
-                            onClick={() => void handleRefreshObjectInfo()}
-                            aria-label={t("config.comfyui.refresh")}
-                            className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
-                        >
-                            <RefreshCw className={`size-3.5 ${refreshingInfo ? "animate-spin" : ""}`} />
-                        </button>
-                    </Tooltip>
+                    <div className="flex shrink-0 items-center gap-1">
+                        <Tooltip title={t("config.comfyuiDirect.openNativeEdit")}>
+                            <button
+                                type="button"
+                                onClick={() => void openNativeComfyWindow(comfyBaseUrl)}
+                                aria-label={t("config.comfyuiDirect.openNativeEdit")}
+                                className="grid size-6 cursor-pointer place-items-center rounded-md opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
+                            >
+                                <ExternalLink className="size-3.5" />
+                            </button>
+                        </Tooltip>
+                        <Tooltip title={t("config.comfyui.refresh")}>
+                            <button
+                                type="button"
+                                onClick={() => void handleRefreshObjectInfo()}
+                                aria-label={t("config.comfyui.refresh")}
+                                className="grid size-6 cursor-pointer place-items-center rounded-md opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
+                            >
+                                <RefreshCw className={`size-3.5 ${refreshingInfo ? "animate-spin" : ""}`} />
+                            </button>
+                        </Tooltip>
+                    </div>
                 ) : null}
             </div>
             {workflow?.fields.filter((field) => field.media).map((field) => {

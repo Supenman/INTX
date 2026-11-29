@@ -79,7 +79,8 @@ import { createStoryboardShotGraph } from "@/lib/canvas/storyboard";
 import { applyNodeConfigPatch, audioMetadata, buildAudioGenerationMetadata, buildImageGenerationMetadata, createCanvasNode, imageMetadata, videoMetadata } from "@/lib/canvas/canvas-node-factory";
 import { applyGroupSelection, applyUngroupSelection, canGroupSelectedNodes, canUngroupSelectedNodes, collectGroupMemberNodes, findContainingGroupId, findGroupDropTarget, computeResetViewport, fitViewportForNodes, focusViewportForNode, getConnectionTargetAnchor, getGroupWrapRect, nodeBounds, normalizeConnection, placeAssetNodes, revealNodesInViewport, snapNodesIntoGroup, warnConnectionRejected } from "@/lib/canvas/canvas-node-geometry";
 import { createDragSnap, moveDraggedNodes, snapCanvasOffsetToGrid, type DragGuides } from "@/lib/canvas/canvas-drag-snap";
-import { alignNodes, distributeNodes, type AlignAxis, type DistributeAxis } from "@/lib/canvas/canvas-align"; import { reconnectCanvasConnection } from "@/lib/canvas/canvas-reconnect"; import { applyGeneratedVideo, measureFocusFrame } from "@/lib/canvas/canvas-project-helpers"; import { CanvasActiveTaskPill } from "@/components/canvas/canvas-active-task-pill"; import { CanvasFocusModeBar } from "@/components/canvas/canvas-focus-mode-bar";
+import { alignNodes, distributeNodes, type AlignAxis, type DistributeAxis } from "@/lib/canvas/canvas-align"; import { reconnectCanvasConnection } from "@/lib/canvas/canvas-reconnect"; import { applyGeneratedVideo, measureFocusFrame } from "@/lib/canvas/canvas-project-helpers"; import { CanvasActiveTaskPill } from "@/components/canvas/canvas-active-task-pill";
+import { ComfySyncBridge } from "@/components/canvas/comfyui-sync-bridge"; import { CanvasFocusModeBar } from "@/components/canvas/canvas-focus-mode-bar";
 import { CanvasNodeSearchLayer } from "@/components/canvas/canvas-node-search-modal";
 import {
     audioExtension,
@@ -2794,6 +2795,7 @@ function InfiniteCanvasPage() {
                     />
                 ) : null}
 
+                <ComfySyncBridge onInsertOutput={(item) => handleAssetInsert(item.kind === "video" ? { kind: "video", url: item.dataUrl, title: item.title } : { kind: "image", dataUrl: item.dataUrl, title: item.title })} />
                 <input ref={workflowInputRef} type="file" accept=".zip" className="hidden" onChange={(event) => void importWorkflow(event)} />
                 <CanvasAddMediaModal open={Boolean(addMediaTarget)} replacingNode={Boolean(addMediaTarget?.nodeId)} onConfirm={handleAddMediaConfirm} onClose={() => setAddMediaTarget(null)} />
 
