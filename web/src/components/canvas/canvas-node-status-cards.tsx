@@ -114,8 +114,6 @@ export function CanvasNodeErrorCard({
     return (
         <div
             className="flex w-full max-w-[280px] flex-col items-center gap-2.5 px-4 py-3 text-center"
-            onPointerDown={(event) => event.stopPropagation()}
-            onMouseDown={(event) => event.stopPropagation()}
         >
             <div className="flex items-center gap-1.5 text-xs font-medium text-destructive">
                 <AlertCircle aria-hidden className="size-4 shrink-0" />
