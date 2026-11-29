@@ -226,145 +226,6 @@ fn child_log_file(app: &tauri::AppHandle, name: &str) -> Option<std::fs::File> {
         .ok()
 }
 
-/// 本地 ComfyUI 网关：把 ComfyUI 的节点协议翻译成 OpenAI 兼容接口，
-/// INTX 只需按普通 OpenAI 渠道连它。随 INTX 启动、退出时回收。
-#[derive(Default)]
-pub(crate) struct ManagedLocalGateway {
-    child: std::sync::Mutex<Option<std::process::Child>>,
-    stopped: std::sync::atomic::AtomicBool,
-}
-
-const LOCAL_GATEWAY_URL: &str = "http://127.0.0.1:8190";
-
-#[derive(serde::Serialize)]
-struct ComfyConnectionStatus {
-    comfy: bool,
-    gateway: bool,
-}
-
-#[tauri::command]
-fn check_comfy_connections() -> ComfyConnectionStatus {
-    ComfyConnectionStatus {
-        comfy: agent_is_listening("http://127.0.0.1:8188"),
-        gateway: agent_is_listening(LOCAL_GATEWAY_URL),
-    }
-}
-
-impl ManagedLocalGateway {
-    fn spawn_in_background(app: tauri::AppHandle) {
-        std::thread::spawn(move || {
-            let Some(mut child) = Self::launch_child(&app) else { return };
-            if let Some(state) = app.try_state::<Self>() {
-                if state.stopped.load(std::sync::atomic::Ordering::SeqCst) {
-                    kill_child_process(&mut child);
-                    return;
-                }
-                if let Ok(mut guard) = state.child.lock() {
-                    if state.stopped.load(std::sync::atomic::Ordering::SeqCst) {
-                        drop(guard);
-                        kill_child_process(&mut child);
-                        return;
-                    }
-                    *guard = Some(child);
-                }
-            } else {
-                kill_child_process(&mut child);
-            }
-        });
-    }
-
-    fn launch_child(app: &tauri::AppHandle) -> Option<std::process::Child> {
-        launch_log(app, "[gateway] start() begin");
-        // 已在运行（用户自己起的，或上次的残留）→ 接管，不重复拉起，退出时也不归我们关
-        if agent_is_listening(LOCAL_GATEWAY_URL) {
-            launch_log(app, "[gateway] port 8190 already listening, adopt");
-            return None;
-        }
-        let Some(gateway_dir) = find_local_gateway_dir(app).map(plain_path) else {
-            launch_log(app, "[gateway] gateway_dir not found");
-            return None;
-        };
-        launch_log(app, &format!("[gateway] gateway_dir={}", gateway_dir.display()));
-        let Ok(data_dir) = app.path().app_local_data_dir() else {
-            launch_log(app, "[gateway] app_local_data_dir failed");
-            return None;
-        };
-        let data_dir = plain_path(data_dir);
-        let entry = gateway_dir.join("src").join("server.js");
-        if !entry.is_file() {
-            launch_log(app, &format!("[gateway] entry missing: {}", entry.display()));
-            return None;
-        }
-        // 优先复用随包 Node，开发模式回退到系统 PATH。
-        let node_name = if cfg!(windows) { "node.exe" } else { "node" };
-        let runtime = find_agent_runtime(app).map(plain_path);
-        launch_log(app, &format!("[gateway] runtime={:?}", runtime.as_ref().map(|p| p.display().to_string())));
-        let node = runtime
-            .as_ref()
-            .map(|runtime| runtime.join("node").join(node_name))
-            .filter(|path| path.is_file())
-            .unwrap_or_else(|| node_name.into());
-        launch_log(app, &format!("[gateway] node={} is_file={}", node.display(), node.is_file()));
-        let out = child_log_file(app, "gateway-stdout.log");
-        let err = child_log_file(app, "gateway-stderr.log");
-        let mut command = std::process::Command::new(&node);
-        command
-            .arg(&entry)
-            .current_dir(&gateway_dir)
-            .env("PORT", "8190")
-            .env("HOST", "127.0.0.1")
-            .env("COMFY_URL", "http://127.0.0.1:8188")
-            .env("DATA_DIR", data_dir.join("comfyui-gateway"))
-            .env("WORKFLOW_DIR", data_dir.join("comfyui-gateway").join("workflows"))
-            .env("LEGACY_WORKFLOW_DIR", gateway_dir.join("workflows"))
-            .env("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
-            // 随包节点由网关启动器首次安装；我们直连网关，不需要它再动 ComfyUI
-            .env("DISABLE_NODE_BOOTSTRAP", "1")
-            .stdin(std::process::Stdio::null());
-        if let Some(f) = out { command.stdout(std::process::Stdio::from(f)); }
-        if let Some(f) = err { command.stderr(std::process::Stdio::from(f)); }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x08000000);
-        }
-        match command.spawn() {
-            Ok(child) => {
-                launch_log(app, &format!("[gateway] spawned pid={} (async)", child.id()));
-                Some(child)
-            }
-            Err(e) => {
-                launch_log(app, &format!("[gateway] spawn FAILED: {}", e));
-                None
-            }
-        }
-    }
-
-    pub(crate) fn stop(&self) {
-        self.stopped.store(true, std::sync::atomic::Ordering::SeqCst);
-        let Ok(mut process) = self.child.lock() else { return };
-        let Some(mut child) = process.take() else { return };
-        kill_child_process(&mut child);
-    }
-}
-
-/// 找到随应用资源打包的网关目录。
-fn find_local_gateway_dir(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
-    let mut candidates = Vec::new();
-    if let Ok(resources) = app.path().resource_dir() {
-        candidates.push(resources.join("comfyui-gateway"));
-        candidates.push(resources.join("resources").join("comfyui-gateway"));
-    }
-    if let Ok(executable) = std::env::current_exe() {
-        if let Some(parent) = executable.parent() {
-            candidates.push(parent.join("comfyui-gateway"));
-            candidates.push(parent.join("resources").join("comfyui-gateway"));
-        }
-    }
-    candidates.into_iter().find(|dir| dir.join("src").join("server.js").is_file())
-}
-
-
 /// 打开或聚焦独立的原生 ComfyUI 桌面窗口，保留 100% 原生节点连线、自定义插件与 Manager 体验。
 /// 必须使用 `async fn`：在 Windows WebView2 下，同步 command 里调用 WebviewWindowBuilder::build()
 /// 会死锁主线程，导致新窗口纯白且后续 Tauri IPC 请求全部卡死。
@@ -429,23 +290,16 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .setup(|app| {
             app.manage(ManagedCanvasAgent::default());
-            app.manage(ManagedLocalGateway::default());
             ManagedCanvasAgent::spawn_in_background(app.handle().clone());
-            if std::env::var("INTX_LEGACY_COMFY_GATEWAY").ok().as_deref() == Some("1") {
-                ManagedLocalGateway::spawn_in_background(app.handle().clone());
-            }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![read_agent_config, check_comfy_connections, open_comfy_window, updater::download_and_install_update, secrets::load_channel_secrets, secrets::save_channel_secrets])
+        .invoke_handler(tauri::generate_handler![read_agent_config, open_comfy_window, updater::download_and_install_update, secrets::load_channel_secrets, secrets::save_channel_secrets])
         .build(tauri::generate_context!())
         .expect("启动 INTX 窗口失败")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 if let Some(agent) = app.try_state::<ManagedCanvasAgent>() {
                     agent.stop();
-                }
-                if let Some(gateway) = app.try_state::<ManagedLocalGateway>() {
-                    gateway.stop();
                 }
             }
         });
