@@ -302,7 +302,7 @@ export function AppConfigPanel({
                                     </div>
 
                                     <div className="divide-y divide-border/40">
-                                        {config.channels.map((channel) => {
+                                        {config.channels.filter((channel) => channel.id !== LOCAL_COMFY_CHANNEL_ID).map((channel) => {
                                             const isBuiltInComfy = channel.id === LOCAL_COMFY_CHANNEL_ID;
                                             const diag = diagnoseChannel(channel);
                                             const capSummary = (["image", "video", "text", "audio"] as const)

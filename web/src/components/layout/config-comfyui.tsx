@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, App, Button, Checkbox, Input, Modal, Popconfirm, Select } from "antd";
-import { CheckCircle2, ChevronDown, Cpu, FileUp, Pencil, PlugZap, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, Cpu, FileUp, KeyRound, Pencil, PlugZap, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 
 import { extractComfyWorkflowFromPng, parseComfyWorkflowJson } from "@/domain/comfyui/png-workflow";
 import { inspectComfyWorkflow, type ComfyCapability, type ComfyInspectionResult } from "@/domain/comfyui/workflow-inspector";
@@ -48,6 +48,21 @@ function parseErrorText(code: string): string {
     return "JSON 解析失败，请检查文件是否完整。";
 }
 
+function toSavedModel(item: PendingImport): ChannelModel {
+    const cleanLabel = item.name.trim() || "ComfyUI 工作流";
+    const slug = item.editingSlug || `comfy-${cleanLabel.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, "-").replace(/^-|-$/g, "") || Date.now().toString(36)}`;
+    const baseContract = item.inspection.contract;
+    const filteredContract: ComfyWorkflowContract = {
+        ...baseContract,
+        fields: baseContract.fields.filter((f) => f.from === "prompt" || f.media === "image" || item.enabledKeys.has(f.key)),
+        bindings: (baseContract.bindings || []).map((b) => ({
+            ...b,
+            enabled: b.key === "prompt" || baseContract.fields.some((f) => f.key === b.key && f.media === "image") || item.enabledKeys.has(b.key),
+        })),
+    };
+    return { name: slug, label: cleanLabel, capability: item.capability, workflow: filteredContract };
+}
+
 export function ConfigComfyUI() {
     const { message } = App.useApp();
     const config = useConfigStore((state) => state.config);
@@ -64,14 +79,18 @@ export function ConfigComfyUI() {
         () => config.comfyBaseUrl?.trim() || (comfyChannel?.baseUrl && !comfyChannel.baseUrl.includes(":8190") ? comfyChannel.baseUrl : DEFAULT_COMFYUI_BASE_URL),
     );
     const [apiKeyInput, setApiKeyInput] = useState(() => config.comfyApiKey || "");
+    const [showAdvancedAuth, setShowAdvancedAuth] = useState(() => Boolean((config.comfyApiKey || "").trim()));
     const [expanded, setExpanded] = useState(() => savedModels.length > 0);
     const [probing, setProbing] = useState(false);
     const [probeResult, setProbeResult] = useState<ComfyServerProbeResult | null>(null);
     const [objectInfo, setObjectInfo] = useState<Record<string, unknown> | undefined>(undefined);
     const [draggingFile, setDraggingFile] = useState(false);
     const [importError, setImportError] = useState("");
-    const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+    const [importQueue, setImportQueue] = useState<PendingImport[]>([]);
+    const autoProbedRef = useRef(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const pendingImport = importQueue[0] ?? null;
 
     const persistChannel = useCallback(
         (models: ChannelModel[], urlOverride?: string, keyOverride?: string) => {
@@ -84,91 +103,102 @@ export function ConfigComfyUI() {
         [apiKeyInput, baseUrlInput, syncLocalComfyChannel, updateConfig],
     );
 
-    const handleTestConnection = useCallback(async () => {
-        const normalizedUrl = normalizeComfyBaseUrl(baseUrlInput);
-        setBaseUrlInput(normalizedUrl);
-        setProbing(true);
-        setImportError("");
-        try {
-            const result = await probeComfyServer(normalizedUrl, { apiKey: apiKeyInput, proxyMode: "direct" });
-            setProbeResult(result);
-            if (result.ok) {
-                updateConfig("comfyBaseUrl", normalizedUrl);
-                updateConfig("comfyApiKey", apiKeyInput.trim());
-                if (savedModels.length > 0) {
-                    syncLocalComfyChannel(savedModels, { baseUrl: normalizedUrl, apiKey: apiKeyInput.trim() || "local", proxyMode: "direct" });
-                }
-                const info = await fetchComfyObjectInfo(normalizedUrl, { apiKey: apiKeyInput, proxyMode: "direct" }).catch(() => undefined);
-                setObjectInfo(info);
-                message.success("ComfyUI 连接成功");
-            } else {
-                message.error(`连接失败：${result.error || "请确认 ComfyUI 已启动"}`);
-            }
-        } finally {
-            setProbing(false);
-        }
-    }, [apiKeyInput, baseUrlInput, message, savedModels, syncLocalComfyChannel, updateConfig]);
-
-    const handleReadWorkflowFile = useCallback(
-        async (file: File | undefined) => {
-            if (!file) return;
-            setImportError("");
-            const lower = file.name.toLowerCase();
+    const runProbe = useCallback(
+        async (silent: boolean) => {
+            const normalizedUrl = normalizeComfyBaseUrl(baseUrlInput);
+            if (!silent) setBaseUrlInput(normalizedUrl);
+            setProbing(true);
+            if (!silent) setImportError("");
             try {
-                let parsed;
-                if (lower.endsWith(".png") || file.type === "image/png") {
-                    const buffer = await file.arrayBuffer();
-                    parsed = extractComfyWorkflowFromPng(new Uint8Array(buffer));
-                } else {
-                    const text = await file.text();
-                    parsed = parseComfyWorkflowJson(text, "api-json");
+                const result = await probeComfyServer(normalizedUrl, { apiKey: apiKeyInput, proxyMode: "direct" });
+                setProbeResult(result);
+                if (result.ok) {
+                    updateConfig("comfyBaseUrl", normalizedUrl);
+                    updateConfig("comfyApiKey", apiKeyInput.trim());
+                    if (savedModels.length > 0) {
+                        syncLocalComfyChannel(savedModels, { baseUrl: normalizedUrl, apiKey: apiKeyInput.trim() || "local", proxyMode: "direct" });
+                    }
+                    const info = await fetchComfyObjectInfo(normalizedUrl, { apiKey: apiKeyInput, proxyMode: "direct" }).catch(() => undefined);
+                    setObjectInfo(info);
+                    if (!silent) message.success("ComfyUI 连接成功");
+                } else if (!silent) {
+                    message.error(`连接失败：${result.error || "请确认 ComfyUI 已启动"}`);
                 }
-                if (!parsed.ok) {
-                    setImportError(parseErrorText(parsed.code));
-                    return;
-                }
-                const inspection = inspectComfyWorkflow(parsed.graph, { objectInfo });
-                const defaultName = file.name.replace(/\.(png|json)$/i, "").trim() || "ComfyUI 工作流";
-                setPendingImport({
-                    fileName: file.name,
-                    name: defaultName,
-                    capability: inspection.capability,
-                    source: parsed.source,
-                    inspection,
-                    enabledKeys: new Set(inspection.contract.fields.map((f) => f.key)),
-                });
-            } catch (error) {
-                setImportError(error instanceof Error ? error.message : String(error));
+            } finally {
+                setProbing(false);
             }
+        },
+        [apiKeyInput, baseUrlInput, message, savedModels, syncLocalComfyChannel, updateConfig],
+    );
+
+    // 展开面板时自动静默测活一次，免去手动点「测试连接」
+    useEffect(() => {
+        if (!expanded || autoProbedRef.current) return;
+        autoProbedRef.current = true;
+        void runProbe(true);
+    }, [expanded, runProbe]);
+
+    const handleReadWorkflowFiles = useCallback(
+        async (fileList: FileList | File[] | null | undefined) => {
+            const files = Array.from(fileList || []);
+            if (!files.length) return;
+            setImportError("");
+            const queued: PendingImport[] = [];
+            const errors: string[] = [];
+            for (const file of files) {
+                const lower = file.name.toLowerCase();
+                try {
+                    const parsed =
+                        lower.endsWith(".png") || file.type === "image/png"
+                            ? extractComfyWorkflowFromPng(new Uint8Array(await file.arrayBuffer()))
+                            : parseComfyWorkflowJson(await file.text(), "api-json");
+                    if (!parsed.ok) {
+                        errors.push(`${file.name}：${parseErrorText(parsed.code)}`);
+                        continue;
+                    }
+                    const inspection = inspectComfyWorkflow(parsed.graph, { objectInfo });
+                    const defaultName = file.name.replace(/\.(png|json)$/i, "").trim() || "ComfyUI 工作流";
+                    queued.push({
+                        fileName: file.name,
+                        name: defaultName,
+                        capability: inspection.capability,
+                        source: parsed.source,
+                        inspection,
+                        enabledKeys: new Set(inspection.contract.fields.map((f) => f.key)),
+                    });
+                } catch (error) {
+                    errors.push(`${file.name}：${error instanceof Error ? error.message : String(error)}`);
+                }
+            }
+            if (errors.length) setImportError(errors.join("；"));
+            if (queued.length) setImportQueue((prev) => [...prev, ...queued]);
         },
         [objectInfo],
     );
 
     const handleConfirmImport = useCallback(() => {
         if (!pendingImport) return;
-        const cleanLabel = pendingImport.name.trim() || "ComfyUI 工作流";
-        const slug = pendingImport.editingSlug || `comfy-${cleanLabel.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, "-").replace(/^-|-$/g, "") || Date.now().toString(36)}`;
-        const baseContract = pendingImport.inspection.contract;
-        const filteredContract: ComfyWorkflowContract = {
-            ...baseContract,
-            fields: baseContract.fields.filter((f) => f.from === "prompt" || f.media === "image" || pendingImport.enabledKeys.has(f.key)),
-            bindings: (baseContract.bindings || []).map((b) => ({
-                ...b,
-                enabled: b.key === "prompt" || baseContract.fields.some((f) => f.key === b.key && f.media === "image") || pendingImport.enabledKeys.has(b.key),
-            })),
-        };
-        const nextModel: ChannelModel = {
-            name: slug,
-            label: cleanLabel,
-            capability: pendingImport.capability,
-            workflow: filteredContract,
-        };
-        const nextModels = [...savedModels.filter((m) => m.name !== slug), nextModel];
+        const nextModel = toSavedModel(pendingImport);
+        const nextModels = [...savedModels.filter((m) => m.name !== nextModel.name), nextModel];
         persistChannel(nextModels);
-        setPendingImport(null);
+        setImportQueue((prev) => prev.slice(1));
         setExpanded(true);
-        message.success(`已导入工作流「${cleanLabel}」，现在可在画布节点中直接选用`);
+        message.success(`已保存工作流「${nextModel.label || nextModel.name}」，现在可在画布节点中直接选用`);
     }, [message, pendingImport, persistChannel, savedModels]);
+
+    const handleConfirmAllQueued = useCallback(() => {
+        if (!importQueue.length) return;
+        const bySlug = new Map(savedModels.map((m) => [m.name, m]));
+        for (const item of importQueue) {
+            const model = toSavedModel(item);
+            bySlug.set(model.name, model);
+        }
+        persistChannel(Array.from(bySlug.values()));
+        const count = importQueue.length;
+        setImportQueue([]);
+        setExpanded(true);
+        message.success(`已批量导入 ${count} 个 ComfyUI 工作流`);
+    }, [importQueue, message, persistChannel, savedModels]);
 
     const handleEditWorkflow = useCallback(
         (model: ChannelModel) => {
@@ -178,15 +208,17 @@ export function ConfigComfyUI() {
             }
             const inspection = inspectComfyWorkflow(model.workflow.promptGraph, { objectInfo });
             const existingKeys = new Set((model.workflow.fields || []).map((f) => f.key));
-            setPendingImport({
-                editingSlug: model.name,
-                fileName: model.label || model.name,
-                name: model.label || model.name,
-                capability: (model.capability === "video" || model.capability === "audio" ? model.capability : "image"),
-                source: "api-json",
-                inspection,
-                enabledKeys: existingKeys,
-            });
+            setImportQueue([
+                {
+                    editingSlug: model.name,
+                    fileName: model.label || model.name,
+                    name: model.label || model.name,
+                    capability: model.capability === "video" || model.capability === "audio" ? model.capability : "image",
+                    source: "api-json",
+                    inspection,
+                    enabledKeys: existingKeys,
+                },
+            ]);
         },
         [message, objectInfo],
     );
@@ -269,30 +301,43 @@ export function ConfigComfyUI() {
                 ) : null}
             </div>
 
-            {/* 连接地址与一键测活 */}
-            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_180px_auto]">
+            {/* 连接地址与一键测活（远程鉴权 Token 收在折叠高级项里） */}
+            <div className="mt-4 flex flex-wrap items-center gap-2">
                 <Input
+                    className="min-w-52 flex-1"
                     value={baseUrlInput}
                     onChange={(e) => setBaseUrlInput(e.target.value)}
                     placeholder={DEFAULT_COMFYUI_BASE_URL}
                     aria-label="ComfyUI 服务地址"
                 />
-                <Input.Password
-                    value={apiKeyInput}
-                    onChange={(e) => setApiKeyInput(e.target.value)}
-                    placeholder="认证 Token（本机可留空）"
-                    aria-label="ComfyUI 认证 Token"
-                />
                 <Button
                     icon={<RefreshCw className={`size-3.5 ${probing ? "animate-spin" : ""}`} />}
                     loading={probing}
-                    onClick={() => void handleTestConnection()}
+                    onClick={() => void runProbe(false)}
                 >
                     测试连接
                 </Button>
+                <Button
+                    type="text"
+                    icon={<KeyRound className="size-3.5" />}
+                    onClick={() => setShowAdvancedAuth((v) => !v)}
+                >
+                    {showAdvancedAuth ? "收起认证" : "远程认证"}
+                </Button>
             </div>
 
-            {/* PNG 原图 / API JSON 拖入导入区 */}
+            {showAdvancedAuth ? (
+                <div className="mt-2.5 flex items-center gap-2">
+                    <Input.Password
+                        value={apiKeyInput}
+                        onChange={(e) => setApiKeyInput(e.target.value)}
+                        placeholder="远程 / 反代 ComfyUI 所需的 Bearer Token（本机免密留空即可）"
+                        aria-label="ComfyUI 认证 Token"
+                    />
+                </div>
+            ) : null}
+
+            {/* PNG 原图 / API JSON 批量拖入导入区 */}
             <div
                 onDragOver={(e) => {
                     e.preventDefault();
@@ -302,7 +347,7 @@ export function ConfigComfyUI() {
                 onDrop={(e) => {
                     e.preventDefault();
                     setDraggingFile(false);
-                    void handleReadWorkflowFile(e.dataTransfer.files?.[0]);
+                    void handleReadWorkflowFiles(e.dataTransfer.files);
                 }}
                 onClick={() => fileInputRef.current?.click()}
                 className={`mt-3.5 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 transition ${
@@ -314,7 +359,7 @@ export function ConfigComfyUI() {
                 <div className="flex min-w-0 items-center gap-3">
                     <FileUp className="size-4 shrink-0 text-muted-foreground" />
                     <div className="min-w-0">
-                        <div className="text-xs font-medium text-foreground">拖入 ComfyUI 生成的 PNG 原图 或 API 工作流 JSON</div>
+                        <div className="text-xs font-medium text-foreground">拖入一个或多个 ComfyUI PNG 原图 / API 工作流 JSON</div>
                         <div className="mt-0.5 text-[length:var(--fs-label)] text-muted-foreground">
                             自动提取内嵌工作流并识别提示词、参考图槽位、宽高与采样参数
                         </div>
@@ -326,10 +371,11 @@ export function ConfigComfyUI() {
                 <input
                     ref={fileInputRef}
                     type="file"
+                    multiple
                     accept=".png,.json,image/png,application/json"
                     className="hidden"
                     onChange={(e) => {
-                        void handleReadWorkflowFile(e.target.files?.[0]);
+                        void handleReadWorkflowFiles(e.target.files);
                         e.target.value = "";
                     }}
                 />
@@ -377,10 +423,10 @@ export function ConfigComfyUI() {
                                     <Button type="text" size="small" icon={<Pencil className="size-3.5" />} aria-label="编辑工作流参数" onClick={() => handleEditWorkflow(model)} />
                                     <Popconfirm
                                         title={`移除工作流「${model.label || model.name}」？`}
-                                    okText="移除"
-                                    cancelText="取消"
-                                    onConfirm={() => handleDeleteWorkflow(model.name)}
-                                >
+                                        okText="移除"
+                                        cancelText="取消"
+                                        onConfirm={() => handleDeleteWorkflow(model.name)}
+                                    >
                                         <Button type="text" size="small" danger icon={<Trash2 className="size-3.5" />} aria-label="删除工作流" />
                                     </Popconfirm>
                                 </div>
@@ -390,14 +436,30 @@ export function ConfigComfyUI() {
                 </div>
             ) : null}
 
-            {/* 导入确认与参数勾选暴露弹窗 */}
+            {/* 导入确认与参数勾选暴露弹窗（支持多文件队列与一键全部导入） */}
             <Modal
                 open={Boolean(pendingImport)}
-                title={pendingImport?.editingSlug ? "编辑 ComfyUI 工作流" : "导入 ComfyUI 工作流"}
-                okText="保存并启用"
-                cancelText="取消"
-                onCancel={() => setPendingImport(null)}
-                onOk={handleConfirmImport}
+                title={
+                    pendingImport?.editingSlug
+                        ? "编辑 ComfyUI 工作流"
+                        : importQueue.length > 1
+                          ? `导入 ComfyUI 工作流（剩余 ${importQueue.length} 个）`
+                          : "导入 ComfyUI 工作流"
+                }
+                onCancel={() => setImportQueue([])}
+                footer={
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                        <Button onClick={() => setImportQueue((prev) => prev.slice(1))}>
+                            {importQueue.length > 1 ? "跳过当前" : "取消"}
+                        </Button>
+                        {importQueue.length > 1 ? (
+                            <Button onClick={handleConfirmAllQueued}>全部按默认导入 ({importQueue.length})</Button>
+                        ) : null}
+                        <Button type="primary" onClick={handleConfirmImport}>
+                            保存并启用
+                        </Button>
+                    </div>
+                }
                 destroyOnHidden
             >
                 {pendingImport ? (
@@ -407,7 +469,9 @@ export function ConfigComfyUI() {
                                 <div className="mb-1 text-muted-foreground">工作流显示名称</div>
                                 <Input
                                     value={pendingImport.name}
-                                    onChange={(e) => setPendingImport({ ...pendingImport, name: e.target.value })}
+                                    onChange={(e) =>
+                                        setImportQueue((prev) => prev.map((item, idx) => (idx === 0 ? { ...item, name: e.target.value } : item)))
+                                    }
                                     placeholder="例如：Flux 写实人像"
                                 />
                             </div>
@@ -416,7 +480,9 @@ export function ConfigComfyUI() {
                                 <Select<ComfyCapability>
                                     className="w-full"
                                     value={pendingImport.capability}
-                                    onChange={(value) => setPendingImport({ ...pendingImport, capability: value })}
+                                    onChange={(value) =>
+                                        setImportQueue((prev) => prev.map((item, idx) => (idx === 0 ? { ...item, capability: value } : item)))
+                                    }
                                     options={[
                                         { value: "image", label: "图片" },
                                         { value: "video", label: "视频" },
@@ -468,7 +534,7 @@ export function ConfigComfyUI() {
                                                     const next = new Set(pendingImport.enabledKeys);
                                                     if (e.target.checked) next.add(field.key);
                                                     else next.delete(field.key);
-                                                    setPendingImport({ ...pendingImport, enabledKeys: next });
+                                                    setImportQueue((prev) => prev.map((item, idx) => (idx === 0 ? { ...item, enabledKeys: next } : item)));
                                                 }}
                                             >
                                                 <span className="text-xs text-foreground">{field.label || field.key}</span>
