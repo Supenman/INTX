@@ -1,3 +1,4 @@
+import { createAgentEventStream } from "@/lib/agent/agent-reconnect";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Tooltip } from "antd";
 import dayjs from "dayjs";
@@ -271,43 +272,41 @@ export function OpencodeAgentPanel() {
                     if (isCurrent()) addEventLog(rt("conversationSyncFailed"), error);
                 });
         };
-        const source = new EventSource(`${endpoint}/events?token=${encodeURIComponent(token)}&clientId=${encodeURIComponent(clientId)}`);
-        source.addEventListener("hello", (event) => {
-            if (!isCurrent()) return;
-            const hello = parseEventData<{ protocolVersion?: number }>(event);
-            if (hello?.protocolVersion !== AGENT_PROTOCOL_VERSION) {
-                const text = rt("agentOutdated");
-                source.close();
+        return createAgentEventStream({
+            url: `${endpoint}/events?token=${encodeURIComponent(token)}&clientId=${encodeURIComponent(clientId)}`,
+            isDesktop: isDesktopApp(),
+            onHello: (event, close) => {
+                if (!isCurrent()) return;
+                const hello = parseEventData<{ protocolVersion?: number }>(event);
+                if (hello?.protocolVersion !== AGENT_PROTOCOL_VERSION) {
+                    const text = rt("agentOutdated");
+                    close();
+                    connectedRef.current = false;
+                    setAgentState({ enabled: false, connected: false, waiting: false, sending: false, activity: rt("restartRequired"), connectError: text });
+                    addEventLog(rt("versionMismatch"), text, hello);
+                    message.error(text);
+                    return;
+                }
+                connectedRef.current = true;
+                setAgentState({ connected: true, connectError: "", sending: false, waiting: false, activity: rt("connected") });
+                void postState(endpoint, token, clientId, canvasContextRef.current?.snapshot || null);
+                if (document.visibilityState === "visible" && document.hasFocus()) void activateAgentClient(endpoint, token, clientId);
+                useAgentSkillStore.getState().reset();
+                void loadThreads(true);
+            },
+            onAgentEvent: (event) => {
+                const data = parseEventData<AgentEventPayload>(event);
+                if (data) enqueue(() => { if (isCurrentThreadEvent(data)) handleAgentEvent(data); });
+            },
+            onRetrying: (attempt, max) => {
                 connectedRef.current = false;
-                setAgentState({ enabled: false, connected: false, waiting: false, sending: false, activity: rt("restartRequired"), connectError: text });
-                addEventLog(rt("versionMismatch"), text, hello);
-                message.error(text);
-                return;
-            }
-            connectedRef.current = true;
-            setAgentState({ connected: true, connectError: "", sending: false, waiting: false, activity: rt("connected") });
-            void postState(endpoint, token, clientId, canvasContextRef.current?.snapshot || null);
-            if (document.visibilityState === "visible" && document.hasFocus()) void activateAgentClient(endpoint, token, clientId);
-            useAgentSkillStore.getState().reset();
-            void loadThreads(true);
+                setAgentState({ connected: false, waiting: false, sending: false, connectError: "", activity: rt("reconnectingAttempt", { attempt, max }) });
+            },
+            onExhausted: () => {
+                connectedRef.current = false;
+                setAgentState({ enabled: false, connected: false, waiting: false, sending: false, activity: rt("connectionFailed"), connectError: rt("connectionFailedDescription") });
+            },
         });
-        source.addEventListener("agent_event", (event) => {
-            const data = parseEventData<AgentEventPayload>(event);
-            if (data)
-                enqueue(() => {
-                    if (isCurrentThreadEvent(data)) handleAgentEvent(data);
-                });
-        });
-        source.onerror = () => {
-            // 连上之后的断线交给浏览器自动重连；一直没握手成功才算连接失败。
-            if (disposed || connectedRef.current) return;
-            source.close();
-            setAgentState({ enabled: false, connected: false, waiting: false, sending: false, activity: rt("connectionFailed"), connectError: rt("connectionFailedDescription") });
-        };
-        return () => {
-            disposed = true;
-            source.close();
-        };
     }, [addEventLog, clientReady, enabled, endpoint, handleAgentEvent, loadThreads, message, setAgentState, token]);
 
     // 连上后先同步 INTX 已配文本渠道与代理设置（保留 opencode 自带免费模型），再拉取可用模型列表。
@@ -437,13 +436,16 @@ export function OpencodeAgentPanel() {
     };
 
     const stopTurn = async () => {
-        if (!connected || (!sending && !waiting)) return;
+        if (!sending && !waiting) return;
         setAgentState({ activity: rt("stopping") });
         try {
-            await interruptOpencodeTurn(endpoint, token);
-            addEventLog(rt("stopTask"), rt("taskStopped"));
+            if (connected) {
+                await interruptOpencodeTurn(endpoint, token);
+                addEventLog(rt("stopTask"), rt("taskStopped"));
+            }
+            setAgentState({ sending: false, waiting: false, activeTurnId: "", activity: rt("taskStopped") });
         } catch (error) {
-            setAgentState({ activity: rt("stopFailed") });
+            setAgentState({ sending: false, waiting: false, activeTurnId: "", activity: rt("stopFailed") });
             addEventLog(rt("stopFailed"), error);
         }
     };

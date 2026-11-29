@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type Dispatch, type MutableR
 
 import i18n from "@/i18n";
 import { useAgentStore } from "@/stores/use-agent-store";
+import { popAgentUndoSnapshot, pushAgentUndoSnapshot } from "@/lib/agent/agent-undo-stack";
 import { applyCanvasAgentOps, type CanvasAgentOp, type CanvasAgentSnapshot } from "@/lib/canvas/canvas-agent-ops";
 import { confirmedOps, executableOps, planAgentOps, type AgentPermissionMode, type AgentPlanVerdict } from "@/lib/canvas/agent-permissions";
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
@@ -61,7 +62,7 @@ export function useAgentBridge(params: AgentBridgeParams) {
         onAgentPlanPending,
     } = params;
     const setAgentCanvasContext = useAgentStore((state) => state.setCanvasContext);
-    const [agentUndoSnapshot, setAgentUndoSnapshot] = useState<CanvasAgentSnapshot | null>(null);
+    const [agentUndoStack, setAgentUndoStack] = useState<CanvasAgentSnapshot[]>([]);
     const projectTitle = title || i18n.t("canvas.project.untitled");
 
     const agentSnapshot = useMemo<CanvasAgentSnapshot>(() => ({ projectId, title: projectTitle, nodes, connections, selectedNodeIds: Array.from(selectedNodeIds), viewport }), [connections, projectTitle, nodes, projectId, selectedNodeIds, viewport]);
@@ -89,7 +90,7 @@ export function useAgentBridge(params: AgentBridgeParams) {
             connectionsRef.current = next.connections;
             selectedNodeIdsRef.current = new Set(next.selectedNodeIds);
             viewportRef.current = next.viewport;
-            setAgentUndoSnapshot(before);
+            setAgentUndoStack((prev) => pushAgentUndoSnapshot(prev, before));
             setNodes(next.nodes);
             setConnections(next.connections);
             setSelectedNodeIds(new Set(next.selectedNodeIds));
@@ -133,25 +134,26 @@ export function useAgentBridge(params: AgentBridgeParams) {
         [agentPermission, commitAgentOps, currentSnapshot, onAgentPlanPending],
     );
     const undoAgentOps = useCallback(() => {
-        if (!agentUndoSnapshot) return null;
-        nodesRef.current = agentUndoSnapshot.nodes;
-        connectionsRef.current = agentUndoSnapshot.connections;
-        selectedNodeIdsRef.current = new Set(agentUndoSnapshot.selectedNodeIds);
-        viewportRef.current = agentUndoSnapshot.viewport;
-        setNodes(agentUndoSnapshot.nodes);
-        setConnections(agentUndoSnapshot.connections);
-        setSelectedNodeIds(new Set(agentUndoSnapshot.selectedNodeIds));
+        const { snapshot, rest } = popAgentUndoSnapshot(agentUndoStack);
+        if (!snapshot) return null;
+        nodesRef.current = snapshot.nodes;
+        connectionsRef.current = snapshot.connections;
+        selectedNodeIdsRef.current = new Set(snapshot.selectedNodeIds);
+        viewportRef.current = snapshot.viewport;
+        setNodes(snapshot.nodes);
+        setConnections(snapshot.connections);
+        setSelectedNodeIds(new Set(snapshot.selectedNodeIds));
         setSelectedConnectionId(null);
-        setViewport(agentUndoSnapshot.viewport);
+        setViewport(snapshot.viewport);
         setContextMenu(null);
-        setAgentUndoSnapshot(null);
-        return { ...agentUndoSnapshot, projectId, title: projectTitle };
-    }, [agentUndoSnapshot, projectTitle, projectId]);
+        setAgentUndoStack(rest);
+        return { ...snapshot, projectId, title: projectTitle };
+    }, [agentUndoStack, projectTitle, projectId]);
 
     useEffect(() => {
-        setAgentCanvasContext({ snapshot: agentSnapshot, applyOps: applyAgentOps, undoOps: undoAgentOps, canUndo: Boolean(agentUndoSnapshot) });
+        setAgentCanvasContext({ snapshot: agentSnapshot, applyOps: applyAgentOps, undoOps: undoAgentOps, canUndo: agentUndoStack.length > 0 });
         return () => setAgentCanvasContext(null);
-    }, [agentSnapshot, applyAgentOps, agentUndoSnapshot, setAgentCanvasContext, undoAgentOps]);
+    }, [agentSnapshot, applyAgentOps, agentUndoStack.length, setAgentCanvasContext, undoAgentOps]);
 
     return { applyAgentOps };
 }

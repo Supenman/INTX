@@ -19,6 +19,10 @@ export function AgentChatTimeline({ theme, sending, waiting }: {
 }) {
     const { t } = useTranslation();
     const messages = useAgentStore((state) => state.messages);
+    const connected = useAgentStore((state) => state.connected);
+    const enabled = useAgentStore((state) => state.enabled);
+    const connectError = useAgentStore((state) => state.connectError);
+    const activity = useAgentStore((state) => state.activity);
     const setAgentState = useAgentStore((state) => state.setAgentState);
     const bootstrapStatus = useAgentStore((state) => state.bootstrapStatus);
     const mcpStartupStatuses = useAgentStore((state) => state.mcpStartupStatuses);
@@ -65,14 +69,38 @@ export function AgentChatTimeline({ theme, sending, waiting }: {
         };
     }, [scrollToBottom, updateScrollState]);
 
-    const quickPrompts = [
-        t("agent.welcome.promptOrganize"),
-        t("agent.welcome.promptExpand"),
-        t("agent.welcome.promptCharacter"),
-    ];
+    const selectedCount = useAgentStore((state) => state.canvasContext?.snapshot.selectedNodeIds.length ?? 0);
+    const quickPrompts = selectedCount > 0
+        ? [
+              t("agent.welcome.promptSelectedStoryboard", { count: selectedCount }),
+              t("agent.welcome.promptSelectedArrange"),
+              t("agent.welcome.promptSelectedPrompt"),
+          ]
+        : [
+              t("agent.welcome.promptOrganize"),
+              t("agent.welcome.promptExpand"),
+              t("agent.welcome.promptCharacter"),
+          ];
 
     return (
-        <div className="relative min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1 flex-col">
+            {!connected ? (
+                <div className="mx-3 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs" style={{ background: theme.toolbar.panel, borderColor: connectError ? "var(--status-error)" : theme.node.stroke, color: theme.node.text }}>
+                    <span className="min-w-0 flex-1 truncate" style={{ color: connectError ? "var(--status-error)" : theme.node.muted }}>
+                        {connectError || activity || t("agent.status.disconnected")}
+                    </span>
+                    {!enabled || connectError ? (
+                        <button
+                            type="button"
+                            onClick={() => setAgentState({ enabled: true, connectError: "", activity: t("agent.status.connecting") })}
+                            className="focus-ring shrink-0 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium transition hover:bg-[var(--surface-card-hover)]"
+                            style={{ borderColor: theme.node.stroke, color: theme.node.text }}
+                        >
+                            {t("agent.connect.reconnectNow")}
+                        </button>
+                    ) : null}
+                </div>
+            ) : null}
             <div ref={listRef} className="thin-scrollbar h-full select-text overflow-y-auto" onScroll={updateScrollState}>
                 {isEmpty ? (
                     <div className="flex min-h-full flex-col items-center justify-center px-4 py-8 text-center">
