@@ -9,6 +9,14 @@ const EDGE_MARGIN = 18;
 const DRAG_THRESHOLD = 5;
 
 type OrbPos = { x: number; y: number };
+type OrbAnchor = {
+    hAnchor: "left" | "right";
+    vAnchor: "top" | "bottom";
+    hOffset: number;
+    vOffset: number;
+};
+
+const DEFAULT_ANCHOR: OrbAnchor = { hAnchor: "right", vAnchor: "bottom", hOffset: 24, vOffset: 96 };
 
 function clampPos(pos: OrbPos): OrbPos {
     if (typeof window === "undefined") return pos;
@@ -20,27 +28,51 @@ function clampPos(pos: OrbPos): OrbPos {
     };
 }
 
-function defaultPos(): OrbPos {
+function anchorToPos(anchor: OrbAnchor): OrbPos {
     if (typeof window === "undefined") return { x: 1200, y: 680 };
-    return clampPos({
-        x: window.innerWidth - ORB_SIZE - 24,
-        y: window.innerHeight - ORB_SIZE - 96,
-    });
+    const x = anchor.hAnchor === "right" ? window.innerWidth - ORB_SIZE - anchor.hOffset : anchor.hOffset;
+    const y = anchor.vAnchor === "bottom" ? window.innerHeight - ORB_SIZE - anchor.vOffset : anchor.vOffset;
+    return clampPos({ x, y });
 }
 
-function readSavedPos(): OrbPos {
-    if (typeof window === "undefined") return defaultPos();
+function posToAnchor(pos: OrbPos): OrbAnchor {
+    if (typeof window === "undefined") return DEFAULT_ANCHOR;
+    const clamped = clampPos(pos);
+    const centerX = clamped.x + ORB_SIZE / 2;
+    const centerY = clamped.y + ORB_SIZE / 2;
+    const hAnchor: "left" | "right" = centerX >= window.innerWidth / 2 ? "right" : "left";
+    const vAnchor: "top" | "bottom" = centerY >= window.innerHeight / 2 ? "bottom" : "top";
+    return {
+        hAnchor,
+        vAnchor,
+        hOffset: hAnchor === "right" ? Math.max(EDGE_MARGIN, window.innerWidth - ORB_SIZE - clamped.x) : Math.max(EDGE_MARGIN, clamped.x),
+        vOffset: vAnchor === "bottom" ? Math.max(EDGE_MARGIN + 56, window.innerHeight - ORB_SIZE - clamped.y) : Math.max(EDGE_MARGIN, clamped.y),
+    };
+}
+
+function readSavedAnchor(): OrbAnchor {
+    if (typeof window === "undefined") return DEFAULT_ANCHOR;
     try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
-        if (!raw) return defaultPos();
-        const parsed = JSON.parse(raw) as Partial<OrbPos>;
+        if (!raw) return DEFAULT_ANCHOR;
+        const parsed = JSON.parse(raw) as Partial<OrbAnchor & OrbPos>;
+        if (
+            (parsed.hAnchor === "left" || parsed.hAnchor === "right") &&
+            (parsed.vAnchor === "top" || parsed.vAnchor === "bottom") &&
+            typeof parsed.hOffset === "number" &&
+            typeof parsed.vOffset === "number" &&
+            Number.isFinite(parsed.hOffset) &&
+            Number.isFinite(parsed.vOffset)
+        ) {
+            return { hAnchor: parsed.hAnchor, vAnchor: parsed.vAnchor, hOffset: parsed.hOffset, vOffset: parsed.vOffset };
+        }
         if (typeof parsed.x === "number" && typeof parsed.y === "number" && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
-            return clampPos({ x: parsed.x, y: parsed.y });
+            return posToAnchor({ x: parsed.x, y: parsed.y });
         }
     } catch {
         // ignore storage errors
     }
-    return defaultPos();
+    return DEFAULT_ANCHOR;
 }
 
 export function CanvasAgentCompanion({
@@ -54,7 +86,8 @@ export function CanvasAgentCompanion({
 }) {
     const colorTheme = useThemeStore((state) => state.theme);
     const theme = canvasThemes[colorTheme];
-    const [pos, setPos] = useState<OrbPos>(readSavedPos);
+    const anchorRef = useRef<OrbAnchor>(readSavedAnchor());
+    const [pos, setPos] = useState<OrbPos>(() => anchorToPos(anchorRef.current));
     const [dragging, setDragging] = useState(false);
     const [hovered, setHovered] = useState(false);
     const [eyeOffset, setEyeOffset] = useState({ x: 0, y: 0 });
@@ -67,9 +100,9 @@ export function CanvasAgentCompanion({
         moved: boolean;
     } | null>(null);
 
-    // 窗口缩放时自动钳制位置，确保精灵球永不跑出屏幕
+    // 窗口放大/缩小/最大化时按最近边角锚点自适应重算位置，避免停留在旧窗口坐标的屏幕中间
     useEffect(() => {
-        const onResize = () => setPos((prev) => clampPos(prev));
+        const onResize = () => setPos(anchorToPos(anchorRef.current));
         window.addEventListener("resize", onResize);
         return () => window.removeEventListener("resize", onResize);
     }, []);
@@ -100,8 +133,10 @@ export function CanvasAgentCompanion({
     }, [agentOpen, pos.x, pos.y]);
 
     const persistPos = useCallback((next: OrbPos) => {
+        const nextAnchor = posToAnchor(next);
+        anchorRef.current = nextAnchor;
         try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextAnchor));
         } catch {
             // ignore
         }
