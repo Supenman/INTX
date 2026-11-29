@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Select } from "antd";
 import { useTranslation } from "react-i18next";
 
+import { canvasOverlayLayer } from "@/lib/canvas/canvas-overlay-layer";
 import { cn } from "@/lib/utils";
 
 const sizeOptions = ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16"];
@@ -47,6 +48,7 @@ export function CanvasSizePicker({ value, className, onChange }: CanvasSizePicke
                 placeholder={t("canvas.controls.ratio")}
                 options={options}
                 popupMatchSelectWidth={false}
+                styles={{ popup: { root: { zIndex: canvasOverlayLayer(rootRef.current) + 20 } } }}
                 popupRender={(menu) => (
                     <div onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
                         {menu}

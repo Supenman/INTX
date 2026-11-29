@@ -256,7 +256,7 @@ function PoseAtlasNode({ ctx }: CanvasNodeContentProps) {
     if (!browsing && selectedUrl) {
         return (
             <div className="cnv-pa-root" style={themeVars}>
-                <div className="cnv-pa-card">
+                <div className="cnv-pa-card" onDoubleClick={(e) => { e.stopPropagation(); ctx.updateMetadata({ browsing: true }); }}>
                     <img src={selectedUrl} alt={selectedInfo?.label || "PoseAtlas"} />
                     {selectedInfo?.badge ? (
                         <span
