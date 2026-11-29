@@ -8,6 +8,7 @@ import { colorGradeFilter } from "@/lib/canvas/color-grade";
 import { hasResumableImageTask, hasResumableVideoTask } from "@/lib/canvas/canvas-generation-helpers";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { isBrokenVideoContent } from "@/lib/media-blob";
+import { findChannelModel, useConfigStore } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
 
 function formatElapsed(seconds: number) {
@@ -43,7 +44,9 @@ export function CanvasNodeLoadingCard({ node, theme }: { node: CanvasNodeData; t
     const progress = liveProgress && liveProgress.max > 0 ? Math.min(99, Math.max(1, liveProgress.percent)) : Math.min(96, Math.round(8 + (1 - Math.exp(-elapsed / 32)) * 88));
     const stepText = liveProgress && liveProgress.max > 0 ? `${liveProgress.value} / ${liveProgress.max}` : "";
     const stageText = liveProgress?.nodeTitle ? `${liveProgress.nodeTitle}${stepText ? ` · ${stepText}` : ""}` : stepText ? `${t("canvas.node.inProgress")} · ${stepText}` : t("canvas.node.inProgress");
-    const modelShort = node.metadata?.model?.split("::").pop() || "";
+    const config = useConfigStore((state) => state.config);
+    const rawModel = node.metadata?.model || "";
+    const modelShort = (rawModel && findChannelModel(config, rawModel)?.model.label) || rawModel.split("::").pop() || "";
 
     return (
         <div
@@ -67,11 +70,11 @@ export function CanvasNodeLoadingCard({ node, theme }: { node: CanvasNodeData; t
                 </span>
             </div>
 
-            <div className="relative z-10 my-auto py-2 text-center">
+            <div className="relative z-10 my-auto flex justify-center py-2">
                 {modelShort ? (
-                    <div className="mx-auto max-w-full truncate rounded-full border px-2.5 py-0.5 text-xs" style={{ borderColor: theme.node.stroke, color: theme.node.muted }}>
-                        {modelShort}
-                    </div>
+                    <span className="inline-flex max-w-[85%] items-center truncate rounded-full border px-3 py-1 text-xs" style={{ borderColor: theme.node.stroke, color: theme.node.muted }}>
+                        <span className="truncate">{modelShort}</span>
+                    </span>
                 ) : null}
             </div>
 

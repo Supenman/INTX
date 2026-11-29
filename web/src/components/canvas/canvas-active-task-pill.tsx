@@ -3,6 +3,7 @@ import { ChevronDown, FileText, Image as ImageIcon, LocateFixed, Music2, Square,
 import { useTranslation } from "react-i18next";
 
 import { canvasThemes } from "@/lib/canvas-theme";
+import { findChannelModel, useConfigStore } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
@@ -26,7 +27,7 @@ function formatElapsed(ms: number) {
  */
 export function CanvasActiveTaskPill({
     nodes,
-    topOffsetClass = "top-16",
+    topOffsetClass = "top-4",
     onFocusNode,
     onStopNode,
 }: {
@@ -37,6 +38,7 @@ export function CanvasActiveTaskPill({
 }) {
     const { t } = useTranslation();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
+    const config = useConfigStore((state) => state.config);
     const [open, setOpen] = useState(false);
     const [now, setNow] = useState(() => Date.now());
     const startedAtRef = useRef<Map<string, number>>(new Map());
@@ -114,7 +116,8 @@ export function CanvasActiveTaskPill({
                 >
                     {activeNodes.map((node) => {
                         const Icon = KIND_ICON[node.type] || FileText;
-                        const modelShort = node.metadata?.model?.split("::").pop() || "";
+                        const rawModel = node.metadata?.model || "";
+                        const modelShort = (rawModel && findChannelModel(config, rawModel)?.model.label) || rawModel.split("::").pop() || "";
                         const elapsed = formatElapsed(now - (startedAtRef.current.get(node.id) ?? now));
                         return (
                             <div
