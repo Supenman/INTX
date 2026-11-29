@@ -10,7 +10,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { DEFAULT_COMFYUI_BASE_URL } from "@/services/api/comfyui-direct";
 import { getCachedComfyObjectInfo, resolveLiveFieldOptions } from "@/services/api/comfyui-object-info-cache";
-import { LOCAL_COMFY_CHANNEL_ID, modelWorkflowOf, type AiConfig } from "@/stores/use-config-store";
+import { LOCAL_COMFY_CHANNEL_ID, modelWorkflowOf, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 import type { WorkflowValues, WorkflowValue } from "@/types/comfy-workflow";
 
 export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { config: AiConfig; onChange: (values: WorkflowValues) => void; onOpenChange?: (open: boolean) => void }) {
@@ -18,7 +18,7 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const { buttonRef, panelRef, panelProps, open, setOpen, buttonRect, anchorRect, buttonWidth, panelHeight, layer } = useAnchoredPopover({ onOpenChange, label: t("settingsPanels.workflow.title") });
     const workflow = modelWorkflowOf(config, config.model);
-    const channel = config.channels.find((ch) => ch.id === LOCAL_COMFY_CHANNEL_ID || ch.models.some((m) => config.model.endsWith(`::${m.name}`) || config.model === m.name));
+    const channel = resolveModelChannel(config, config.model);
     const isDirectComfy = Boolean(workflow?.direct || channel?.id === LOCAL_COMFY_CHANNEL_ID);
     const comfyBaseUrl = (channel?.baseUrl || config.comfyBaseUrl || DEFAULT_COMFYUI_BASE_URL).trim();
     const comfyApiKey = channel?.apiKey || config.comfyApiKey;

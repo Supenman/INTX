@@ -8,6 +8,7 @@ import {
     pollDirectComfyHistory,
     probeComfyServer,
     submitDirectComfyPrompt,
+    subscribeComfyExternalExecutions,
     uploadComfyImage,
 } from "./comfyui-direct";
 import { resolveLiveFieldOptions } from "./comfyui-object-info-cache";
@@ -150,5 +151,78 @@ describe("services/api/comfyui-direct", () => {
             },
         );
         expect(options).toEqual(["flux1-dev.safetensors", "sdxl.safetensors"]);
+    });
+
+    it("formats detailed node_errors when /prompt rejects a workflow", async () => {
+        requestMock.mockResolvedValueOnce(
+            new Response(
+                JSON.stringify({
+                    error: { message: "Prompt outputs failed validation" },
+                    node_errors: {
+                        "4": {
+                            class_type: "CheckpointLoaderSimple",
+                            errors: [{ message: "Value not in list", details: "ckpt_name: 'missing.safetensors' not in []" }],
+                        },
+                    },
+                }),
+                { status: 400 },
+            ),
+        );
+        await expect(submitDirectComfyPrompt("http://127.0.0.1:8188", {}, "c1")).rejects.toThrow(/CheckpointLoaderSimple.*missing\.safetensors/);
+    });
+
+    it("falls back to HTTP /history polling for external sync when WebSocket is unavailable", async () => {
+        vi.useFakeTimers();
+        const originalWs = globalThis.WebSocket;
+        // @ts-expect-error simulate blocked/missing WebSocket
+        globalThis.WebSocket = undefined;
+        try {
+            // 1. baseline snapshot has old-1 (should NOT be emitted)
+            requestMock.mockResolvedValueOnce(
+                new Response(
+                    JSON.stringify({
+                        "old-1": {
+                            status: { completed: true, status_str: "success" },
+                            outputs: { "9": { images: [{ filename: "old.png", subfolder: "", type: "output" }] } },
+                        },
+                    }),
+                    { status: 200 },
+                ),
+            );
+            // 2. next poll discovers new-2
+            requestMock.mockResolvedValueOnce(
+                new Response(
+                    JSON.stringify({
+                        "old-1": {
+                            status: { completed: true, status_str: "success" },
+                            outputs: { "9": { images: [{ filename: "old.png", subfolder: "", type: "output" }] } },
+                        },
+                        "new-2": {
+                            prompt: [1, "new-2", { "9": { class_type: "SaveImage", inputs: {} } }],
+                            status: { completed: true, status_str: "success" },
+                            outputs: { "9": { images: [{ filename: "fresh.png", subfolder: "", type: "output" }] } },
+                        },
+                    }),
+                    { status: 200 },
+                ),
+            );
+            blobMock.mockResolvedValueOnce(new Blob(["png"], { type: "image/png" }));
+
+            const completed = vi.fn();
+            const unsub = subscribeComfyExternalExecutions("http://127.0.0.1:8188", {
+                onCompleted: completed,
+            });
+            await vi.advanceTimersByTimeAsync(100);
+            expect(completed).not.toHaveBeenCalled();
+
+            await vi.advanceTimersByTimeAsync(2600);
+            expect(completed).toHaveBeenCalledTimes(1);
+            expect(completed.mock.calls[0]?.[0]?.promptId).toBe("new-2");
+            expect(completed.mock.calls[0]?.[0]?.graph).toEqual({ "9": { class_type: "SaveImage", inputs: {} } });
+            unsub();
+        } finally {
+            globalThis.WebSocket = originalWs;
+            vi.useRealTimers();
+        }
     });
 });

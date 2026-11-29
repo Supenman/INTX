@@ -69,6 +69,7 @@ export function ConfigComfyUI() {
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const syncLocalComfyChannel = useConfigStore((state) => state.syncLocalComfyChannel);
     const syncActive = useComfySyncStore((state) => state.syncActive);
+    const setSyncActive = useComfySyncStore((state) => state.setSyncActive);
 
     const comfyChannel = useMemo(
         () => config.channels.find((ch) => ch.id === LOCAL_COMFY_CHANNEL_ID),
@@ -391,7 +392,7 @@ export function ConfigComfyUI() {
                 />
             </div>
 
-            {syncActive ? <div className="mt-2.5 flex items-center gap-1.5 text-[length:var(--fs-label)] text-emerald-500"><span className="size-1.5 rounded-full bg-emerald-500" /><span>{t("config.comfyuiDirect.syncActiveLabel")}</span></div> : null}
+            {syncActive ? <div className="mt-2.5 flex items-center justify-between gap-2 text-[length:var(--fs-label)] text-emerald-500"><span className="inline-flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-emerald-500" /><span>{t("config.comfyuiDirect.syncActiveLabel")}</span></span><button type="button" onClick={() => setSyncActive(false)} className="cursor-pointer text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{t("common.close")}</button></div> : null}
             {importError ? <Alert className="mt-3" type="warning" showIcon message={importError} closable onClose={() => setImportError("")} /> : null}
 
             {/* 已导入的工作流列表 */}

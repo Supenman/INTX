@@ -69,7 +69,7 @@ export function normalizeComfyBaseUrl(raw?: string): string {
     return trimmed.replace(/\/v1$/i, "");
 }
 
-function authHeaders(apiKey?: string, contentType?: string, _origin?: string): Record<string, string> {
+export function authHeaders(apiKey?: string, contentType?: string, _origin?: string): Record<string, string> {
     const headers: Record<string, string> = {};
     if (contentType) headers["Content-Type"] = contentType;
     // 桌面端 tauri-plugin-http 默认会注入 WebView 的 Origin (http://tauri.localhost)，触发新版 ComfyUI origin_only_middleware 返回 403；
@@ -225,16 +225,27 @@ export async function submitDirectComfyPrompt(
     }
     if (!response.ok || !payload.prompt_id) {
         const errObj = payload.error;
+        let nodeErrDetail = "";
+        if (payload.node_errors && Object.keys(payload.node_errors).length) {
+            const parts: string[] = [];
+            for (const [nid, info] of Object.entries(payload.node_errors)) {
+                const rec = info as { class_type?: string; errors?: Array<{ message?: string; details?: string }> };
+                const first = rec?.errors?.[0];
+                const detail = first?.details || first?.message || "";
+                parts.push(`${rec?.class_type || `#${nid}`}${detail ? `(${detail})` : ""}`);
+            }
+            nodeErrDetail = `节点校验失败：${parts.slice(0, 3).join("; ")}`;
+        }
         const msg = typeof errObj === "string"
             ? errObj
-            : errObj?.message || errObj?.details || (payload.node_errors && Object.keys(payload.node_errors).length ? `节点校验失败：${Object.keys(payload.node_errors).join(", ")}` : "") || `ComfyUI /prompt failed (${response.status})`;
+            : [errObj?.message, errObj?.details, nodeErrDetail].filter(Boolean).join(" · ") || `ComfyUI /prompt failed (${response.status})`;
         throw new Error(msg);
     }
     trackIntxPromptId(payload.prompt_id);
     return { promptId: payload.prompt_id };
 }
 
-function collectOutputsFromHistoryEntry(entry: Record<string, unknown>, outputNodes: string[]): ComfyOutputFile[] {
+export function collectOutputsFromHistoryEntry(entry: Record<string, unknown>, outputNodes: string[]): ComfyOutputFile[] {
     const outputs = (entry.outputs || {}) as Record<string, Record<string, Array<{ filename?: string; subfolder?: string; type?: string }>>>;
     const nodeIds = outputNodes.length > 0 ? outputNodes.filter((id) => id in outputs) : Object.keys(outputs);
     const scanIds = nodeIds.length > 0 ? nodeIds : Object.keys(outputs);
@@ -321,7 +332,7 @@ export async function fetchComfyViewBlob(baseUrl: string, output: ComfyOutputFil
     });
 }
 
-function hasCustomAuthToken(apiKey?: string): boolean {
+export function hasCustomAuthToken(apiKey?: string): boolean {
     const key = (apiKey || "").trim().toLowerCase();
     return Boolean(key && key !== "local" && key !== "none");
 }
@@ -433,13 +444,19 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     });
 }
 
-function blobToDataUrl(blob: Blob): Promise<string> {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(reader.error || new Error("Failed to read ComfyUI output blob"));
-        reader.readAsDataURL(blob);
-    });
+export async function blobToDataUrl(blob: Blob): Promise<string> {
+    if (typeof FileReader !== "undefined") {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => reject(reader.error || new Error("Failed to read ComfyUI output blob"));
+            reader.readAsDataURL(blob);
+        });
+    }
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+    return `data:${blob.type || "application/octet-stream"};base64,${btoa(binary)}`;
 }
 
 /**
@@ -620,101 +637,4 @@ export async function executeDirectComfyAudioWorkflow(params: {
     }
 }
 
-
-export type ComfyExternalExecutionResult = {
-    promptId: string;
-    graph?: ComfyPromptGraph;
-    outputs: Array<{ file: ComfyOutputFile; dataUrl: string }>;
-};
-
-/** 监听原生 ComfyUI 窗口触发的外部生成任务（忽略 INTX 自身提交的任务），完成后拉取节点图与成品。 */
-export function subscribeComfyExternalExecutions(
-    baseUrl: string,
-    opts: ComfyRequestOpts & {
-        onCompleted: (result: ComfyExternalExecutionResult) => void;
-        onStatusChange?: (connected: boolean) => void;
-    },
-): () => void {
-    if (typeof WebSocket === "undefined" || hasCustomAuthToken(opts.apiKey)) {
-        opts.onStatusChange?.(false);
-        return () => {};
-    }
-    const origin = normalizeComfyBaseUrl(baseUrl);
-    const clientId = makeClientId();
-    const seenPrompts = new Set<string>();
-    let ws: WebSocket | null = null;
-    let closed = false;
-
-    const handlePromptFinished = async (promptId: string) => {
-        if (closed || !promptId || isIntxSubmittedComfyPrompt(promptId) || seenPrompts.has(promptId)) return;
-        seenPrompts.add(promptId);
-        try {
-            const transport = createProviderTransport(opts.proxyMode ?? "direct");
-            const response = await transport.request({
-                method: "GET",
-                url: `${origin}/history/${encodeURIComponent(promptId)}`,
-                headers: authHeaders(opts.apiKey, undefined, origin),
-                timeoutMs: 15_000,
-            });
-            if (!response.ok) return;
-            const history = (await response.json()) as Record<string, { prompt?: unknown[]; outputs?: Record<string, unknown> }>;
-            const entry = history[promptId];
-            if (!entry) return;
-            const rawOutputs = collectOutputsFromHistoryEntry(entry as Record<string, unknown>, []);
-            const mediaOutputs = rawOutputs.filter((o) => o.mediaType === "image" || o.mediaType === "video");
-            if (!mediaOutputs.length) return;
-
-            const graphCandidate = Array.isArray(entry.prompt) ? entry.prompt[2] : undefined;
-            const graph = graphCandidate && typeof graphCandidate === "object" ? (graphCandidate as ComfyPromptGraph) : undefined;
-            const outputs: Array<{ file: ComfyOutputFile; dataUrl: string }> = [];
-            for (const file of mediaOutputs.slice(0, 4)) {
-                const blob = await fetchComfyViewBlob(origin, file, opts);
-                outputs.push({ file, dataUrl: await blobToDataUrl(blob) });
-            }
-            if (!closed && outputs.length > 0) {
-                opts.onCompleted({ promptId, graph, outputs });
-            }
-        } catch {
-            // ignore transient sync fetch error
-        }
-    };
-
-    try {
-        const wsUrl = `${origin.replace(/^http/i, "ws")}/ws?clientId=${encodeURIComponent(clientId)}`;
-        ws = new WebSocket(wsUrl);
-        ws.onopen = () => opts.onStatusChange?.(true);
-        ws.onclose = () => opts.onStatusChange?.(false);
-        ws.onerror = () => opts.onStatusChange?.(false);
-        ws.onmessage = (event) => {
-            if (typeof event.data !== "string") return;
-            try {
-                const msg = JSON.parse(event.data) as { type?: string; data?: Record<string, unknown> };
-                const data = msg.data || {};
-                const promptId = typeof data.prompt_id === "string" ? data.prompt_id : "";
-                if (!promptId) return;
-                if (msg.type === "executed" || (msg.type === "executing" && data.node === null) || msg.type === "execution_success") {
-                    void handlePromptFinished(promptId);
-                }
-            } catch {
-                // ignore malformed WS frames
-            }
-        };
-    } catch {
-        opts.onStatusChange?.(false);
-    }
-
-    return () => {
-        closed = true;
-        if (!ws) return;
-        try {
-            ws.onopen = null;
-            ws.onclose = null;
-            ws.onerror = null;
-            ws.onmessage = null;
-            ws.close();
-        } catch {
-            // ignore
-        }
-        ws = null;
-    };
-}
+export { subscribeComfyExternalExecutions, type ComfyExternalExecutionResult } from "./comfyui-sync";

@@ -2795,7 +2795,7 @@ function InfiniteCanvasPage() {
                     />
                 ) : null}
 
-                <ComfySyncBridge onInsertOutput={(item) => handleAssetInsert(item.kind === "video" ? { kind: "video", url: item.dataUrl, title: item.title } : { kind: "image", dataUrl: item.dataUrl, title: item.title })} />
+                <ComfySyncBridge onInsertOutput={(item) => handleAssetInsert(item.kind === "video" ? { kind: "video", url: item.dataUrl, storageKey: item.storageKey, title: item.title } : { kind: "image", dataUrl: item.dataUrl, title: item.title })} />
                 <input ref={workflowInputRef} type="file" accept=".zip" className="hidden" onChange={(event) => void importWorkflow(event)} />
                 <CanvasAddMediaModal open={Boolean(addMediaTarget)} replacingNode={Boolean(addMediaTarget?.nodeId)} onConfirm={handleAddMediaConfirm} onClose={() => setAddMediaTarget(null)} />
 

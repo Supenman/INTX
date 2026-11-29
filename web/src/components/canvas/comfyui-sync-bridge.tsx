@@ -9,13 +9,14 @@ import {
     type ComfyExternalExecutionResult,
 } from "@/services/api/comfyui-direct";
 import { getCachedComfyObjectInfo } from "@/services/api/comfyui-object-info-cache";
+import { uploadMediaFile } from "@/services/file-storage";
 import { useComfySyncStore } from "@/stores/use-comfy-sync-store";
 import { LOCAL_COMFY_CHANNEL_ID, useConfigStore } from "@/stores/use-config-store";
 
 export function ComfySyncBridge({
     onInsertOutput,
 }: {
-    onInsertOutput: (item: { kind: "image" | "video"; dataUrl: string; title: string }) => void;
+    onInsertOutput: (item: { kind: "image" | "video"; dataUrl: string; storageKey?: string; title: string }) => void;
 }) {
     const { t } = useTranslation();
     const { message, notification } = App.useApp();
@@ -41,13 +42,18 @@ export function ComfySyncBridge({
             onStatusChange: setWsConnected,
             onCompleted: (result: ComfyExternalExecutionResult) => {
                 recordCapture(result.promptId, result.graph);
-                result.outputs.forEach((out, idx) => {
-                    onInsertRef.current({
-                        kind: out.file.mediaType === "video" ? "video" : "image",
-                        dataUrl: out.dataUrl,
-                        title: out.file.filename || `ComfyUI #${idx + 1}`,
-                    });
-                });
+                void (async () => {
+                    for (let idx = 0; idx < result.outputs.length; idx += 1) {
+                        const out = result.outputs[idx];
+                        const title = out.file.filename || `ComfyUI #${idx + 1}`;
+                        if (out.file.mediaType === "video" && out.blob) {
+                            const stored = await uploadMediaFile(out.blob, "video");
+                            onInsertRef.current({ kind: "video", dataUrl: stored.url, storageKey: stored.storageKey, title });
+                        } else {
+                            onInsertRef.current({ kind: out.file.mediaType === "video" ? "video" : "image", dataUrl: out.dataUrl, title });
+                        }
+                    }
+                })();
                 const graph = result.graph;
                 if (graph) {
                     notification.info({
