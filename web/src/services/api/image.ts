@@ -115,7 +115,7 @@ type GeminiPayload = {
     promptFeedback?: { blockReason?: string };
 };
 type GeminiStreamState = { buffer: string; text: string; toolCalls: ResponseToolCall[]; error?: string };
-type RequestOptions = { signal?: AbortSignal; onProgress?: (progress: { value: number; max: number; percent: number }) => void };
+type RequestOptions = { signal?: AbortSignal; onProgress?: (progress: { value: number; max: number; percent: number; nodeTitle?: string; previewUrl?: string }) => void };
 
 type ComfyImageTask = {
     id: string;

@@ -105,7 +105,7 @@ export type CanvasNodeMetadata = {
     imageTaskId?: string;
     videoTaskId?: string;
     videoTaskProvider?: "openai" | "gemini" | "runninghub" | "protocol" | "comfyui";
-    generationProgress?: { value: number; max: number; percent: number };
+    generationProgress?: { value: number; max: number; percent: number; nodeTitle?: string; previewUrl?: string };
     groupId?: string;
     interactive?: boolean; // Plugin node interaction/move state; see CanvasNodeDefinition.interactionToggle.
 };

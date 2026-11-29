@@ -38,10 +38,23 @@ export type ComfyOutputFile = {
 
 export type ComfyDirectProgress = {
     nodeId?: string;
+    nodeTitle?: string;
     value: number;
     max: number;
     percent: number;
+    previewUrl?: string;
 };
+
+/** 解析 ComfyUI WebSocket 二进制 `b_preview` 采样预览帧（4B 类型 + 4B 格式 + 图像字节）。 */
+export function parseComfyBinaryPreviewFrame(buffer: ArrayBuffer): { mime: string; bytes: Uint8Array } | null {
+    if (buffer.byteLength <= 8) return null;
+    const view = new DataView(buffer);
+    const eventType = view.getUint32(0, false);
+    if (eventType !== 1) return null;
+    const format = view.getUint32(4, false);
+    const mime = format === 2 ? "image/png" : "image/jpeg";
+    return { mime, bytes: new Uint8Array(buffer, 8) };
+}
 
 type ComfyRequestOpts = {
     apiKey?: string;
@@ -303,6 +316,7 @@ function attachComfyProgressWebSocket(
     baseUrl: string,
     clientId: string,
     promptIdRef: { current: string },
+    compiledGraph: ComfyPromptGraph,
     onProgress?: (progress: ComfyDirectProgress) => void,
     onDone?: () => void,
     skipForAuth = false,
@@ -310,26 +324,61 @@ function attachComfyProgressWebSocket(
     // 浏览器原生 WebSocket 无法附带 Authorization 头，带远程鉴权 Token 时跳过 WS 直接走带鉴权的 HTTP 轮询
     if (skipForAuth || typeof WebSocket === "undefined") return () => {};
     let ws: WebSocket | null = null;
+    let lastPreviewUrl: string | undefined;
+    let lastProgress: ComfyDirectProgress = { value: 0, max: 0, percent: 0 };
+
+    const revokePreview = () => {
+        if (lastPreviewUrl) {
+            URL.revokeObjectURL(lastPreviewUrl);
+            lastPreviewUrl = undefined;
+        }
+    };
+
     try {
         const wsUrl = `${normalizeComfyBaseUrl(baseUrl).replace(/^http/i, "ws")}/ws?clientId=${encodeURIComponent(clientId)}`;
         ws = new WebSocket(wsUrl);
+        ws.binaryType = "arraybuffer";
         ws.onerror = () => {};
         ws.onmessage = (event) => {
+            if (event.data instanceof ArrayBuffer) {
+                const parsed = parseComfyBinaryPreviewFrame(event.data);
+                if (!parsed || typeof URL.createObjectURL !== "function") return;
+                revokePreview();
+                const previewCopy = new Uint8Array(parsed.bytes.byteLength);
+                previewCopy.set(parsed.bytes);
+                lastPreviewUrl = URL.createObjectURL(new Blob([previewCopy], { type: parsed.mime }));
+                lastProgress = { ...lastProgress, previewUrl: lastPreviewUrl };
+                onProgress?.(lastProgress);
+                return;
+            }
             if (typeof event.data !== "string") return;
             try {
                 const msg = JSON.parse(event.data) as { type?: string; data?: Record<string, unknown> };
                 const data = msg.data || {};
                 if (msg.type === "progress" && typeof data.value === "number" && typeof data.max === "number" && data.max > 0) {
                     if (!promptIdRef.current || !data.prompt_id || data.prompt_id === promptIdRef.current) {
-                        onProgress?.({
-                            nodeId: typeof data.node === "string" ? data.node : undefined,
+                        const nodeId = typeof data.node === "string" ? data.node : lastProgress.nodeId;
+                        const nodeTitle = nodeId ? compiledGraph[nodeId]?.class_type || lastProgress.nodeTitle : lastProgress.nodeTitle;
+                        lastProgress = {
+                            nodeId,
+                            nodeTitle,
                             value: data.value,
                             max: data.max,
                             percent: Math.min(100, Math.round((data.value / data.max) * 100)),
-                        });
+                            previewUrl: lastPreviewUrl,
+                        };
+                        onProgress?.(lastProgress);
                     }
-                } else if (msg.type === "executing" && data.node === null && (!promptIdRef.current || data.prompt_id === promptIdRef.current)) {
-                    onDone?.();
+                } else if (msg.type === "executing" && (!promptIdRef.current || data.prompt_id === promptIdRef.current)) {
+                    if (data.node === null) {
+                        onDone?.();
+                    } else if (typeof data.node === "string") {
+                        const nodeTitle = compiledGraph[data.node]?.class_type;
+                        if (nodeTitle) {
+                            lastProgress = { ...lastProgress, nodeId: data.node, nodeTitle, previewUrl: lastPreviewUrl };
+                            onProgress?.(lastProgress);
+                        }
+                    }
                 }
             } catch {
                 // ignore malformed WS frames
@@ -339,6 +388,7 @@ function attachComfyProgressWebSocket(
         // WebSocket 不可用时静默回退到纯轮询
     }
     return () => {
+        revokePreview();
         if (!ws) return;
         try {
             ws.onmessage = null;
@@ -419,6 +469,7 @@ export async function executeDirectComfyImageWorkflow(params: {
         params.baseUrl,
         clientId,
         promptIdRef,
+        compiled,
         params.onProgress,
         () => {
             wsSignaledDone = true;

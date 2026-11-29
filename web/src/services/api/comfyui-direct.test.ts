@@ -4,11 +4,13 @@ import {
     fetchComfyObjectInfo,
     interruptComfyServer,
     normalizeComfyBaseUrl,
+    parseComfyBinaryPreviewFrame,
     pollDirectComfyHistory,
     probeComfyServer,
     submitDirectComfyPrompt,
     uploadComfyImage,
 } from "./comfyui-direct";
+import { resolveLiveFieldOptions } from "./comfyui-object-info-cache";
 
 const requestMock = vi.fn();
 const blobMock = vi.fn();
@@ -116,5 +118,37 @@ describe("services/api/comfyui-direct", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it("parses ComfyUI binary b_preview WebSocket frames and rejects non-preview packets", () => {
+        const buf = new ArrayBuffer(12);
+        const view = new DataView(buf);
+        view.setUint32(0, 1, false); // PREVIEW_IMAGE
+        view.setUint32(4, 2, false); // PNG
+        new Uint8Array(buf, 8).set([0x89, 0x50, 0x4e, 0x47]);
+        const parsed = parseComfyBinaryPreviewFrame(buf);
+        expect(parsed?.mime).toBe("image/png");
+        expect(Array.from(parsed?.bytes || [])).toEqual([0x89, 0x50, 0x4e, 0x47]);
+
+        view.setUint32(0, 99, false);
+        expect(parseComfyBinaryPreviewFrame(buf)).toBeNull();
+    });
+
+    it("resolves live dropdown options from /object_info by binding node class_type", () => {
+        const options = resolveLiveFieldOptions(
+            {
+                promptGraph: { "4": { class_type: "CheckpointLoaderSimple", inputs: {} } },
+                outputNodes: ["9"],
+                fields: [{ key: "ckpt", from: "ckpt", label: "Checkpoint", type: "string" }],
+                bindings: [{ key: "ckpt", nodeId: "4", inputKey: "ckpt_name", enabled: true }],
+            },
+            "ckpt",
+            {
+                CheckpointLoaderSimple: {
+                    input: { required: { ckpt_name: [["flux1-dev.safetensors", "sdxl.safetensors"]] } },
+                },
+            },
+        );
+        expect(options).toEqual(["flux1-dev.safetensors", "sdxl.safetensors"]);
     });
 });

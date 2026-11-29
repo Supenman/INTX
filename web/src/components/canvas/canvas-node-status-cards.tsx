@@ -42,15 +42,22 @@ export function CanvasNodeLoadingCard({ node, theme }: { node: CanvasNodeData; t
     const liveProgress = node.metadata?.generationProgress;
     const progress = liveProgress && liveProgress.max > 0 ? Math.min(99, Math.max(1, liveProgress.percent)) : Math.min(96, Math.round(8 + (1 - Math.exp(-elapsed / 32)) * 88));
     const stepText = liveProgress && liveProgress.max > 0 ? `${liveProgress.value} / ${liveProgress.max}` : "";
+    const stageText = liveProgress?.nodeTitle ? `${liveProgress.nodeTitle}${stepText ? ` · ${stepText}` : ""}` : stepText ? `${t("canvas.node.inProgress")} · ${stepText}` : t("canvas.node.inProgress");
     const modelShort = node.metadata?.model?.split("::").pop() || "";
 
     return (
         <div
             role="status"
-            className="flex h-full w-full flex-col justify-between p-4"
+            className="relative flex h-full w-full flex-col justify-between overflow-clip p-4"
             style={{ color: theme.node.text }}
         >
-            <div className="flex items-center justify-between gap-2">
+            {liveProgress?.previewUrl ? (
+                <>
+                    <img src={liveProgress.previewUrl} alt="" className="pointer-events-none absolute inset-0 size-full object-cover opacity-75" />
+                    <div className="pointer-events-none absolute inset-0" style={{ background: `linear-gradient(to bottom, color-mix(in srgb, ${theme.canvas.background} 72%, transparent), color-mix(in srgb, ${theme.canvas.background} 28%, transparent) 48%, color-mix(in srgb, ${theme.canvas.background} 82%, transparent))` }} />
+                </>
+            ) : null}
+            <div className="relative z-10 flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2 text-xs font-medium">
                     <LoaderCircle aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" style={{ color: theme.node.activeStroke }} />
                     <span className="truncate">{t("canvas.node.generating")}</span>
@@ -60,7 +67,7 @@ export function CanvasNodeLoadingCard({ node, theme }: { node: CanvasNodeData; t
                 </span>
             </div>
 
-            <div className="my-auto py-2 text-center">
+            <div className="relative z-10 my-auto py-2 text-center">
                 {modelShort ? (
                     <div className="mx-auto max-w-full truncate rounded-full border px-2.5 py-0.5 text-xs" style={{ borderColor: theme.node.stroke, color: theme.node.muted }}>
                         {modelShort}
@@ -68,9 +75,9 @@ export function CanvasNodeLoadingCard({ node, theme }: { node: CanvasNodeData; t
                 ) : null}
             </div>
 
-            <div className="space-y-1.5">
+            <div className="relative z-10 space-y-1.5">
                 <div className="flex items-center justify-between text-xs tabular-nums" style={{ color: theme.node.muted }}>
-                    <span>{stepText ? `${t("canvas.node.inProgress")} · ${stepText}` : t("canvas.node.inProgress")}</span>
+                    <span className="truncate">{stageText}</span>
                     <span>{progress}%</span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: theme.node.stroke }}>

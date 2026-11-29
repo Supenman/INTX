@@ -1,12 +1,15 @@
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Input, InputNumber, Select } from "antd";
-import { Settings2 } from "lucide-react";
+import { Button, Input, InputNumber, Select, Tooltip } from "antd";
+import { Dices, RefreshCw, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { resolvePopoverPosition } from "@/lib/canvas/popover-position";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useThemeStore } from "@/stores/use-theme-store";
-import { modelWorkflowOf, type AiConfig } from "@/stores/use-config-store";
+import { DEFAULT_COMFYUI_BASE_URL } from "@/services/api/comfyui-direct";
+import { getCachedComfyObjectInfo, resolveLiveFieldOptions } from "@/services/api/comfyui-object-info-cache";
+import { LOCAL_COMFY_CHANNEL_ID, modelWorkflowOf, type AiConfig } from "@/stores/use-config-store";
 import type { WorkflowValues, WorkflowValue } from "@/types/comfy-workflow";
 
 export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { config: AiConfig; onChange: (values: WorkflowValues) => void; onOpenChange?: (open: boolean) => void }) {
@@ -14,6 +17,39 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const { buttonRef, panelRef, panelProps, open, setOpen, buttonRect, anchorRect, buttonWidth, panelHeight, layer } = useAnchoredPopover({ onOpenChange, label: t("settingsPanels.workflow.title") });
     const workflow = modelWorkflowOf(config, config.model);
+    const channel = config.channels.find((ch) => ch.id === LOCAL_COMFY_CHANNEL_ID || ch.models.some((m) => config.model.endsWith(`::${m.name}`) || config.model === m.name));
+    const isDirectComfy = Boolean(workflow?.direct || channel?.id === LOCAL_COMFY_CHANNEL_ID);
+    const comfyBaseUrl = (channel?.baseUrl || config.comfyBaseUrl || DEFAULT_COMFYUI_BASE_URL).trim();
+    const comfyApiKey = channel?.apiKey || config.comfyApiKey;
+    const [objectInfo, setObjectInfo] = useState<Record<string, unknown> | undefined>(undefined);
+    const [refreshingInfo, setRefreshingInfo] = useState(false);
+
+    useEffect(() => {
+        if (!open || !isDirectComfy) return;
+        let cancelled = false;
+        void getCachedComfyObjectInfo(comfyBaseUrl, { apiKey: comfyApiKey, proxyMode: channel?.proxyMode ?? "direct" }).then((info) => {
+            if (!cancelled && info) setObjectInfo(info);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [channel?.proxyMode, comfyApiKey, comfyBaseUrl, isDirectComfy, open]);
+
+    const handleRefreshObjectInfo = async () => {
+        if (!isDirectComfy || refreshingInfo) return;
+        setRefreshingInfo(true);
+        try {
+            const info = await getCachedComfyObjectInfo(comfyBaseUrl, {
+                apiKey: comfyApiKey,
+                proxyMode: channel?.proxyMode ?? "direct",
+                forceRefresh: true,
+            });
+            if (info) setObjectInfo(info);
+        } finally {
+            setRefreshingInfo(false);
+        }
+    };
+
     const values = config.workflowValues?.[config.model] || {};
     const fields = workflow?.fields.filter((field) => !field.media && field.from !== "prompt" && field.from !== "count") || [];
     const activeValueCount = fields.filter(
@@ -26,21 +62,35 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
         else next[key] = value;
         onChange({ ...config.workflowValues, [config.model]: next });
     };
-    const position = buttonRect ? resolvePopoverPosition({ buttonRect, anchorRect, placement: "topLeft", width: 320, panelHeight, viewport: { width: window.innerWidth, height: window.innerHeight } }) : null;
+    const position = buttonRect ? resolvePopoverPosition({ buttonRect, anchorRect, placement: "topLeft", width: 340, panelHeight, viewport: { width: window.innerWidth, height: window.innerHeight } }) : null;
     const panel = open && position ? createPortal(
         <div
             ref={panelRef}
             {...panelProps}
             data-canvas-no-zoom
             data-node-settings-panel
-            className="fixed space-y-3 overflow-y-auto rounded-[var(--r-xl)] p-4 shadow-[var(--shadow-lg)]"
-            style={{ ...position, zIndex: layer, background: theme.toolbar.panel, color: theme.node.text, boxShadow: "var(--shadow-lg), var(--hairline)", overscrollBehavior: "contain" }}
+            className="thin-scrollbar fixed space-y-3 overflow-y-auto rounded-[var(--r-xl)] border p-4 shadow-[var(--shadow-lg)] backdrop-blur-xl"
+            style={{ ...position, zIndex: layer, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text, boxShadow: "var(--shadow-lg), var(--hairline)", overscrollBehavior: "contain" }}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
             onWheel={(event) => event.stopPropagation()}
         >
-            <p className="text-xs" style={{ color: theme.node.muted }}>{t("settingsPanels.workflow.hint")}</p>
+            <div className="flex items-start justify-between gap-2">
+                <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>{t("settingsPanels.workflow.hint")}</p>
+                {isDirectComfy ? (
+                    <Tooltip title={t("config.comfyui.refresh")}>
+                        <button
+                            type="button"
+                            onClick={() => void handleRefreshObjectInfo()}
+                            aria-label={t("config.comfyui.refresh")}
+                            className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
+                        >
+                            <RefreshCw className={`size-3.5 ${refreshingInfo ? "animate-spin" : ""}`} />
+                        </button>
+                    </Tooltip>
+                ) : null}
+            </div>
             {workflow?.fields.filter((field) => field.media).map((field) => {
                 const index = field.media === "video" ? field.videoIndex : field.imageIndex;
                 const inputName = index === undefined ? field.key : `${index + 1}`;
@@ -51,20 +101,38 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                         : "optionalDefault";
                 return <p key={field.key} className="text-xs" style={{ color: theme.node.muted }}>{t(`settingsPanels.workflow.media.${field.media === "video" ? "video" : field.media === "audio" ? "audio" : "image"}`)} {t("settingsPanels.workflow.input", { name: inputName })}: {t(`settingsPanels.workflow.${requirement}`)}</p>;
             })}
-            {fields.map((field) => (
-                <label key={field.key} className="block space-y-1 text-sm">
-                    <span>{t(`settingsPanels.workflow.fieldLabels.${field.key}`, { defaultValue: field.label || field.key })}</span>
-                    {field.options?.length ? (
-                        <Select showSearch allowClear className="w-full" placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : String(field.default)} value={values[field.key] === undefined ? undefined : String(values[field.key])} options={field.options.map((opt) => ({ value: opt, label: opt }))} onChange={(value) => update(field.key, value || undefined)} />
-                    ) : field.type === "number" || field.type === "integer" ? (
-                        <InputNumber className="!w-full" min={field.min} max={field.max} precision={field.type === "integer" ? 0 : undefined} value={typeof values[field.key] === "number" ? values[field.key] as number : null} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : String(field.default)} onChange={(value) => update(field.key, value)} />
-                    ) : field.type === "boolean" ? (
-                        <Select className="w-full" allowClear placeholder={t("settingsPanels.workflow.defaultValue")} value={values[field.key] === undefined ? undefined : String(values[field.key])} options={[{ value: "true", label: t("settingsPanels.workflow.enabled") }, { value: "false", label: t("settingsPanels.workflow.disabled") }]} onChange={(value) => update(field.key, value === undefined ? undefined : value === "true")} />
-                    ) : (
-                        <Input allowClear value={String(values[field.key] ?? "")} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : String(field.default)} onChange={(event) => update(field.key, event.target.value || undefined)} />
-                    )}
-                </label>
-            ))}
+            {fields.map((field) => {
+                const liveOptions = isDirectComfy ? resolveLiveFieldOptions(workflow, field.key, objectInfo) : undefined;
+                const options = liveOptions?.length ? liveOptions : field.options;
+                const isSeedField = /seed/i.test(field.key);
+                return (
+                    <label key={field.key} className="block space-y-1 text-sm">
+                        <span>{t(`settingsPanels.workflow.fieldLabels.${field.key}`, { defaultValue: field.label || field.key })}</span>
+                        {options?.length ? (
+                            <Select showSearch allowClear className="w-full" placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : String(field.default)} value={values[field.key] === undefined ? undefined : String(values[field.key])} options={options.map((opt) => ({ value: opt, label: opt }))} onChange={(value) => update(field.key, value || undefined)} />
+                        ) : field.type === "number" || field.type === "integer" ? (
+                            <div className="flex items-center gap-1.5">
+                                <InputNumber className="!w-full flex-1" min={field.min} max={field.max} precision={field.type === "integer" ? 0 : undefined} value={typeof values[field.key] === "number" ? values[field.key] as number : null} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : String(field.default)} onChange={(value) => update(field.key, value)} />
+                                {isSeedField ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => update(field.key, Math.floor(Math.random() * 1_000_000_000_000))}
+                                        className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border transition hover:bg-[var(--surface-card-hover)]"
+                                        style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
+                                        aria-label="Randomize seed"
+                                    >
+                                        <Dices className="size-3.5" />
+                                    </button>
+                                ) : null}
+                            </div>
+                        ) : field.type === "boolean" ? (
+                            <Select className="w-full" allowClear placeholder={t("settingsPanels.workflow.defaultValue")} value={values[field.key] === undefined ? undefined : String(values[field.key])} options={[{ value: "true", label: t("settingsPanels.workflow.enabled") }, { value: "false", label: t("settingsPanels.workflow.disabled") }]} onChange={(value) => update(field.key, value === undefined ? undefined : value === "true")} />
+                        ) : (
+                            <Input allowClear value={String(values[field.key] ?? "")} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : String(field.default)} onChange={(event) => update(field.key, event.target.value || undefined)} />
+                        )}
+                    </label>
+                );
+            })}
             {!fields.length && <p className="text-sm">{t("settingsPanels.workflow.noFields")}</p>}
         </div>,
         document.body,
