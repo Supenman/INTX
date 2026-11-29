@@ -66,6 +66,10 @@
 - [修复] BeefTV 画布面部润色：空文本节点隐藏内容操作按钮，减少设计令牌违规（130→106）、结构预算（6442→6372），清理已废弃的 WebDAV i18n 文案，同步 `features.mdx` / `todo.mdx` 的存储描述为本地文件夹备份与 `.intx.zip` 工作区整包。
 - [功能] 画布节点进度/错误状态卡片：新增 `canvas-node-status-cards.tsx`，在节点上直接展示生成进度与失败原因；增强视频预览、活动任务可停止、项目页文件夹卡片；`canvas-node.tsx` 相关逻辑外移以收敛结构预算。
 
+## v0.2.4-beta.14（测试版）
+
+- [发版] INTX v0.2.4-beta.14 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.4-beta.14，推送 `v0.2.4-beta.14` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版为 Windows 热修复：修复打开原生 ComfyUI 子窗口在 WebView2 下同步 command 导致的主线程死锁（改为 async 并在地址变化时重新导航）、Origin 头剥离与节点加载态，新增 HTTP 历史同步回退、保留原生工作流尺寸并持久化同步生成的视频。
+
 ## v0.2.4-beta.13（测试版）
 
 - [发版] INTX v0.2.4-beta.13 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.4-beta.13，推送 `v0.2.4-beta.13` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版修复 ComfyUI 直连 403（启用 `unsafe-headers` 并将 Origin 头对齐目标主机），新增实时 `/object_info` 模型/节点下拉与随机种子、WS `b_preview` 实时去噪帧预览，并新增独立原生 ComfyUI 子窗口（保留完整原生节点连线/插件/Manager）与画布↔ComfyUI 的 WS 双向产出和工作流同步。
