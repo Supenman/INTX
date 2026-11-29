@@ -189,7 +189,7 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                                         className={cn(
                                             "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95",
                                             active
-                                                ? "bg-foreground text-background shadow-sm"
+                                                ? "bg-[var(--btn-solid-bg)] !text-[var(--btn-solid-fg)] shadow-sm"
                                                 : "text-muted-foreground hover:bg-[var(--surface-card-hover)] hover:text-foreground",
                                         )}
                                     >
@@ -216,7 +216,7 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                             <button
                                 type="button"
                                 disabled={!hydrated}
-                                className="inline-flex h-8 max-w-44 cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-[var(--surface-sunken)]/80 px-3 text-xs text-muted-foreground hover:border-border hover:bg-[var(--surface-card-hover)] hover:text-foreground motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+                                className="inline-flex h-8 max-w-44 cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-[var(--surface-sunken)]/80 px-3 text-xs text-muted-foreground hover:border-border hover:bg-[var(--surface-card-hover)] hover:text-foreground motion-safe:transition-colors motion-safe:duration-150"
                             >
                                 <FolderKanban aria-hidden className="size-3.5 shrink-0" />
                                 <span className="truncate">{targetProject?.title || t("home.newCanvasShort")}</span>
