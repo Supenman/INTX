@@ -42,7 +42,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         onChange(next);
         if (typeof selectionStart !== "number") return;
         requestAnimationFrame(() => {
-            textareaRef.current?.focus();
+            textareaRef.current?.focus({ preventScroll: true });
             textareaRef.current?.setSelectionRange(selectionStart, selectionStart);
         });
     };

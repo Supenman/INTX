@@ -152,7 +152,7 @@ export function CanvasNodeHoverToolbar({
             const left = canFit
                 ? Math.min(Math.max(preferredLeft, toolbarWidth / 2 + 8), containerRect.width - toolbarWidth / 2 - 8)
                 : containerRect.width / 2;
-            const preferredTop = nodeRect.top - containerRect.top - 8;
+            const preferredTop = nodeRect.top - containerRect.top - 36;
             let top = Math.max(toolbarHeight + 8, Math.min(preferredTop, containerRect.height - 8));
             let placedLeft = left;
             const panels = [

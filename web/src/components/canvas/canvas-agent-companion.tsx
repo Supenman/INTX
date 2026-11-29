@@ -76,6 +76,7 @@ export function CanvasAgentCompanion({
 
     // 轻量视线跟随：鼠标靠近时眼神微微朝向光标，离开回到正中
     useEffect(() => {
+        if (agentOpen) return;
         const onMove = (event: PointerEvent) => {
             if (dragRef.current) return;
             const cx = pos.x + ORB_SIZE / 2;
@@ -96,7 +97,7 @@ export function CanvasAgentCompanion({
         };
         window.addEventListener("pointermove", onMove, { passive: true });
         return () => window.removeEventListener("pointermove", onMove);
-    }, [pos.x, pos.y]);
+    }, [agentOpen, pos.x, pos.y]);
 
     const persistPos = useCallback((next: OrbPos) => {
         try {
@@ -146,6 +147,12 @@ export function CanvasAgentCompanion({
             <button
                 type="button"
                 aria-label="INTX Agent"
+                onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onToggle();
+                    }
+                }}
                 onPointerDown={(event) => {
                     if (event.button !== 0) return;
                     event.stopPropagation();

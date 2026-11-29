@@ -89,7 +89,7 @@ export function ConnectionCreateMenu({
                 event.stopPropagation();
                 const current = options.indexOf(document.activeElement as HTMLButtonElement);
                 const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1 : event.key === "ArrowDown" ? (current + 1) % options.length : current <= 0 ? options.length - 1 : current - 1;
-                options[next].focus();
+                options[next].focus({ preventScroll: true });
             }}
         >
             <div className="mb-1.5 flex items-center justify-between px-1">
@@ -270,9 +270,9 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
                 event.preventDefault();
                 event.stopPropagation();
                 if (event.key === "Enter") options[0].click();
-                else if (event.key === "ArrowDown") options[(current + 1) % options.length].focus();
-                else if (event.key === "ArrowUp") options[current <= 0 ? options.length - 1 : current - 1].focus();
-                else options[event.key === "Home" ? 0 : options.length - 1].focus();
+                else if (event.key === "ArrowDown") options[(current + 1) % options.length].focus({ preventScroll: true });
+                else if (event.key === "ArrowUp") options[current <= 0 ? options.length - 1 : current - 1].focus({ preventScroll: true });
+                else options[event.key === "Home" ? 0 : options.length - 1].focus({ preventScroll: true });
             }}
         >
             {/* Header: Clean title + collapsible search toggle */}

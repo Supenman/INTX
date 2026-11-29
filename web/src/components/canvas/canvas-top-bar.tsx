@@ -86,7 +86,7 @@ export function CanvasTopBar({
         if (!menuOpen && !moreOpen) return;
         const onPointerDown = (event: PointerEvent) => {
             const target = event.target instanceof Element ? event.target : null;
-            if (menuOpen && !menuTriggerRef.current?.contains(target) && !target?.closest(".ant-dropdown")) {
+            if (menuOpen && !menuTriggerRef.current?.contains(target) && !target?.closest(".ant-dropdown,.ant-dropdown-menu-submenu-popup")) {
                 setMenuOpen(false);
             }
             if (moreOpen && !moreTriggerRef.current?.contains(target) && !target?.closest(".ant-popover")) {

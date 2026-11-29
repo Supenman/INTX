@@ -335,7 +335,7 @@ function CanvasContextMenuSurface({ menu, onClose, children }: { menu: ContextMe
                 if (event.key === "End") next = items.length - 1;
                 if (event.key === "ArrowDown") next = (current + 1) % items.length;
                 if (event.key === "ArrowUp") next = current <= 0 ? items.length - 1 : current - 1;
-                items[next]?.focus();
+                items[next]?.focus({ preventScroll: true });
             }}
             onClickCapture={(event) => {
                 if (event.target instanceof Element && event.target.closest('[role="menuitem"]:enabled')) restoreFocus();
