@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Archive, Bot, Clapperboard, Download, Ellipsis, Images, Menu, Plus, Redo2, Scissors, Trash2, Undo2, Upload, Workflow } from "lucide-react";
+import { Archive, Bot, Download, Ellipsis, Images, Menu, Plus, Redo2, Scissors, Trash2, Undo2, Upload, Workflow } from "lucide-react";
 import { Button, Dropdown, Popover, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
@@ -30,7 +30,6 @@ export function CanvasTopBar({
     onInsertWorkflow,
     canPreviewChain,
     onPreviewChain,
-    onOpenStoryboard,
     onOpenEditingStudio,
     onArchiveToAssets,
     onOpenPlugins,
@@ -62,7 +61,7 @@ export function CanvasTopBar({
     canPreviewChain: boolean;
     onPreviewChain: () => void;
     onOpenGenerationHistory?: () => void;
-    onOpenStoryboard: () => void;
+    onOpenStoryboard?: () => void;
     onOpenEditingStudio: () => void;
     onArchiveToAssets: () => void;
     onOpenPlugins: () => void;
@@ -131,7 +130,6 @@ export function CanvasTopBar({
                                     type: "group",
                                     label: t("canvas.menuGroup.produce"),
                                     children: [
-                                        { key: "storyboard", icon: <Clapperboard className="size-4" />, label: t("canvas.storyboard.entry"), onClick: onOpenStoryboard },
                                         { key: "archive-assets", icon: <Archive className="size-4" />, label: t("canvas.projectPage.archiveToAssets"), onClick: onArchiveToAssets },
                                         { key: "editing-studio", icon: <Scissors className="size-4" />, label: t("editingStudio.title"), onClick: onOpenEditingStudio },
                                     ],

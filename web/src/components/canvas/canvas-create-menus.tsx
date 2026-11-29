@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { Clapperboard, CloudUpload, FileCode2, Folder, Globe, History, ImageIcon, List, Music2, Puzzle, Search, Video, X } from "lucide-react";
+import { CloudUpload, FileCode2, Folder, Globe, History, ImageIcon, List, Music2, Puzzle, Search, Video, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -144,7 +144,7 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
     onUpload: () => void;
     onOpenAssets: () => void;
     onOpenHistory: () => void;
-    onOpenStoryboard: () => void;
+    onOpenStoryboard?: () => void;
 }) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const { t } = useTranslation();
@@ -212,7 +212,6 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
         const rawIcon = definitions.find((def) => def.type === type)?.icon;
         return [{ id: cmd.id, label: cmd.label, icon: resolveMonochromeIcon(type, cmd.label, rawIcon), shortcut: cmd.shortcut, run: () => onCreate(type) }];
     });
-    items.push({ id: "storyboard", label: t("canvas.storyboard.entry"), icon: <Clapperboard className="size-4" />, shortcut: undefined, run: onOpenStoryboard });
     const imports = [
         { id: "upload", label: t("canvas.toolbar.upload"), icon: <CloudUpload className="size-4" />, shortcut: undefined, run: onUpload },
         { id: "history", label: t("canvas.generationHistory.entry"), icon: <History className="size-4" />, shortcut: undefined, run: onOpenHistory },
