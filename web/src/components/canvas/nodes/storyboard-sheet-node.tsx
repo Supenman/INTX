@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { nanoid } from "nanoid";
 import { App, Button, Dropdown, InputNumber, Modal, Popover, Select, Tooltip } from "antd";
+import { useTranslation } from "react-i18next";
 import {
     Clapperboard,
     Download,
@@ -45,14 +46,15 @@ export type StoryboardSheetActionDetail =
     | { kind: "spawn-videos"; sourceNodeId: string; shots: StoryboardShot[] }
     | { kind: "open-editing-studio"; sourceNodeId: string };
 
-const STAGE_ITEMS: Array<{ key: StoryboardStage; label: string }> = [
-    { key: "script", label: "分镜" },
-    { key: "frames", label: "分镜图（可选）" },
-    { key: "video", label: "视频" },
-    { key: "assemble", label: "合并成片" },
+const STAGE_ITEMS: Array<{ key: StoryboardStage; labelKey: string }> = [
+    { key: "script", labelKey: "canvas.storyboardSheet.stageScript" },
+    { key: "frames", labelKey: "canvas.storyboardSheet.stageFrames" },
+    { key: "video", labelKey: "canvas.storyboardSheet.stageVideo" },
+    { key: "assemble", labelKey: "canvas.storyboardSheet.stageAssemble" },
 ];
 
 export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
+    const { t } = useTranslation();
     const { message } = App.useApp();
     const navigate = useNavigate();
     const config = useConfigStore((state) => state.config);
@@ -93,28 +95,28 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
     };
 
     const handleExportMarkdown = async () => {
-        const md = exportStoryboardMarkdown(ctx.node.title || "分镜脚本", sheet.shots);
-        const fileName = `${(ctx.node.title || "分镜脚本").replace(/[\\/:*?"<>|]/g, "_")}.md`;
+        const md = exportStoryboardMarkdown(ctx.node.title || t("canvas.storyboardSheet.title"), sheet.shots);
+        const fileName = `${(ctx.node.title || t("canvas.storyboardSheet.title")).replace(/[\\/:*?"<>|]/g, "_")}.md`;
         const outcome = await saveFile(new Blob([md], { type: "text/markdown;charset=utf-8" }), fileName);
-        if (outcome.status === "saved") message.success("已导出分镜 Markdown");
-        else if (outcome.status === "failed") message.error("导出分镜 Markdown 失败");
+        if (outcome.status === "saved") message.success(t("canvas.storyboardSheet.exportedSuccess"));
+        else if (outcome.status === "failed") message.error(t("canvas.storyboardSheet.exportedFailed"));
     };
 
     const handleSplitStory = async () => {
         const text = sheet.draftStory.trim();
         if (!text) {
-            message.warning("请先在底部输入剧情或脚本");
+            message.warning(t("canvas.storyboardSheet.needStory"));
             return;
         }
         if (sheet.splitMode === "lines") {
             const parsed = parseAiStoryboardResponse(text, sheet.defaultDurationSec);
             if (!parsed.length) return;
             commitSheet({ ...sheet, shots: parsed, stage: "script" });
-            message.success(`已按行拆分为 ${parsed.length} 个镜头`);
+            message.success(t("canvas.storyboardSheet.splitLinesSuccess", { count: parsed.length }));
             return;
         }
         if (!activeTextModel) {
-            message.warning("请先在模型配置中配置文本模型，或切换为「按行拆分」");
+            message.warning(t("canvas.storyboardSheet.needTextModel"));
             return;
         }
         setSplitting(true);
@@ -129,13 +131,13 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
             );
             const shots = parseAiStoryboardResponse(accumulated, sheet.defaultDurationSec);
             if (!shots.length) {
-                message.warning("模型未返回可识别的分镜内容，请重试");
+                message.warning(t("canvas.storyboardSheet.aiNoShots"));
                 return;
             }
             commitSheet({ ...sheet, shots, stage: "script" });
-            message.success(`AI 已自动拆分为 ${shots.length} 个镜头`);
+            message.success(t("canvas.storyboardSheet.aiSplitSuccess", { count: shots.length }));
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "AI 拆镜失败");
+            message.error(error instanceof Error ? error.message : t("canvas.storyboardSheet.aiSplitFailed"));
         } finally {
             setSplitting(false);
         }
@@ -174,7 +176,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                 type: "add_node",
                 id: assetNodeId,
                 nodeType: CanvasNodeType.Image,
-                title: asset.title || "参考资产",
+                title: asset.title || t("canvas.storyboardSheet.refAssetFallback"),
                 position: { x: baseX + assetCol * 320, y: assetRowY },
                 width: 280,
                 height: 220,
@@ -194,13 +196,13 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
             const newId = nanoid();
             createdIds.push(newId);
             const promptText = isVideo ? (shot.videoPrompt || shot.imagePrompt) : (shot.imagePrompt || shot.videoPrompt);
-            const fullPrompt = shot.narration ? `${promptText}\n台词/旁白：${shot.narration}` : promptText;
+            const fullPrompt = shot.narration ? `${promptText}\n${t("canvas.storyboardSheet.narrationPrefix")}${shot.narration}` : promptText;
             const posX = baseX + index * colGap;
             ops.push({
                 type: "add_node",
                 id: newId,
                 nodeType: isVideo ? CanvasNodeType.Video : CanvasNodeType.Image,
-                title: `镜 ${index + 1}${isVideo ? " · 视频" : " · 分镜图"}`,
+                title: t(isVideo ? "canvas.storyboardSheet.shotVideoTitle" : "canvas.storyboardSheet.shotImageTitle", { index: index + 1 }),
                 position: { x: posX, y: baseY },
                 metadata: {
                     prompt: fullPrompt,
@@ -229,7 +231,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
             ops.push({ type: "select_nodes", ids: createdIds });
             ctx.applyOps(ops);
             commitSheet({ ...sheet, shots: updatedShots });
-            message.success(`已在画布创建 ${createdIds.length} 个${isVideo ? "视频" : "分镜图"}节点`);
+            message.success(t(isVideo ? "canvas.storyboardSheet.spawnVideosSuccess" : "canvas.storyboardSheet.spawnImagesSuccess", { count: createdIds.length }));
         }
     };
 
@@ -253,29 +255,29 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
             >
                 <div className="flex min-w-0 items-center gap-2">
                     <Clapperboard className="size-4 shrink-0 opacity-80" />
-                    <span className="truncate font-semibold">{ctx.node.title || "分镜脚本"}</span>
+                    <span className="truncate font-semibold">{ctx.node.title || t("canvas.storyboardSheet.title")}</span>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                     <span className="mr-1 tabular-nums text-[length:var(--fs-label)] opacity-65">
-                        {sheet.shots.length} 镜 · {totalSec}s
+                        {t("canvas.storyboardSheet.shotSummary", { count: sheet.shots.length, seconds: totalSec })}
                     </span>
-                    <Tooltip title="导出 Markdown">
+                    <Tooltip title={t("canvas.storyboardSheet.exportMarkdown")}>
                         <button
                             type="button"
                             onClick={handleExportMarkdown}
                             className="grid size-6 cursor-pointer place-items-center rounded-md opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
-                            aria-label="导出分镜"
+                            aria-label={t("canvas.storyboardSheet.exportAria")}
                         >
                             <Download className="size-3.5" />
                         </button>
                     </Tooltip>
                     {!isModal ? (
-                        <Tooltip title="全屏编辑">
+                        <Tooltip title={t("canvas.storyboardSheet.fullscreen")}>
                             <button
                                 type="button"
                                 onClick={() => setFullscreen(true)}
                                 className="grid size-6 cursor-pointer place-items-center rounded-md opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
-                                aria-label="全屏编辑"
+                                aria-label={t("canvas.storyboardSheet.fullscreen")}
                             >
                                 <Maximize2 className="size-3.5" />
                             </button>
@@ -287,7 +289,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                             items: [
                                 {
                                     key: "reset",
-                                    label: "重置为空白 3 镜",
+                                    label: t("canvas.storyboardSheet.resetThreeShots"),
                                     onClick: () => commitSheet(createDefaultStoryboardSheet()),
                                 },
                             ],
@@ -296,7 +298,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                         <button
                             type="button"
                             className="grid size-6 cursor-pointer place-items-center rounded-md opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
-                            aria-label="更多操作"
+                            aria-label={t("canvas.storyboardSheet.moreActions")}
                         >
                             <MoreHorizontal className="size-3.5" />
                         </button>
@@ -329,7 +331,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                                     className="size-1.5 rounded-full"
                                     style={{ background: active ? ctx.theme.node.text : ctx.theme.node.muted }}
                                 />
-                                <span>{item.label}</span>
+                                <span>{t(item.labelKey)}</span>
                             </button>
                         </div>
                     );
@@ -345,7 +347,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                     {sheet.stage === "frames" ? (
                         <>
                             <span className="text-[length:var(--fs-label)] opacity-80">
-                                将当前 {validShots.length} 个有效分镜一键展开为画布图片节点（自动带入画面提示词与关联参考图）
+                                {t("canvas.storyboardSheet.framesBarHint", { count: validShots.length })}
                             </span>
                             <Button
                                 size="small"
@@ -354,13 +356,13 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                                 disabled={!validShots.length}
                                 onClick={() => dispatchAction({ kind: "spawn-images", sourceNodeId: ctx.node.id, shots: validShots })}
                             >
-                                批量创建分镜图节点 ({validShots.length})
+                                {t("canvas.storyboardSheet.spawnImagesBtn", { count: validShots.length })}
                             </Button>
                         </>
                     ) : sheet.stage === "video" ? (
                         <>
                             <span className="text-[length:var(--fs-label)] opacity-80">
-                                将当前 {validShots.length} 个有效分镜一键展开为画布视频节点（自动带入视频提示词与单镜时长）
+                                {t("canvas.storyboardSheet.videoBarHint", { count: validShots.length })}
                             </span>
                             <Button
                                 size="small"
@@ -369,13 +371,13 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                                 disabled={!validShots.length}
                                 onClick={() => dispatchAction({ kind: "spawn-videos", sourceNodeId: ctx.node.id, shots: validShots })}
                             >
-                                批量创建视频节点 ({validShots.length})
+                                {t("canvas.storyboardSheet.spawnVideosBtn", { count: validShots.length })}
                             </Button>
                         </>
                     ) : (
                         <>
                             <span className="text-[length:var(--fs-label)] opacity-80">
-                                分镜素材就绪后，可直接进入 INTX 剪辑台按时间线拼接、配音并导出成片
+                                {t("canvas.storyboardSheet.assembleBarHint")}
                             </span>
                             <Button
                                 size="small"
@@ -383,7 +385,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                                 icon={<Scissors className="size-3.5" />}
                                 onClick={() => dispatchAction({ kind: "open-editing-studio", sourceNodeId: ctx.node.id })}
                             >
-                                打开 INTX 剪辑台
+                                {t("canvas.storyboardSheet.openEditingStudio")}
                             </Button>
                         </>
                     )}
@@ -398,22 +400,22 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                         style={{ background: ctx.theme.node.panel, borderColor: ctx.theme.toolbar.border, color: ctx.theme.node.muted }}
                     >
                         <tr>
-                            <th className="w-10 px-2.5 py-2 font-medium">序号</th>
-                            <th className="w-20 px-2 py-2 font-medium">时长</th>
+                            <th className="w-10 px-2.5 py-2 font-medium">{t("canvas.storyboardSheet.colIndex")}</th>
+                            <th className="w-20 px-2 py-2 font-medium">{t("canvas.storyboardSheet.colDuration")}</th>
                             <th className="px-2 py-2 font-medium">
                                 <button
                                     type="button"
                                     onClick={() => commitSheet({ ...sheet, promptMode: sheet.promptMode === "video" ? "image" : "video" })}
                                     className="inline-flex cursor-pointer items-center gap-1 font-medium transition hover:opacity-100"
                                     style={{ color: ctx.theme.node.text }}
-                                    title="点击切换视频提示词 / 画面提示词"
+                                    title={t("canvas.storyboardSheet.togglePromptModeHint")}
                                 >
-                                    <span>{sheet.promptMode === "video" ? "视频提示词" : "画面提示词"}</span>
+                                    <span>{t(sheet.promptMode === "video" ? "canvas.storyboardSheet.colVideoPrompt" : "canvas.storyboardSheet.colImagePrompt")}</span>
                                     <span className="text-[length:var(--fs-micro)] opacity-55">⇄</span>
                                 </button>
                             </th>
-                            <th className="w-40 px-2 py-2 font-medium">台词/旁白</th>
-                            <th className="w-28 px-2 py-2 font-medium">关联资产</th>
+                            <th className="w-40 px-2 py-2 font-medium">{t("canvas.storyboardSheet.colNarration")}</th>
+                            <th className="w-28 px-2 py-2 font-medium">{t("canvas.storyboardSheet.colAssets")}</th>
                             <th className="w-8 px-1 py-2" />
                         </tr>
                     </thead>
@@ -435,7 +437,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                                                 value={shot.durationSec}
                                                 onChange={(val) => updateShot(shot.id, { durationSec: typeof val === "number" && val > 0 ? Math.round(val) : 6 })}
                                             />
-                                            <span className="text-[length:var(--fs-label)] opacity-55">秒</span>
+                                            <span className="text-[length:var(--fs-label)] opacity-55">{t("canvas.storyboardSheet.secUnit")}</span>
                                         </div>
                                     </td>
                                     <td className="px-2 py-1.5">
@@ -450,7 +452,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                                                         : { imagePrompt: e.target.value, ...(!shot.videoPrompt ? { videoPrompt: e.target.value } : {}) },
                                                 )
                                             }
-                                            placeholder={sheet.promptMode === "video" ? "描述视频运动、镜头和动作..." : "描述画面构图、景别和光影..."}
+                                            placeholder={t(sheet.promptMode === "video" ? "canvas.storyboardSheet.videoPromptPlaceholder" : "canvas.storyboardSheet.imagePromptPlaceholder")}
                                             className="w-full resize-none bg-transparent text-xs leading-4.5 outline-none placeholder:text-muted-foreground/60"
                                         />
                                     </td>
@@ -459,7 +461,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                                             rows={2}
                                             value={shot.narration}
                                             onChange={(e) => updateShot(shot.id, { narration: e.target.value })}
-                                            placeholder="台词或旁白"
+                                            placeholder={t("canvas.storyboardSheet.narrationPlaceholder")}
                                             className="w-full resize-none bg-transparent text-xs leading-4.5 outline-none placeholder:text-muted-foreground/60"
                                         />
                                     </td>
@@ -469,11 +471,11 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                                             placement="bottomRight"
                                             content={
                                                 <div className="w-56 space-y-2" data-canvas-no-zoom>
-                                                    <div className="text-xs font-medium">选择关联资产</div>
+                                                    <div className="text-xs font-medium">{t("canvas.storyboardSheet.pickAssetsTitle")}</div>
                                                     <Select
                                                         mode="multiple"
                                                         className="w-full"
-                                                        placeholder="从资产库选择角色/场景"
+                                                        placeholder={t("canvas.storyboardSheet.pickAssetsPlaceholder")}
                                                         value={shot.assetIds}
                                                         onChange={(ids) => updateShot(shot.id, { assetIds: ids })}
                                                         options={assets.map((a) => ({ value: a.id, label: a.title }))}
@@ -499,7 +501,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                                                         </span>
                                                     </>
                                                 ) : (
-                                                    <span>未关联</span>
+                                                    <span>{t("canvas.storyboardSheet.unlinked")}</span>
                                                 )}
                                             </button>
                                         </Popover>
@@ -509,7 +511,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                                             type="button"
                                             onClick={() => removeShot(shot.id)}
                                             className="grid size-6 cursor-pointer place-items-center rounded opacity-40 transition hover:bg-destructive/15 hover:text-destructive hover:opacity-100"
-                                            aria-label="删除行"
+                                            aria-label={t("canvas.storyboardSheet.deleteRow")}
                                         >
                                             <Trash2 className="size-3" />
                                         </button>
@@ -526,7 +528,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                     style={{ borderColor: ctx.theme.toolbar.border }}
                 >
                     <Plus className="size-3.5" />
-                    <span>添加行</span>
+                    <span>{t("canvas.storyboardSheet.addRow")}</span>
                 </button>
             </div>
 
@@ -539,7 +541,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                     rows={2}
                     value={sheet.draftStory}
                     onChange={(e) => commitSheet({ ...sheet, draftStory: e.target.value })}
-                    placeholder="输入剧本或剧情，以及总时长等要求，自动拆分为镜头..."
+                    placeholder={t("canvas.storyboardSheet.draftPlaceholder")}
                     className="w-full resize-none rounded-lg border px-2.5 py-1.5 text-xs outline-none placeholder:text-muted-foreground/60"
                     style={{ background: ctx.theme.node.panel, borderColor: ctx.theme.toolbar.border, color: ctx.theme.node.text }}
                 />
@@ -549,7 +551,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                             size="small"
                             className="w-36"
                             value={activeTextModel || undefined}
-                            placeholder="选择文本模型"
+                            placeholder={t("canvas.storyboardSheet.selectTextModel")}
                             onChange={(val) => setSelectedTextModel(val)}
                             options={textModels.map((m) => ({ value: m, label: modelOptionName(m) }))}
                         />
@@ -559,8 +561,8 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                             value={sheet.splitMode}
                             onChange={(val) => commitSheet({ ...sheet, splitMode: val })}
                             options={[
-                                { value: "auto", label: "AI 自动拆分" },
-                                { value: "lines", label: "按行拆分" },
+                                { value: "auto", label: t("canvas.storyboardSheet.splitModeAuto") },
+                                { value: "lines", label: t("canvas.storyboardSheet.splitModeLines") },
                             ]}
                         />
                         <Select
@@ -568,7 +570,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                             className="w-24"
                             value={sheet.defaultDurationSec}
                             onChange={(val) => commitSheet({ ...sheet, defaultDurationSec: val })}
-                            options={[4, 5, 6, 8, 10].map((sec) => ({ value: sec, label: `单镜 ${sec}s` }))}
+                            options={[4, 5, 6, 8, 10].map((sec) => ({ value: sec, label: t("canvas.storyboardSheet.shotDurationOption", { sec }) }))}
                         />
                     </div>
                     <Button
@@ -578,7 +580,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                         icon={sheet.splitMode === "auto" ? <Sparkles className="size-3.5" /> : <Send className="size-3.5" />}
                         onClick={() => void handleSplitStory()}
                     >
-                        {sheet.splitMode === "auto" ? "AI 拆镜" : "拆为分镜"}
+                        {t(sheet.splitMode === "auto" ? "canvas.storyboardSheet.aiSplitBtn" : "canvas.storyboardSheet.lineSplitBtn")}
                     </Button>
                 </div>
             </div>
