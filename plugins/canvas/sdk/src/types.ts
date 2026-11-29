@@ -235,6 +235,16 @@ export type CanvasNodeContext = {
     closePanel: () => void;
     // 插件私有持久化,按插件 id 命名空间隔离
     storage: PluginStorage;
+    // 将参考图或媒体直接保存到宿主资产库（旧宿主可能未提供，调用前请用可选链）
+    saveAsset?: (asset: PluginSaveAssetInput) => void;
+};
+
+export type PluginSaveAssetInput = {
+    kind: "image" | "video" | "text";
+    title: string;
+    url: string;
+    tags?: string[];
+    source?: string;
 };
 
 // ---------------------------------------------------------------------------

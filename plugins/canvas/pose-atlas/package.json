@@ -1,6 +1,6 @@
 {
     "name": "canvas-plugin-pose-atlas",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "private": true,
     "type": "module",
     "description": "Infinite Canvas 参考图鉴插件（基于 RuiC-PoseAtlas 在线索引：姿势 / 衣装 / 人像）",

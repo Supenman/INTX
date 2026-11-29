@@ -22,6 +22,29 @@ import {
 import css from "./styles.css";
 
 const PAGE_SIZE = 48;
+const FAVORITES_STORAGE_KEY = "pose-atlas:favorites:v1";
+
+type AtlasTab = AtlasCollection | "favorites";
+
+type FavoriteAtlasItem = {
+    key: string;
+    collection: AtlasCollection;
+    itemId: string;
+    label: string;
+    badge: string;
+    thumbUrl: string;
+    fullUrl: string;
+    angle?: string;
+    variants?: PoseVariant[];
+    aspectRatio?: string;
+    savedAt: number;
+};
+
+const COLLECTION_TAG_LABELS: Record<AtlasCollection, string> = {
+    pose: "姿势参考",
+    costume: "衣装参考",
+    face: "人像参考",
+};
 
 const ANGLE_LABELS: Record<string, string> = {
     front: "正面",
@@ -51,7 +74,8 @@ function PoseAtlasNode({ ctx }: CanvasNodeContentProps) {
     const [sourceDraft, setSourceDraft] = useState<string>(DEFAULT_ATLAS_BASE_URL);
     const [showSourceEditor, setShowSourceEditor] = useState(false);
 
-    const [tab, setTab] = useState<AtlasCollection>(selectedInfo?.collection || "pose");
+    const [tab, setTab] = useState<AtlasTab>(selectedInfo?.collection || "pose");
+    const [favorites, setFavorites] = useState<FavoriteAtlasItem[]>([]);
     const [query, setQuery] = useState("");
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
@@ -75,6 +99,10 @@ function PoseAtlasNode({ ctx }: CanvasNodeContentProps) {
             const norm = normalizeAtlasBaseUrl(saved);
             setBaseUrl(norm);
             setSourceDraft(norm);
+        });
+        void ctx.storage.get<FavoriteAtlasItem[]>(FAVORITES_STORAGE_KEY).then((savedFavs) => {
+            if (!alive || !Array.isArray(savedFavs)) return;
+            setFavorites(savedFavs);
         });
         return () => {
             alive = false;
@@ -106,7 +134,7 @@ function PoseAtlasNode({ ctx }: CanvasNodeContentProps) {
     );
 
     useEffect(() => {
-        if (!browsing) return;
+        if (!browsing || tab === "favorites") return;
         if (tab === "pose" && poseData) return;
         if (tab === "costume" && costumeData) return;
         if (tab === "face" && faceData) return;
@@ -126,7 +154,7 @@ function PoseAtlasNode({ ctx }: CanvasNodeContentProps) {
         setFaceData(null);
         setShowSourceEditor(false);
         await ctx.storage.set(ATLAS_SOURCE_STORAGE_KEY, next);
-        void fetchActiveTab(tab, next);
+        if (tab !== "favorites") void fetchActiveTab(tab, next);
     };
 
     const pickPose = (pose: PoseEntry) => {
@@ -252,7 +280,59 @@ function PoseAtlasNode({ ctx }: CanvasNodeContentProps) {
         "--pa-border": ctx.theme.node.stroke,
     } as Record<string, string>;
 
-    // 1. 已选参考图卡片态：干净展示大图 + 姿势五视角快切，整卡可直接拖移与连线
+    const activeFavKey = selectedInfo ? `${selectedInfo.collection}:${selectedInfo.itemId}` : "";
+    const isCurrentFavorited = Boolean(activeFavKey && favorites.some((f) => f.key === activeFavKey));
+
+    const toggleFavoriteCurrent = async () => {
+        if (!selectedInfo || !selectedUrl) return;
+        const key = `${selectedInfo.collection}:${selectedInfo.itemId}`;
+        const exists = favorites.some((f) => f.key === key);
+        const next = exists
+            ? favorites.filter((f) => f.key !== key)
+            : [
+                  {
+                      key,
+                      collection: selectedInfo.collection,
+                      itemId: selectedInfo.itemId,
+                      label: selectedInfo.label,
+                      badge: selectedInfo.badge,
+                      thumbUrl: selectedUrl,
+                      fullUrl: selectedUrl,
+                      angle: selectedInfo.angle,
+                      variants: selectedInfo.variants,
+                      aspectRatio: selectedInfo.aspectRatio,
+                      savedAt: Date.now(),
+                  },
+                  ...favorites,
+              ];
+        setFavorites(next);
+        await ctx.storage.set(FAVORITES_STORAGE_KEY, next);
+    };
+
+    const pickFavorite = (fav: FavoriteAtlasItem) => {
+        ctx.updateMetadata({
+            content: fav.fullUrl,
+            browsing: false,
+            poseAtlas: {
+                collection: fav.collection,
+                itemId: fav.itemId,
+                label: fav.label,
+                badge: fav.badge,
+                angle: fav.angle,
+                variants: fav.variants,
+                aspectRatio: fav.aspectRatio || "3 / 4",
+            } satisfies SelectedAtlasMeta,
+        });
+        ctx.updateNode({ title: fav.label.slice(0, 32) });
+    };
+
+    const filteredFavorites = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        if (!q) return favorites;
+        return favorites.filter((f) => `${f.label} ${f.badge} ${f.itemId}`.toLowerCase().includes(q));
+    }, [favorites, query]);
+
+    // 1. 已选参考图卡片态：干净展示大图 + 姿势五视角快切 + 一键收藏，整卡可直接拖移与连线
     if (!browsing && selectedUrl) {
         return (
             <div className="cnv-pa-root" style={themeVars}>
@@ -265,6 +345,34 @@ function PoseAtlasNode({ ctx }: CanvasNodeContentProps) {
                         >
                             {selectedInfo.badge}
                         </span>
+                    ) : null}
+                    {selectedInfo ? (
+                        <button
+                            type="button"
+                            data-canvas-no-drag
+                            title={isCurrentFavorited ? "取消收藏" : "收藏此参考图"}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                void toggleFavoriteCurrent();
+                            }}
+                            style={{
+                                position: "absolute",
+                                top: 10,
+                                right: 10,
+                                width: 28,
+                                height: 28,
+                                borderRadius: 999,
+                                border: `1px solid ${ctx.theme.toolbar.border}`,
+                                background: isCurrentFavorited ? ctx.theme.toolbar.activeBg : `${ctx.theme.toolbar.panel}d9`,
+                                color: isCurrentFavorited ? ctx.theme.toolbar.activeText : ctx.theme.node.text,
+                                cursor: "pointer",
+                                display: "grid",
+                                placeItems: "center",
+                                fontSize: 13,
+                            }}
+                        >
+                            {isCurrentFavorited ? "★" : "☆"}
+                        </button>
                     ) : null}
                     {selectedInfo?.collection === "pose" && selectedInfo.variants && selectedInfo.variants.length > 1 ? (
                         <div
@@ -301,7 +409,7 @@ function PoseAtlasNode({ ctx }: CanvasNodeContentProps) {
     }
 
     // 2. 图鉴浏览选择态：顶部栏可拖移，下方检索/列表区 data-canvas-no-zoom + data-canvas-no-drag 畅滑浏览
-    const activeTotal = tab === "pose" ? filteredPoses.length : tab === "costume" ? filteredCostumes.length : filteredFaces.length;
+    const activeTotal = tab === "pose" ? filteredPoses.length : tab === "costume" ? filteredCostumes.length : tab === "face" ? filteredFaces.length : filteredFavorites.length;
 
     return (
         <div className="cnv-pa-root" style={themeVars}>
@@ -312,6 +420,7 @@ function PoseAtlasNode({ ctx }: CanvasNodeContentProps) {
                             { key: "pose", label: "姿势" },
                             { key: "costume", label: "衣装" },
                             { key: "face", label: "人像" },
+                            { key: "favorites", label: favorites.length ? `★ 收藏(${favorites.length})` : "★ 收藏" },
                         ] as const
                     ).map((item) => {
                         const active = tab === item.key;
@@ -592,6 +701,24 @@ function PoseAtlasNode({ ctx }: CanvasNodeContentProps) {
                                           </button>
                                       ))
                                     : null}
+
+                                {tab === "favorites"
+                                    ? filteredFavorites.slice(0, visibleCount).map((fav) => (
+                                          <button
+                                              key={fav.key}
+                                              type="button"
+                                              className="cnv-pa-item"
+                                              style={{ color: ctx.theme.node.text }}
+                                              title={fav.label}
+                                              onClick={() => pickFavorite(fav)}
+                                          >
+                                              <div className="cnv-pa-thumb" style={{ aspectRatio: fav.aspectRatio || "3 / 4" }}>
+                                                  <img src={fav.thumbUrl} alt={fav.label} loading="lazy" decoding="async" />
+                                              </div>
+                                              <div className="cnv-pa-meta">{fav.badge} · {fav.label}</div>
+                                          </button>
+                                      ))
+                                    : null}
                             </div>
 
                             {visibleCount < activeTotal ? (
@@ -622,7 +749,7 @@ function PoseAtlasNode({ ctx }: CanvasNodeContentProps) {
 export default definePlugin({
     id: "pose-atlas",
     name: "参考图鉴 (PoseAtlas)",
-    version: "1.0.0",
+    version: "1.1.0",
     description: "在线按需浏览姿势 / 衣装 / 人像三图鉴（RuiC-PoseAtlas），零图片打包，可直接连线作参考图",
     css,
     nodes: [
@@ -678,6 +805,61 @@ export default definePlugin({
                                       ]);
                                   },
                               },
+                              ...(ctx.saveAsset
+                                  ? [
+                                        {
+                                            id: "pa-save-asset",
+                                            title: "保存到 INTX 资产库，方便跨项目复用角色/姿势参考",
+                                            label: "存为资产",
+                                            icon: "💾",
+                                            onClick: () => {
+                                                const url = String(ctx.node.metadata?.content || "");
+                                                const info = ctx.node.metadata?.poseAtlas as SelectedAtlasMeta | undefined;
+                                                if (!url) return;
+                                                const colTag = info?.collection ? COLLECTION_TAG_LABELS[info.collection] : "参考图";
+                                                ctx.saveAsset?.({
+                                                    kind: "image",
+                                                    title: ctx.node.title || info?.label || "PoseAtlas 参考图",
+                                                    url,
+                                                    tags: ["PoseAtlas", colTag],
+                                                    source: "PoseAtlas",
+                                                });
+                                            },
+                                        },
+                                    ]
+                                  : []),
+                              ...(() => {
+                                  const info = ctx.node.metadata?.poseAtlas as SelectedAtlasMeta | undefined;
+                                  if (info?.collection !== "pose" || !info.variants || info.variants.length <= 1) return [];
+                                  return [
+                                      {
+                                          id: "pa-fanout-angles",
+                                          title: "将当前姿势的 5 个视角一键展开为独立图片节点，方便多角度分镜参考",
+                                          label: `展开${info.variants.length}视角`,
+                                          icon: "🧩",
+                                          onClick: () => {
+                                              const variants = info.variants || [];
+                                              const baseX = ctx.node.position.x + ctx.node.width + 64;
+                                              const baseY = ctx.node.position.y;
+                                              ctx.applyOps(
+                                                  variants.map((v, idx) => ({
+                                                      type: "add_node" as const,
+                                                      nodeType: "image" as const,
+                                                      title: `${info.label} · ${ANGLE_LABELS[v.angle] || v.angle}`.slice(0, 32),
+                                                      x: baseX + idx * 340,
+                                                      y: baseY,
+                                                      width: 300,
+                                                      height: 400,
+                                                      metadata: {
+                                                          content: resolveAssetUrl(DEFAULT_ATLAS_BASE_URL, v.full),
+                                                          status: "success",
+                                                      },
+                                                  })),
+                                              );
+                                          },
+                                      },
+                                  ];
+                              })(),
                           ]
                         : []),
                 ];

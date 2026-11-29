@@ -65,6 +65,16 @@ export type CanvasNodeContext = {
     closePanel: () => void;
     // Plugin-private persistence isolated by namespace.
     storage: PluginStorage;
+    // Save a reference image/media item directly to the host asset library.
+    saveAsset?: (asset: PluginSaveAssetInput) => void;
+};
+
+export type PluginSaveAssetInput = {
+    kind: "image" | "video" | "text";
+    title: string;
+    url: string;
+    tags?: string[];
+    source?: string;
 };
 
 export type PluginStorage = {
@@ -88,6 +98,7 @@ export type CanvasPluginHost = {
     // Opens or closes the custom panel below a specified node.
     openPanel: (nodeId: string) => void;
     closePanel: () => void;
+    saveAsset?: (asset: PluginSaveAssetInput) => void;
 };
 
 // Configuration for reusing the host's built-in generation panel; see SDK CanvasBuiltinPanelConfig.

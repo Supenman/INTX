@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { App } from "antd";
 import { useTranslation } from "react-i18next";
+import { useAssetStore } from "@/stores/use-asset-store";
 
 import { requestEdit, requestGeneration, requestImageQuestion, type AiTextMessage } from "@/services/api/image";
 import { imageToDataUrl } from "@/services/image-storage";
@@ -36,6 +38,7 @@ type PluginHostParams = {
  */
 export function usePluginHost(params: PluginHostParams) {
     const { t } = useTranslation();
+    const { message } = App.useApp();
     const { effectiveConfig, isAiConfigReady, openConfigDialog, theme, nodesRef, connectionsRef, viewportRef, setNodes, setDialogNodeId, applyAgentOps } = params;
 
     // Host capabilities available to plugin nodes; methods receive nodeId and are not bound to a specific node.
@@ -110,8 +113,27 @@ export function usePluginHost(params: PluginHostParams) {
             ai: pluginAi,
             openPanel: (nodeId) => setDialogNodeId(nodeId),
             closePanel: () => setDialogNodeId(null),
+            saveAsset: (asset) => {
+                if (!asset.url) return;
+                const data =
+                    asset.kind === "text"
+                        ? { content: asset.url }
+                        : asset.kind === "video"
+                          ? { url: asset.url, width: 0, height: 0, bytes: 0, mimeType: "video/mp4" }
+                          : { dataUrl: asset.url, width: 0, height: 0, bytes: 0, mimeType: "image/png" };
+                useAssetStore.getState().addAsset({
+                    kind: asset.kind,
+                    title: asset.title || "Reference",
+                    coverUrl: asset.kind === "image" ? asset.url : "",
+                    tags: asset.tags || [],
+                    source: asset.source || "Plugin",
+                    data,
+                    metadata: { source: "plugin", pluginSource: asset.source || "Plugin" },
+                });
+                message.success(t("canvas.projectPage.archivedToAssets", { defaultValue: "已保存到资产库" }));
+            },
         }),
-        [applyAgentOps, pluginAi],
+        [applyAgentOps, message, pluginAi, t],
     );
 
     const renderPluginPanel = useCallback(

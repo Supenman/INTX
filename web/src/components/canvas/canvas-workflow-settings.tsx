@@ -1,8 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Input, InputNumber, Select, Tooltip } from "antd";
-import { Dices, ExternalLink, RefreshCw, Settings2 } from "lucide-react";
+import { BookmarkPlus, Check, Dices, ExternalLink, RefreshCw, RotateCcw, Settings2, Trash2, X } from "lucide-react";
 import { openNativeComfyWindow } from "@/lib/comfyui/native-window";
+import {
+    deleteWorkflowPreset,
+    findMatchingWorkflowPreset,
+    loadWorkflowPresets,
+    saveWorkflowPreset,
+    type WorkflowPreset,
+} from "@/lib/comfyui/workflow-presets";
 import { useTranslation } from "react-i18next";
 import { resolvePopoverPosition } from "@/lib/canvas/popover-position";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
@@ -30,6 +37,16 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
     const comfyApiKey = channel?.apiKey || config.comfyApiKey;
     const [objectInfo, setObjectInfo] = useState<Record<string, unknown> | undefined>(undefined);
     const [refreshingInfo, setRefreshingInfo] = useState(false);
+    const [presets, setPresets] = useState<WorkflowPreset[]>([]);
+    const [savingPreset, setSavingPreset] = useState(false);
+    const [presetName, setPresetName] = useState("");
+
+    useEffect(() => {
+        if (!open) return;
+        setPresets(loadWorkflowPresets(config.model));
+        setSavingPreset(false);
+        setPresetName("");
+    }, [config.model, open]);
 
     useEffect(() => {
         if (!open || !isDirectComfy) return;
@@ -58,17 +75,52 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
     };
 
     const values = config.workflowValues?.[config.model] || {};
-    const fields = workflow?.fields.filter((field) => !field.media && field.from !== "prompt" && field.from !== "count") || [];
+    const fields = useMemo(
+        () => workflow?.fields.filter((field) => !field.media && field.from !== "prompt" && field.from !== "count") || [],
+        [workflow?.fields],
+    );
+    const fieldKeys = useMemo(() => fields.map((field) => field.key), [fields]);
+    const activePreset = useMemo(() => findMatchingWorkflowPreset(presets, values, fieldKeys), [fieldKeys, presets, values]);
     const activeValueCount = fields.filter(
         (field) => values[field.key] !== undefined && !Object.is(values[field.key], field.default),
     ).length;
-    const summary = activeValueCount ? t("settingsPanels.workflow.summary", { count: activeValueCount }) : "";
+    const summary = activePreset ? activePreset.name : activeValueCount ? t("settingsPanels.workflow.summary", { count: activeValueCount }) : "";
+
     const update = (key: string, value: WorkflowValue | null | undefined) => {
         const next = { ...values };
         if (value === null || value === undefined) delete next[key];
         else next[key] = value;
         onChange({ ...config.workflowValues, [config.model]: next });
     };
+
+    const applyPreset = (presetId: string | undefined) => {
+        if (!presetId) {
+            onChange({ ...config.workflowValues, [config.model]: {} });
+            return;
+        }
+        const target = presets.find((item) => item.id === presetId);
+        if (!target) return;
+        onChange({ ...config.workflowValues, [config.model]: { ...target.values } });
+    };
+
+    const commitSavePreset = () => {
+        const trimmed = presetName.trim();
+        if (!trimmed) return;
+        const next = saveWorkflowPreset(config.model, trimmed, values);
+        setPresets(next);
+        setSavingPreset(false);
+        setPresetName("");
+    };
+
+    const removeActivePreset = () => {
+        if (!activePreset) return;
+        setPresets(deleteWorkflowPreset(config.model, activePreset.id));
+    };
+
+    const resetAllFields = () => {
+        onChange({ ...config.workflowValues, [config.model]: {} });
+    };
+
     const position = buttonRect ? resolvePopoverPosition({ buttonRect, anchorRect, placement: "topLeft", width: 340, panelHeight, viewport: { width: window.innerWidth, height: window.innerHeight } }) : null;
     const panel = open && position ? createPortal(
         <div
@@ -110,6 +162,89 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                     </div>
                 ) : null}
             </div>
+            {fields.length > 0 ? (
+                <div className="space-y-1.5 rounded-lg border p-2" style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}>
+                    <div className="flex items-center gap-1.5">
+                        <Select
+                            size="small"
+                            allowClear
+                            className="min-w-0 flex-1"
+                            styles={{ popup: { root: { zIndex: layer + 20 } } }}
+                            placeholder={t("settingsPanels.workflow.presets.placeholder")}
+                            notFoundContent={t("settingsPanels.workflow.presets.empty")}
+                            value={activePreset?.id}
+                            options={presets.map((preset) => ({ value: preset.id, label: preset.name }))}
+                            onChange={(val) => applyPreset(val)}
+                        />
+                        <Tooltip title={t("settingsPanels.workflow.presets.saveTitle")}>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPresetName(activePreset?.name || "");
+                                    setSavingPreset((prev) => !prev);
+                                }}
+                                aria-label={t("settingsPanels.workflow.presets.saveTitle")}
+                                className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md opacity-80 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
+                            >
+                                <BookmarkPlus className="size-3.5" />
+                            </button>
+                        </Tooltip>
+                        {activePreset ? (
+                            <Tooltip title={t("settingsPanels.workflow.presets.deleteTitle")}>
+                                <button
+                                    type="button"
+                                    onClick={removeActivePreset}
+                                    aria-label={t("settingsPanels.workflow.presets.deleteTitle")}
+                                    className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
+                                >
+                                    <Trash2 className="size-3.5" />
+                                </button>
+                            </Tooltip>
+                        ) : null}
+                        {activeValueCount > 0 ? (
+                            <Tooltip title={t("settingsPanels.workflow.presets.resetTitle")}>
+                                <button
+                                    type="button"
+                                    onClick={resetAllFields}
+                                    aria-label={t("settingsPanels.workflow.presets.resetTitle")}
+                                    className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
+                                >
+                                    <RotateCcw className="size-3.5" />
+                                </button>
+                            </Tooltip>
+                        ) : null}
+                    </div>
+                    {savingPreset ? (
+                        <div className="flex items-center gap-1.5">
+                            <Input
+                                size="small"
+                                autoFocus
+                                value={presetName}
+                                placeholder={t("settingsPanels.workflow.presets.namePlaceholder")}
+                                onChange={(event) => setPresetName(event.target.value)}
+                                onPressEnter={commitSavePreset}
+                            />
+                            <button
+                                type="button"
+                                onClick={commitSavePreset}
+                                disabled={!presetName.trim()}
+                                aria-label={t("settingsPanels.workflow.presets.confirmSave")}
+                                className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md transition hover:bg-[var(--surface-card-hover)] disabled:opacity-40"
+                            >
+                                <Check className="size-3.5" />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setSavingPreset(false)}
+                                aria-label={t("common.cancel")}
+                                className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
+                            >
+                                <X className="size-3.5" />
+                            </button>
+                        </div>
+                    ) : null}
+                </div>
+            ) : null}
             {workflow?.fields.filter((field) => field.media).map((field) => {
                 const index = field.media === "video" ? field.videoIndex : field.imageIndex;
                 const inputName = index === undefined ? field.key : `${index + 1}`;
