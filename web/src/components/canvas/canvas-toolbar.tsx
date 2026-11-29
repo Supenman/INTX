@@ -105,7 +105,8 @@ export function CanvasToolbar({
     };
     const hoverStyle = { background: theme.toolbar.itemHover, color: theme.toolbar.activeText };
     const activeStyle = { background: theme.toolbar.activeBg, color: theme.toolbar.activeText };
-    const tip = hovered ? toolLabel(hovered, t) : "";
+    const anyPopoverOpen = appearanceOpen || toolMenuOpen || extensionsOpen || addMenuActive;
+    const tip = hovered && !anyPopoverOpen ? toolLabel(hovered, t) : "";
 
     useEffect(() => {
         if (!extensionsOpen && !appearanceOpen && !toolMenuOpen) return;
@@ -559,7 +560,7 @@ function ToolbarButton({
     children: ReactNode;
 }) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
-    const expanded = id === "tool-add-node" || id === "tool-mode" || id === "tool-style";
+    const expanded = id === "tool-add-node" || id === "tool-mode" || id === "tool-style" || id === "tool-extensions";
 
     return (
         <Button
@@ -568,7 +569,7 @@ function ToolbarButton({
             data-toolbar-id={id}
             aria-expanded={expanded ? Boolean(id === "tool-mode" ? menu : active) : undefined}
             aria-haspopup={expanded ? "dialog" : undefined}
-            className="focus-ring !h-9 !w-9 !min-w-9 !rounded-xl !p-0 motion-safe:transition motion-safe:enabled:active:scale-95"
+            className={`focus-ring !h-9 !w-9 !min-w-9 !rounded-xl !p-0 motion-safe:transition ${expanded ? "" : "motion-safe:enabled:active:scale-95"}`}
             disabled={disabled}
             style={
                 id === "tool-add-node"

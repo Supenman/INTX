@@ -239,7 +239,7 @@ export function CanvasZoomControls({
 
                     <button
                         type="button"
-                        className="focus-ring mr-1 inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2.5 text-xs font-medium hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
+                        className="focus-ring mr-1 inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2.5 text-xs font-medium hover:bg-[var(--surface-card-hover)] motion-safe:transition-colors motion-safe:duration-150"
                         style={assetsOpen ? activeStyle : { color: theme.toolbar.item }}
                         onClick={() => setAssetsOpen((prev) => !prev)}
                         aria-expanded={assetsOpen}
