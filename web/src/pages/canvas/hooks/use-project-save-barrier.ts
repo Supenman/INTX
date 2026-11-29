@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
+import { isDesktopApp } from "@/lib/runtime/capabilities";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { flushProjectBeforeLeave, handOffProjectSnapshot, projectSnapshotChanged, type EditorPatch, type SaveTimer } from "./project-save";
 
@@ -46,7 +47,42 @@ export function useProjectSaveBarrier(projectId: string, ready: boolean, patch: 
             void useCanvasStore.getState().flush().catch(() => {});
         };
         window.addEventListener("beforeunload", beforeUnload);
+
+        // 桌面端点窗口右上角关闭时，beforeunload 无法等待异步落盘；通过 Tauri onCloseRequested 拦截并落盘后再销毁窗口。
+        let unlistenClose: (() => void) | null = null;
+        let disposed = false;
+        let closing = false;
+        if (isDesktopApp()) {
+            void import("@tauri-apps/api/window")
+                .then(async ({ getCurrentWindow }) => {
+                    if (disposed) return;
+                    const win = getCurrentWindow();
+                    unlistenClose = await win.onCloseRequested(async (event) => {
+                        if (closing) return;
+                        handOff();
+                        if (!useCanvasStore.getState().persistence.dirty) return;
+                        event.preventDefault();
+                        closing = true;
+                        try {
+                            await Promise.race([
+                                useCanvasStore.getState().flush().catch(() => {}),
+                                new Promise<void>((resolve) => window.setTimeout(resolve, 4000)),
+                            ]);
+                        } finally {
+                            await win.destroy().catch(() => {});
+                        }
+                    });
+                    if (disposed) {
+                        unlistenClose?.();
+                        unlistenClose = null;
+                    }
+                })
+                .catch(() => {});
+        }
+
         return () => {
+            disposed = true;
+            unlistenClose?.();
             window.removeEventListener("beforeunload", beforeUnload);
             handOff();
             if (useCanvasStore.getState().hydrated) void useCanvasStore.getState().flush().catch(() => {});
