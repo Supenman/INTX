@@ -920,6 +920,7 @@ export default {
             hideAuth: "Hide Auth",
             authPlaceholder: "Bearer token for remote/proxied ComfyUI (leave empty for local)",
             authLabel: "ComfyUI auth token",
+            authPollingHint: "When a remote token is set, progress automatically uses authenticated HTTP polling instead of unauthenticated WebSocket.",
             dropTitle: "Drop one or more ComfyUI PNGs / API workflow JSON files",
             dropSubtitle: "Auto-extracts embedded workflows, prompt nodes, reference image slots, resolution, and sampler params",
             chooseFiles: "Choose files",

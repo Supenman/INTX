@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+    executeDirectComfyAudioWorkflow,
     fetchComfyObjectInfo,
     interruptComfyServer,
     normalizeComfyBaseUrl,
@@ -77,5 +78,43 @@ describe("services/api/comfyui-direct", () => {
         requestMock.mockResolvedValueOnce(new Response(JSON.stringify({ KSampler: {} }), { status: 200 }));
         const info = await fetchComfyObjectInfo("http://127.0.0.1:8188");
         expect(info).toHaveProperty("KSampler");
+    });
+
+    it("retries transient /history poll errors before succeeding", async () => {
+        vi.useFakeTimers();
+        try {
+            requestMock
+                .mockResolvedValueOnce(new Response(JSON.stringify({ prompt_id: "pid-retry" }), { status: 200 }))
+                .mockRejectedValueOnce(new Error("transient network hiccup"))
+                .mockResolvedValueOnce(
+                    new Response(
+                        JSON.stringify({
+                            "pid-retry": {
+                                status: { completed: true, status_str: "success" },
+                                outputs: { "9": { audio: [{ filename: "out.wav", subfolder: "", type: "output" }] } },
+                            },
+                        }),
+                        { status: 200 },
+                    ),
+                );
+            blobMock.mockResolvedValueOnce(new Blob(["wav"], { type: "audio/wav" }));
+
+            const promise = executeDirectComfyAudioWorkflow({
+                baseUrl: "http://127.0.0.1:8188",
+                contract: {
+                    promptGraph: { "9": { class_type: "SaveAudio", inputs: {} } },
+                    outputNodes: ["9"],
+                    fields: [],
+                    bindings: [],
+                },
+                prompt: "calm piano",
+            });
+            await vi.runAllTimersAsync();
+            const blob = await promise;
+            expect(blob.size).toBe(3);
+            expect(requestMock).toHaveBeenCalledTimes(3);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

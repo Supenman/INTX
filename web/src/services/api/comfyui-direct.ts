@@ -290,18 +290,26 @@ export async function fetchComfyViewBlob(baseUrl: string, output: ComfyOutputFil
     });
 }
 
+function hasCustomAuthToken(apiKey?: string): boolean {
+    const key = (apiKey || "").trim().toLowerCase();
+    return Boolean(key && key !== "local" && key !== "none");
+}
+
 function attachComfyProgressWebSocket(
     baseUrl: string,
     clientId: string,
     promptIdRef: { current: string },
     onProgress?: (progress: ComfyDirectProgress) => void,
     onDone?: () => void,
+    skipForAuth = false,
 ): () => void {
-    if (typeof WebSocket === "undefined") return () => {};
+    // 浏览器原生 WebSocket 无法附带 Authorization 头，带远程鉴权 Token 时跳过 WS 直接走带鉴权的 HTTP 轮询
+    if (skipForAuth || typeof WebSocket === "undefined") return () => {};
     let ws: WebSocket | null = null;
     try {
         const wsUrl = `${normalizeComfyBaseUrl(baseUrl).replace(/^http/i, "ws")}/ws?clientId=${encodeURIComponent(clientId)}`;
         ws = new WebSocket(wsUrl);
+        ws.onerror = () => {};
         ws.onmessage = (event) => {
             if (typeof event.data !== "string") return;
             try {
@@ -327,11 +335,15 @@ function attachComfyProgressWebSocket(
         // WebSocket 不可用时静默回退到纯轮询
     }
     return () => {
+        if (!ws) return;
         try {
-            ws?.close();
+            ws.onmessage = null;
+            ws.onerror = null;
+            ws.close();
         } catch {
             // ignore
         }
+        ws = null;
     };
 }
 
@@ -407,6 +419,7 @@ export async function executeDirectComfyImageWorkflow(params: {
         () => {
             wsSignaledDone = true;
         },
+        hasCustomAuthToken(params.apiKey),
     );
 
     const onAbort = () => {
@@ -420,9 +433,20 @@ export async function executeDirectComfyImageWorkflow(params: {
         params.onSubmitted?.(promptId);
 
         const deadline = Date.now() + 15 * 60_000;
+        let consecutivePollErrors = 0;
         while (Date.now() < deadline) {
             params.signal?.throwIfAborted();
-            const polled = await pollDirectComfyHistory(params.baseUrl, promptId, params.contract.outputNodes, reqOpts);
+            let polled: Awaited<ReturnType<typeof pollDirectComfyHistory>>;
+            try {
+                polled = await pollDirectComfyHistory(params.baseUrl, promptId, params.contract.outputNodes, reqOpts);
+                consecutivePollErrors = 0;
+            } catch (pollErr) {
+                if (params.signal?.aborted) throw pollErr;
+                consecutivePollErrors += 1;
+                if (consecutivePollErrors > 3) throw pollErr;
+                await sleep(1500 * consecutivePollErrors, params.signal);
+                continue;
+            }
             if (polled.status === "failed") throw new Error(polled.error || "ComfyUI 工作流执行失败");
             if (polled.status === "completed") {
                 const imageOutputs = polled.outputs.filter((o) => o.mediaType === "image");
@@ -497,9 +521,20 @@ export async function executeDirectComfyAudioWorkflow(params: {
     try {
         const { promptId } = await submitDirectComfyPrompt(params.baseUrl, compiled, clientId, reqOpts);
         const deadline = Date.now() + 15 * 60_000;
+        let consecutivePollErrors = 0;
         while (Date.now() < deadline) {
             params.signal?.throwIfAborted();
-            const polled = await pollDirectComfyHistory(params.baseUrl, promptId, params.contract.outputNodes, reqOpts);
+            let polled: Awaited<ReturnType<typeof pollDirectComfyHistory>>;
+            try {
+                polled = await pollDirectComfyHistory(params.baseUrl, promptId, params.contract.outputNodes, reqOpts);
+                consecutivePollErrors = 0;
+            } catch (pollErr) {
+                if (params.signal?.aborted) throw pollErr;
+                consecutivePollErrors += 1;
+                if (consecutivePollErrors > 3) throw pollErr;
+                await sleep(1500 * consecutivePollErrors, params.signal);
+                continue;
+            }
             if (polled.status === "failed") throw new Error(polled.error || "ComfyUI 音频工作流执行失败");
             if (polled.status === "completed") {
                 const target = polled.outputs.find((o) => o.mediaType === "audio") || polled.outputs[0];

@@ -325,13 +325,14 @@ export function ConfigComfyUI() {
             </div>
 
             {showAdvancedAuth ? (
-                <div className="mt-2.5 flex items-center gap-2">
+                <div className="mt-2.5 space-y-1">
                     <Input.Password
                         value={apiKeyInput}
                         onChange={(e) => setApiKeyInput(e.target.value)}
                         placeholder={t("config.comfyuiDirect.authPlaceholder")}
                         aria-label={t("config.comfyuiDirect.authLabel")}
                     />
+                    <p className="text-[length:var(--fs-label)] text-muted-foreground">{t("config.comfyuiDirect.authPollingHint")}</p>
                 </div>
             ) : null}
 

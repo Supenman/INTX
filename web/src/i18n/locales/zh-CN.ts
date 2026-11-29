@@ -919,6 +919,7 @@ export default {
             hideAuth: "收起认证",
             authPlaceholder: "远程 / 反代 ComfyUI 所需的 Bearer Token（本机免密留空即可）",
             authLabel: "ComfyUI 认证 Token",
+            authPollingHint: "启用远程 Token 时自动通过鉴权 HTTP 轮询获取进度，免去 WebSocket 跨域/鉴权报错。",
             dropTitle: "拖入一个或多个 ComfyUI PNG 原图 / API 工作流 JSON",
             dropSubtitle: "自动提取内嵌工作流并识别提示词、参考图槽位、宽高与采样参数",
             chooseFiles: "选择文件",
