@@ -395,6 +395,7 @@ export default {
             file: "File",
             produce: "Produce",
             edit: "Edit",
+            system: "Extensions & Settings",
         },
         renameHint: "Double-click to rename the canvas",
         shortcuts: "Canvas shortcuts",
@@ -432,7 +433,7 @@ export default {
         },
         trash: { title: "Trash", entry: "Trash ({{count}})", backToLibrary: "Back to canvases", empty: "There are no restorable canvases in Trash.", unavailable: "{{count}} older deletion records have no canvas snapshot and cannot be restored.", deletedAt: "Deleted {{date}}", restore: "Restore", restored: "Canvas restored.", permanentTitle: "Permanently delete this canvas?", permanentDescription: "“{{name}}” and its canvas snapshot will be deleted permanently and cannot be restored.", permanentDelete: "Delete permanently", permanentlyDeleted: "Canvas permanently deleted.", emptyTrash: "Empty Trash", emptyTrashTitle: "Empty Trash?", emptyTrashDescription: "This will permanently delete {{count}} canvases and their snapshots from Trash. This cannot be undone.", emptied: "Trash emptied." },
         chain: { preview: "Preview generation chain", ordered: "Steps are listed upstream first. Confirm to submit them one at a time. Provider billing determines the final cost.", run: "Confirm and run", progress: "Completed {{completed}} of {{total}} steps", finished: "Completed {{count}} generation steps", stopped: "Stopped at {{title}}: {{detail}}", changed: "The canvas or its generation state changed. Preview the chain again.", busy: "Another window is running a chain on this canvas.", missingInput: "This step has no prompt or usable upstream input.", reuse: "Reuse existing content", generate: "Generation needed", blocked: "Existing task needs attention", configuration: "Missing model or channel configuration", unsupported: "Generation unavailable for this node", cycle: "The chain contains a cycle. Check the connections.", missing: "The chain references a missing node. Check the connections.", ledgerUnavailable: "The task ledger is unavailable. The chain cannot be previewed.", estimate: "Estimated subtotal {{price}}", unknown: "{{count}} steps could not be priced" },
-        workflow: { entry: "Workflows", save: "Save selection as workflow", insert: "Insert workflow", importFailed: "Could not insert the workflow. Check the ZIP file." },
+        workflow: { entry: "Canvas templates", save: "Save selection as template", insert: "Insert canvas template", importFailed: "Could not insert the canvas template. Check the ZIP file." },
         export: { defaultProjectName: "Infinite Canvas", defaultNodesName: "Canvas elements", item: "Element" },
         batchExport: { title: "Download selected ({{count}})", running: "Packaging {{count}} files…", done: "Exported {{count}} files", partial: "Exported {{ok}}, {{failed}} could not be read", allFailed: "Nothing could be read — no files exported", empty: "No downloadable media in the selection", failed: "Export failed, please retry" },
         createMenu: {

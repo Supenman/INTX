@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Archive, Download, Images, Menu, Plus, Puzzle, Redo2, Scissors, Settings2, Trash2, Undo2, Upload, Workflow } from "lucide-react";
+import { Archive, Download, Images, Menu, Plus, Puzzle, Redo2, Scissors, Settings2, Trash2, Undo2, Upload, GitBranch, Workflow } from "lucide-react";
 import { Dropdown, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
@@ -102,7 +102,7 @@ export function CanvasTopBar({
     const workflowItems = [
         { key: "save-workflow", icon: <Download className="size-4" />, label: t("canvas.workflow.save"), disabled: !canSaveWorkflow, onClick: onSaveWorkflow },
         { key: "insert-workflow", icon: <Upload className="size-4" />, label: t("canvas.workflow.insert"), onClick: onInsertWorkflow },
-        { key: "preview-chain", label: t("canvas.chain.preview"), disabled: !canPreviewChain, onClick: onPreviewChain },
+        { key: "preview-chain", icon: <GitBranch className="size-4" />, label: t("canvas.chain.preview"), disabled: !canPreviewChain, onClick: onPreviewChain },
     ];
 
     useEffect(() => {
@@ -171,8 +171,14 @@ export function CanvasTopBar({
                                     ],
                                 },
                                 { type: "divider" },
-                                { key: "plugins", icon: <Puzzle className="size-4" />, label: t("topNav.plugins"), onClick: onOpenPlugins },
-                                { key: "config", icon: <Settings2 className="size-4" />, label: t("navigation.config"), onClick: () => openConfigDialog(false) },
+                                {
+                                    type: "group",
+                                    label: t("canvas.menuGroup.system"),
+                                    children: [
+                                        { key: "plugins", icon: <Puzzle className="size-4" />, label: t("topNav.plugins"), onClick: onOpenPlugins },
+                                        { key: "config", icon: <Settings2 className="size-4" />, label: t("navigation.config"), onClick: () => openConfigDialog(false) },
+                                    ],
+                                },
                             ],
                         }}
                     >
