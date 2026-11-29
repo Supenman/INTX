@@ -393,7 +393,10 @@ export const CanvasNode = React.memo(function CanvasNode({
                 }}
                 onPointerDown={(event) => {
                     const target = event.target instanceof Element ? event.target : null;
-                    if (target?.closest("[data-canvas-node-control],[data-canvas-node-resize],button,input,textarea,select,[contenteditable='true'],[data-canvas-no-zoom]") || isNativeMediaControlHit(target, event.clientY)) {
+                    // data-canvas-no-zoom 只负责屏蔽画布滚轮缩放，不应拦截插件节点主体拖拽（Markdown/便签/SVG/HTML 根节点均带该属性）；
+                    // 仅当用户显式切到「交互」模式（如 3D 全景旋转或划词复制）或点在表单/按钮控件上时才放行内部交互。
+                    const explicitInteractive = supportsInteractionToggle && Boolean(data.metadata?.interactive) && !forceInteractive;
+                    if (explicitInteractive || target?.closest("[data-canvas-node-control],[data-canvas-node-resize],button,input,textarea,select,[contenteditable='true']") || isNativeMediaControlHit(target, event.clientY)) {
                         event.stopPropagation();
                         return;
                     }
