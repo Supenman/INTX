@@ -233,7 +233,7 @@ function updateDimension(key: "width" | "height", value: number | null, dimensio
 
 function SettingGroup({ title, color, children }: { title: string; color: string; children: ReactNode }) {
     return (
-        <div className="space-y-1.5">
+        <div className="flex flex-col gap-1.5">
             <div className="text-xs font-medium" style={{ color }}>
                 {title}
             </div>

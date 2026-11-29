@@ -318,7 +318,7 @@ export const CanvasNode = React.memo(function CanvasNode({
         >
             {data.type !== CanvasNodeType.Image && data.metadata?.versionLabel && onOpenVersions ? <button type="button" data-version-badge={data.metadata.versionLabel} title={`${t("canvas.node.versionBadge", { label: data.metadata.versionLabel })}${data.metadata.versionPrimary ? ` · ${t("canvas.node.versionBadgePrimary")}` : ""} · ${t("canvas.node.openVersions")}`} className="absolute left-2 top-2 z-[66] rounded-full border px-2 py-1 text-xs font-medium shadow-sm" style={{ background: data.metadata.versionPrimary ? theme.toolbar.activeBg : theme.toolbar.panel, borderColor: data.metadata.versionPrimary ? theme.node.activeStroke : theme.toolbar.border, color: data.metadata.versionPrimary ? theme.node.activeStroke : theme.node.text }} onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onOpenVersions(data); }}>{data.metadata.versionLabel}</button> : null}
             {(!referenceSelectionState || referenceSelectionState === "target") && (hasTitleIcon || isSelected || hovered || isEditingTitle) && (
-                <div data-canvas-node-control={isEditingTitle ? "true" : undefined} className={`absolute bottom-full left-1 z-[65] mb-1 ${isEditingTitle ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ width: titleHeaderWidth, transform: `scale(${1 / Math.max(scale, 0.05)})`, transformOrigin: "left bottom" }} onPointerDown={(event) => { if (isEditingTitle || (event.target instanceof Element && event.target.closest(".canvas-node-title-edit-icon"))) { event.stopPropagation(); return; } if (!referenceSelectionState) onPointerDown(event, data.id); }}>
+                <div data-canvas-node-title data-canvas-node-control={isEditingTitle ? "true" : undefined} className={`absolute bottom-full left-1 z-[65] mb-1 ${isEditingTitle ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ width: titleHeaderWidth, transform: `scale(${1 / Math.max(scale, 0.05)})`, transformOrigin: "left bottom" }} onPointerDown={(event) => { if (isEditingTitle || (event.target instanceof Element && event.target.closest(".canvas-node-title-edit-icon"))) { event.stopPropagation(); return; } if (!referenceSelectionState) onPointerDown(event, data.id); }}>
                     {isEditingTitle ? (
                         <input
                             ref={titleInputRef}
@@ -367,14 +367,36 @@ export const CanvasNode = React.memo(function CanvasNode({
                     borderStyle: isGroup ? "dashed" : "solid",
                     boxShadow: isGroupDropTarget ? `0 0 0 2px ${selectionBlue}66, inset 0 0 0 999px ${selectionBlue}10` : isActive ? `0 0 0 1.5px ${theme.node.activeStroke}99, ${theme.node.hoverShadow}` : isRelated ? `0 0 0 1px ${theme.node.muted}55, ${theme.node.hoverShadow}` : hasImageContent || transparentBg ? undefined : theme.node.shadow,
                 }}
+                onPointerDownCapture={(event) => {
+                    if (event.button !== 0 || referenceSelectionState || isBuiltinNodeType(data.type)) return;
+                    const target = event.target instanceof Element ? event.target : null;
+                    if (!target || target.closest("[data-canvas-node-control],[data-canvas-node-resize],button,input,select,a")) return;
+                    const editable = target.closest<HTMLElement>("textarea,[contenteditable='true']");
+                    if (!editable || document.activeElement === editable) return;
+                    // 插件节点（如 Markdown）内部常在冒泡期 stopPropagation，未聚焦时在捕获期拦截以支持直接拖移，轻点不拖则自动聚焦编辑
+                    const startX = event.clientX;
+                    const startY = event.clientY;
+                    const pointerId = event.pointerId;
+                    const onUp = (upEvent: PointerEvent) => {
+                        if (upEvent.pointerId !== pointerId) return;
+                        window.removeEventListener("pointerup", onUp, true);
+                        window.removeEventListener("pointercancel", onUp, true);
+                        if (upEvent.type === "pointerup" && Math.hypot(upEvent.clientX - startX, upEvent.clientY - startY) < 4) {
+                            editable.focus({ preventScroll: true });
+                        }
+                    };
+                    window.addEventListener("pointerup", onUp, true);
+                    window.addEventListener("pointercancel", onUp, true);
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onPointerDown(event, data.id);
+                }}
                 onPointerDown={(event) => {
                     const target = event.target instanceof Element ? event.target : null;
-                    const isUnselectedPluginTextarea = !isSelected && !isBuiltinNodeType(data.type) && Boolean(target?.closest("textarea")) && !target?.closest("[data-canvas-node-control],[data-canvas-node-resize],button,input,select");
-                    if (!isUnselectedPluginTextarea && (target?.closest("[data-canvas-node-control],[data-canvas-node-resize],button,input,textarea,select,[contenteditable='true'],[data-canvas-no-zoom]") || isNativeMediaControlHit(target, event.clientY))) {
+                    if (target?.closest("[data-canvas-node-control],[data-canvas-node-resize],button,input,textarea,select,[contenteditable='true'],[data-canvas-no-zoom]") || isNativeMediaControlHit(target, event.clientY)) {
                         event.stopPropagation();
                         return;
                     }
-                    if (isUnselectedPluginTextarea) event.preventDefault();
                     if (!referenceSelectionState) onPointerDown(event, data.id);
                     else if (event.button === 0 && referenceSelectionState === "available") {
                         event.stopPropagation();

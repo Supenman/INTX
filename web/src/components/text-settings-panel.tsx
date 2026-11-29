@@ -21,7 +21,7 @@ export function TextSettingsPanel({ config, onConfigChange, theme, showTitle = t
         <ImageSettingsTheme theme={theme}>
             <div className={className} style={{ color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()}>
                 {showTitle ? <div className="text-sm font-semibold">{t("settingsPanels.text.title")}</div> : null}
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                     <div className="text-xs font-medium" style={{ color: theme.node.muted }}>
                         {t("settingsPanels.text.reasoning")}
                     </div>

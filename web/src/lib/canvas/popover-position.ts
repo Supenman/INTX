@@ -87,9 +87,10 @@ export function resolvePopoverPosition({
     const overlapsAnchor = anchorRect ? left < anchorRect.right && left + resolvedWidth > anchorRect.left : false;
     let topPlacement = placement.startsWith("top");
 
+    const sideDockedBottom = anchorRect ? Math.min(viewport.height - dockInset, Math.max(buttonRect.top - gap, anchorRect.bottom)) : buttonRect.top - gap;
     const edgeFor = (up: boolean) =>
         up
-            ? (overlapsAnchor && anchorRect ? Math.min(buttonRect.top, anchorRect.top) - gap : buttonRect.top - gap)
+            ? (overlapsAnchor && anchorRect ? Math.min(buttonRect.top, anchorRect.top) - gap : sideDockedBottom)
             : (overlapsAnchor && anchorRect ? Math.max(buttonRect.bottom, anchorRect.bottom) + gap : buttonRect.bottom + gap);
     const maxHeightFor = (up: boolean, edge: number) =>
         up ? Math.max(MIN_HEIGHT, edge - margin) : Math.max(MIN_HEIGHT, Math.min(viewport.height - edge - dockInset, buttonRect.top - gap - margin));

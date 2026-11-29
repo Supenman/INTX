@@ -104,4 +104,18 @@ describe("resolvePopoverPosition", () => {
 
         expect(position.bottom).toBe(640 - (300 - 8));
     });
+
+    it("侧边展开且按钮位于面板内部偏上时，底边顺延对齐面板底边以完整显示长浮层", () => {
+        const position = resolvePopoverPosition({
+            buttonRect: rect(720, 540, 200, 32),
+            anchorRect: rect(340, 350, 620, 250),
+            viewport: { width: 1440, height: 900 },
+            panelHeight: 580,
+        });
+
+        // 浮层在面板右侧（left = 968），不压住面板，底边应顺延到面板底边 600（而不是被压在 532）
+        expect(position.left).toBe(968);
+        expect(position.bottom).toBe(900 - 600);
+        expect(position.maxHeight).toBe(600 - 12);
+    });
 });

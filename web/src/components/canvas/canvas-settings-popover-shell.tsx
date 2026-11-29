@@ -115,7 +115,7 @@ export function CanvasSettingsPortalShell({
         <div
             ref={panelRef}
             {...panelProps}
-            className="canvas-image-settings-popover w-[min(348px,calc(100vw-24px))] border p-4 backdrop-blur-xl"
+            className="canvas-image-settings-popover thin-scrollbar border p-4 backdrop-blur-xl"
             data-node-settings-panel
             style={style}
             onPointerDown={(event) => event.stopPropagation()}

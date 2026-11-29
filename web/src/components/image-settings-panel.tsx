@@ -93,7 +93,7 @@ export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = 
                 ) : null}
 
                 {/* 质量 */}
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                     <SettingTitle color={theme.node.muted}>{t("settingsPanels.image.quality")}</SettingTitle>
                     <div className="grid grid-cols-4 gap-1 rounded-full p-1" style={{ background: theme.node.fill }}>
                         {qualityOptions.map((item) => {
@@ -133,7 +133,7 @@ export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = 
                 </div>
 
                 {/* 分辨率 */}
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                     <SettingTitle color={theme.node.muted}>{t("settingsPanels.image.resolution")}</SettingTitle>
                     <div className="grid grid-cols-3 gap-1.5">
                         {scaleButtons.map((value) => {
@@ -239,7 +239,7 @@ export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = 
                 </div>
 
                 {/* 生成张数：单行 1 / 2 / 3 / 输入 */}
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                     <SettingTitle color={theme.node.muted}>{t("settingsPanels.image.count")}</SettingTitle>
                     <div className="grid grid-cols-4 gap-1.5">
                         {quickCountButtons.map((value) => {

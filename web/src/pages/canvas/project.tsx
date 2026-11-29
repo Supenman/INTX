@@ -2606,7 +2606,7 @@ function InfiniteCanvasPage() {
                 </div>
 
                 <CanvasNodeHoverToolbar
-                    node={(isNodeDragging && Boolean(dragPreview)) || isNodeResizing || nodeSettingsPopoverOpen || Boolean(referencePickerNodeId) || expandedBatchNodeIds.has(toolbarNode?.id || "") || isEmptyContentToolbarNode || isMediaGeneratingToolbarNode || (Boolean(dialogNodeId) && !activeDialogIsMediaResult) ? null : toolbarNode}
+                    node={(isNodeDragging && Boolean(dragPreview)) || isNodeResizing || nodeSettingsPopoverOpen || Boolean(referencePickerNodeId) || expandedBatchNodeIds.has(toolbarNode?.id || "") || isEmptyContentToolbarNode || isMediaGeneratingToolbarNode || (Boolean(dialogNodeId) && !activeDialogIsMediaResult && Boolean(toolbarNode && isBuiltinType(toolbarNode.type))) ? null : toolbarNode}
                     panelNodeId={dialogNodeId}
                     viewport={viewport}
                     onKeep={handleNodeHoverStart}
