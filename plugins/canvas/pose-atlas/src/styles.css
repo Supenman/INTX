@@ -1,0 +1,266 @@
+.cnv-pa-root {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    border-radius: 14px;
+    overflow: hidden;
+    font-size: 12px;
+    box-sizing: border-box;
+    user-select: none;
+}
+
+.cnv-pa-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    cursor: grab;
+}
+
+.cnv-pa-card:active {
+    cursor: grabbing;
+}
+
+.cnv-pa-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+    display: block;
+}
+
+.cnv-pa-badge {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: calc(100% - 20px);
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+}
+
+.cnv-pa-angles {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    backdrop-filter: blur(10px);
+}
+
+.cnv-pa-angle-btn {
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 3px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    background: transparent;
+    transition: opacity 0.12s ease, background 0.12s ease;
+}
+
+.cnv-pa-angle-btn:hover {
+    opacity: 0.92;
+}
+
+.cnv-pa-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 12px 8px;
+    border-bottom: 1px solid var(--pa-border);
+    cursor: grab;
+    flex-shrink: 0;
+}
+
+.cnv-pa-header:active {
+    cursor: grabbing;
+}
+
+.cnv-pa-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+}
+
+.cnv-pa-tab {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 4px 9px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    background: transparent;
+    white-space: nowrap;
+}
+
+.cnv-pa-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid var(--pa-border);
+    background: transparent;
+    cursor: pointer;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.cnv-pa-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.cnv-pa-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--pa-border);
+    flex-shrink: 0;
+}
+
+.cnv-pa-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.cnv-pa-input,
+.cnv-pa-select {
+    height: 28px;
+    border-radius: 8px;
+    border: 1px solid var(--pa-border);
+    padding: 0 8px;
+    font-size: 12px;
+    outline: none;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.cnv-pa-input {
+    flex: 1;
+}
+
+.cnv-pa-chips {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: thin;
+}
+
+.cnv-pa-chip {
+    border: 1px solid var(--pa-border);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    background: transparent;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.cnv-pa-grid-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px 12px;
+    scrollbar-width: thin;
+}
+
+.cnv-pa-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.cnv-pa-item {
+    display: flex;
+    flex-direction: column;
+    border-radius: 10px;
+    border: 1px solid var(--pa-border);
+    overflow: hidden;
+    cursor: pointer;
+    background: transparent;
+    padding: 0;
+    text-align: left;
+    transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.cnv-pa-item:hover {
+    transform: translateY(-1px);
+}
+
+.cnv-pa-thumb {
+    width: 100%;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(128, 128, 128, 0.08);
+}
+
+.cnv-pa-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cnv-pa-meta {
+    padding: 5px 6px;
+    font-size: 11px;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cnv-pa-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    border-top: 1px solid var(--pa-border);
+    font-size: 11px;
+    opacity: 0.72;
+    flex-shrink: 0;
+}
+
+.cnv-pa-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 100%;
+    padding: 20px;
+    text-align: center;
+}

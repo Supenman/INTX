@@ -1,0 +1,17 @@
+{
+    "name": "canvas-plugin-pose-atlas",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "description": "Infinite Canvas 参考图鉴插件（基于 RuiC-PoseAtlas 在线索引：姿势 / 衣装 / 人像）",
+    "scripts": {
+        "build": "node build.mjs",
+        "dev": "node build.mjs --watch",
+        "typecheck": "tsc --noEmit"
+    },
+    "devDependencies": {
+        "@infinite-canvas/plugin-sdk": "file:../sdk",
+        "@types/react": "19.1.12",
+        "typescript": "^5"
+    }
+}
