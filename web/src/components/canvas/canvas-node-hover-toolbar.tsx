@@ -18,7 +18,7 @@ import { useThemeStore } from "@/stores/use-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type ViewportTransform } from "@/types/canvas";
 import type { CanvasNodeToolbarItem } from "@/types/canvas-plugin";
 import { ImageToolSettingsModal, type ImageToolbarSettingsTool } from "./canvas-image-toolbar-settings-modal";
-import { IMAGE_QUICK_TOOLS_STORAGE_KEY, buildImageToolbarTools, defaultImageQuickToolIds, readImageQuickToolsConfig, type ImageQuickToolId } from "./canvas-image-toolbar-tools";
+import { IMAGE_QUICK_TOOLS_STORAGE_KEY, buildImageToolbarTools, defaultImageQuickToolIds, readImageQuickToolsConfig, toImageQuickToolId, type ImageQuickToolId } from "./canvas-image-toolbar-tools";
 
 type CanvasNodeHoverToolbarProps = {
     node: CanvasNodeData | null;
@@ -281,18 +281,16 @@ export function CanvasNodeHoverToolbar({
         ...(hasImage ? imageTools.map((tool) => ({ id: tool.id, title: tool.title, label: tool.label, icon: tool.icon, active: tool.active, onClick: tool.onClick })) : []),
     ];
     const toolbarTools = hasImage
-        ? [...baseToolbarTools, ...nodeToolbarTools].filter((tool) => {
-              const quickToolId = tool.id === "node-info" ? "info" : tool.id === "node-delete" ? "delete" : tool.id;
-              // Keep the universal duplicate action alongside the image toolbar's configurable tools.
-              return tool.id === "node-duplicate" || quickImageToolIdSet.has(quickToolId as ImageQuickToolId);
-          })
+        ? [...baseToolbarTools, ...nodeToolbarTools].filter((tool) => quickImageToolIdSet.has(toImageQuickToolId(tool.id)))
         : [...baseToolbarTools, ...nodeToolbarTools, ...extraTools];
     const UTILITY_IDS = new Set(["saveAsset", "download", "node-info", "node-duplicate"]);
     const primaryToolbarTools = toolbarTools.filter((tool) => !tool.danger && !UTILITY_IDS.has(tool.id));
     const utilityToolbarTools = toolbarTools.filter((tool) => !tool.danger && UTILITY_IDS.has(tool.id));
     const dangerToolbarTools = toolbarTools.filter((tool) => Boolean(tool.danger));
     const showVersionsButton = (hasImage || hasVideo || hasAudio) && hasCompareCandidates(node);
-    const selectableImageToolbarTools = [...baseToolbarTools, ...nodeToolbarTools].filter((tool) => tool.id !== "retry") as ImageToolbarSettingsTool[];
+    const selectableImageToolbarTools = [...baseToolbarTools, ...nodeToolbarTools]
+        .filter((tool) => tool.id !== "retry")
+        .map((tool) => ({ ...tool, id: toImageQuickToolId(tool.id) })) as ImageToolbarSettingsTool[];
 
     const closeImageToolSettings = () => {
         setImageToolSettingsOpen(false);

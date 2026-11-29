@@ -5,7 +5,7 @@ import type { CanvasNodeData } from "@/types/canvas";
 import i18n from "@/i18n";
 
 export type ImageNodeActionToolId = "copyPrompt" | "reversePrompt" | "replace" | "resize" | "maskEdit" | "crop" | "split" | "upscale" | "superResolve" | "angle" | "preset" | "view";
-export type ImageQuickToolId = "info" | "delete" | "saveAsset" | "download" | ImageNodeActionToolId;
+export type ImageQuickToolId = "info" | "duplicate" | "delete" | "saveAsset" | "download" | ImageNodeActionToolId;
 
 export type ImageToolHandlers = {
     onUpload: (node: CanvasNodeData) => void;
@@ -39,7 +39,14 @@ export type ImageQuickToolsConfig = {
 
 export const IMAGE_QUICK_TOOLS_STORAGE_KEY = "canvas-image-quick-tools-v8";
 
-const defaultBaseToolIds: ImageQuickToolId[] = ["info", "delete", "saveAsset", "download"];
+const defaultBaseToolIds: ImageQuickToolId[] = ["info", "duplicate", "delete", "saveAsset", "download"];
+
+export function toImageQuickToolId(id: string): ImageQuickToolId {
+    if (id === "node-info") return "info";
+    if (id === "node-duplicate") return "duplicate";
+    if (id === "node-delete") return "delete";
+    return id as ImageQuickToolId;
+}
 
 export const imageToolDefinitions: ImageToolDefinition[] = [
     {
@@ -156,8 +163,8 @@ export function buildImageToolbarTools(node: CanvasNodeData, handlers: ImageTool
 
 export function normalizeImageQuickToolIds(value: unknown[]) {
     const allIds: ImageQuickToolId[] = [...defaultBaseToolIds, ...imageToolDefinitions.map((tool) => tool.id)];
-    const ids = new Set(allIds);
-    return allIds.filter((id) => value.includes(id) && ids.has(id));
+    const normalized = new Set(value.filter((item): item is string => typeof item === "string").map(toImageQuickToolId));
+    return allIds.filter((id) => normalized.has(id));
 }
 
 export function readImageQuickToolsConfig(value: unknown): ImageQuickToolsConfig {
