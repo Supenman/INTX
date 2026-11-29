@@ -69,12 +69,12 @@ export function normalizeComfyBaseUrl(raw?: string): string {
     return trimmed.replace(/\/v1$/i, "");
 }
 
-function authHeaders(apiKey?: string, contentType?: string, origin?: string): Record<string, string> {
+function authHeaders(apiKey?: string, contentType?: string, _origin?: string): Record<string, string> {
     const headers: Record<string, string> = {};
     if (contentType) headers["Content-Type"] = contentType;
-    // 桌面端 tauri-plugin-http 默认会带 WebView 的 Origin (http://tauri.localhost)，触发新版 ComfyUI origin_only_middleware 返回 403；
-    // 显式将 Origin 对齐为目标 ComfyUI 服务地址（需 Cargo.toml 开启 unsafe-headers）。
-    if (runtime === "desktop" && origin) headers.Origin = origin;
+    // 桌面端 tauri-plugin-http 默认会注入 WebView 的 Origin (http://tauri.localhost)，触发新版 ComfyUI origin_only_middleware 返回 403；
+    // 开启 unsafe-headers 后传空字符串 `Origin: ""` 会让插件彻底剥离 Origin 头，与 curl/原生客户端行为一致。
+    if (runtime === "desktop") headers.Origin = "";
     const key = (apiKey || "").trim();
     if (key && key !== "local" && key !== "none") {
         headers.Authorization = key.toLowerCase().startsWith("bearer ") ? key : `Bearer ${key}`;
@@ -497,9 +497,11 @@ export async function executeDirectComfyImageWorkflow(params: {
     params.signal?.addEventListener("abort", onAbort, { once: true });
 
     try {
+        params.onProgress?.({ value: 0, max: 0, percent: 0, nodeTitle: "正在提交到 ComfyUI..." });
         const { promptId } = await submitDirectComfyPrompt(params.baseUrl, compiled, clientId, reqOpts);
         promptIdRef.current = promptId;
         params.onSubmitted?.(promptId);
+        params.onProgress?.({ value: 0, max: 0, percent: 0, nodeTitle: "已入队，等待执行..." });
 
         const deadline = Date.now() + 15 * 60_000;
         let consecutivePollErrors = 0;

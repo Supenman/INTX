@@ -238,15 +238,17 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                         width: reuseImageNode ? sourceNode?.width || imageConfig.width : imageConfig.width,
                         height: reuseImageNode ? sourceNode?.height || imageConfig.height : imageConfig.height,
                         metadata: {
+                            ...(versionPlan?.currentMetadata || {}),
                             prompt: effectivePrompt,
                             status: NODE_STATUS_LOADING,
+                            generationProgress: undefined,
+                            errorDetails: undefined,
                             retrySourceId: nodeId,
                             inputPrompt: prompt,
                             ...(preserveWorkflowReferences ? { composerContent: prompt } : {}),
                             images: imageIds.map((id) => ({ id, status: NODE_STATUS_LOADING, content: "", naturalWidth: 0, naturalHeight: 0, bytes: 0, mimeType: "" })),
                             primaryImageId: undefined,
                             ...generationMetadata,
-                            ...(versionPlan?.currentMetadata || {}),
                             imageTaskId,
                         },
                     };
@@ -377,8 +379,11 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                         width: reuseVideoNode ? sourceNode.width : spec.width,
                         height: reuseVideoNode ? sourceNode.height : spec.height,
                         metadata: {
+                            ...(videoVersionPlan?.currentMetadata || {}),
                             prompt: effectivePrompt,
                             status: NODE_STATUS_LOADING,
+                            generationProgress: undefined,
+                            errorDetails: undefined,
                             retrySourceId: nodeId,
                             inputPrompt: prompt,
                             model: generationConfig.model,
@@ -388,7 +393,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                             generateAudio: generationConfig.videoGenerateAudio,
                             watermark: generationConfig.videoWatermark,
                             videoMode: generationConfig.videoMode,
-                            references: generationReferenceUrls(generationContext), ...(videoVersionPlan?.currentMetadata || {}),
+                            references: generationReferenceUrls(generationContext),
                         },
                     };
                     pendingChildIds = [videoId];
@@ -424,7 +429,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                         position: reuseAudioNode ? sourceNode.position : { x: parent.x + (sourceNode?.width || spec.width) + 96, y: parent.y + ((sourceNode?.height || spec.height) - spec.height) / 2 },
                         width: reuseAudioNode ? sourceNode.width : spec.width,
                         height: reuseAudioNode ? sourceNode.height : spec.height,
-                        metadata: { prompt: effectivePrompt, status: NODE_STATUS_LOADING, retrySourceId: nodeId, inputPrompt: prompt, ...buildAudioGenerationMetadata(generationConfig), ...(audioVersionPlan?.currentMetadata || {}) },
+                        metadata: { ...(audioVersionPlan?.currentMetadata || {}), prompt: effectivePrompt, status: NODE_STATUS_LOADING, errorDetails: undefined, retrySourceId: nodeId, inputPrompt: prompt, ...buildAudioGenerationMetadata(generationConfig) },
                     };
                     pendingChildIds = [audioId];
                     setNodes((prev) => reuseAudioNode ? (audioVersionPlan ? audioVersionPlan.nodes : prev).map((node) => (node.id === nodeId ? { ...node, ...audioNode } : node)) : [...prev, audioNode]);

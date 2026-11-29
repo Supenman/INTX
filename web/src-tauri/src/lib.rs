@@ -366,14 +366,19 @@ fn find_local_gateway_dir(app: &tauri::AppHandle) -> Option<std::path::PathBuf> 
 
 
 /// 打开或聚焦独立的原生 ComfyUI 桌面窗口，保留 100% 原生节点连线、自定义插件与 Manager 体验。
+/// 必须使用 `async fn`：在 Windows WebView2 下，同步 command 里调用 WebviewWindowBuilder::build()
+/// 会死锁主线程，导致新窗口纯白且后续 Tauri IPC 请求全部卡死。
 #[tauri::command]
-fn open_comfy_window(app: tauri::AppHandle, url: String, title: Option<String>) -> Result<(), String> {
+async fn open_comfy_window(app: tauri::AppHandle, url: String, title: Option<String>) -> Result<(), String> {
     let trimmed = url.trim().to_string();
     let parsed = tauri::Url::parse(&trimmed).map_err(|e| format!("无效的 ComfyUI 地址: {e}"))?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
         return Err("仅支持 http 或 https 协议的 ComfyUI 地址".to_string());
     }
     if let Some(existing) = app.get_webview_window("comfyui-native") {
+        if existing.url().ok().as_ref() != Some(&parsed) {
+            let _ = existing.navigate(parsed);
+        }
         let _ = existing.unminimize();
         let _ = existing.show();
         let _ = existing.set_focus();

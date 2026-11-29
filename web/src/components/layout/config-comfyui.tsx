@@ -9,11 +9,11 @@ import { useComfySyncStore } from "@/stores/use-comfy-sync-store";
 import { inspectComfyWorkflow, type ComfyCapability, type ComfyInspectionResult } from "@/domain/comfyui/workflow-inspector";
 import {
     DEFAULT_COMFYUI_BASE_URL,
-    fetchComfyObjectInfo,
     normalizeComfyBaseUrl,
     probeComfyServer,
     type ComfyServerProbeResult,
 } from "@/services/api/comfyui-direct";
+import { getCachedComfyObjectInfo } from "@/services/api/comfyui-object-info-cache";
 import { LOCAL_COMFY_CHANNEL_ID, useConfigStore, type ChannelModel, type ModelCapability } from "@/stores/use-config-store";
 import type { ComfyWorkflowContract } from "@/types/comfy-workflow";
 
@@ -119,9 +119,11 @@ export function ConfigComfyUI() {
                     if (savedModels.length > 0) {
                         syncLocalComfyChannel(savedModels, { baseUrl: normalizedUrl, apiKey: apiKeyInput.trim() || "local", proxyMode: "direct" });
                     }
-                    const info = await fetchComfyObjectInfo(normalizedUrl, { apiKey: apiKeyInput, proxyMode: "direct" }).catch(() => undefined);
-                    setObjectInfo(info);
                     if (!silent) message.success(t("config.comfyuiDirect.connectSuccess"));
+                    // 后台预热 /object_info 缓存，不阻塞「测试连接」按钮与成功提示
+                    void getCachedComfyObjectInfo(normalizedUrl, { apiKey: apiKeyInput, proxyMode: "direct", forceRefresh: !silent }).then((info) => {
+                        if (info) setObjectInfo(info);
+                    });
                 } else if (!silent) {
                     message.error(t("config.comfyuiDirect.connectFailed", { error: result.error || t("config.comfyuiDirect.ensureStarted") }));
                 }
