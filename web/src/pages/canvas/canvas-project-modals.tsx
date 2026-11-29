@@ -11,12 +11,14 @@ import { CanvasNodeMaskEditDialog, type CanvasImageMaskEditPayload } from "@/com
 import { CanvasNodePresetDialog } from "@/components/canvas/canvas-node-preset-dialog";
 import { CanvasNodeSplitDialog, type CanvasImageSplitParams } from "@/components/canvas/canvas-node-split-dialog";
 import { CanvasNodeUpscaleDialog, type CanvasImageUpscaleParams } from "@/components/canvas/canvas-node-upscale-dialog";
+import { CanvasNodeSuperResolveDialog } from "@/components/canvas/canvas-node-super-resolve-dialog";
+import type { SuperResolvePayload } from "@/services/api/comfyui-upscale";
 import { CanvasPluginManagerModal } from "@/components/canvas/canvas-plugin-manager-modal";
 import { CanvasVersionCompareModal } from "@/components/canvas/canvas-version-compare-modal";
 import { type AgentPlanVerdict } from "@/lib/canvas/agent-permissions";
 import { focusNodeElement, restoreCanvasFocus } from "@/lib/canvas/canvas-node-focus";
 import { type ImagePresetId } from "@/lib/canvas/image-presets";
-import { modelOptionLabel, type AiConfig } from "@/stores/use-config-store";
+import type { AiConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 export type CanvasProjectModalsProps = {
@@ -41,7 +43,8 @@ export type CanvasProjectModalsProps = {
     superResolveConfig: AiConfig | null;
     superResolveCost: { currency: string; amount: string | number } | null;
     onCloseSuperResolve: () => void;
-    onConfirmSuperResolve: (node: CanvasNodeData) => void;
+    onConfirmSuperResolve: (node: CanvasNodeData, payload: SuperResolvePayload) => void;
+    onOpenConfigDialog?: () => void;
     angleNode: CanvasNodeData | null;
     onCloseAngle: () => void;
     onConfirmAngle: (node: CanvasNodeData, params: CanvasImageAngleParams) => void;
@@ -96,9 +99,10 @@ export function CanvasProjectModals(props: CanvasProjectModalsProps) {
         onConfirmUpscale,
         superResolveNode,
         superResolveConfig,
-        superResolveCost,
+
         onCloseSuperResolve,
         onConfirmSuperResolve,
+        onOpenConfigDialog,
         angleNode,
         onCloseAngle,
         onConfirmAngle,
@@ -184,40 +188,16 @@ export function CanvasProjectModals(props: CanvasProjectModalsProps) {
                 />
             ) : null}
 
-            <Modal
-                destroyOnHidden
-                title={t("canvas.projectPage.superResolve")}
-                open={Boolean(superResolveNode?.metadata?.content)}
-                centered
-                onCancel={onCloseSuperResolve}
-                footer={
-                    <div className="flex justify-end gap-2">
-                        <Button onClick={onCloseSuperResolve}>{t("common.cancel")}</Button>
-                        <Button
-                            type="primary"
-                            onClick={() => {
-                                if (superResolveNode) onConfirmSuperResolve(superResolveNode);
-                            }}
-                        >
-                            {t("canvas.projectPage.superResolveConfirmed")}
-                        </Button>
-                    </div>
-                }
-            >
-                <div className="space-y-3 py-2">
-                    <p>{t("canvas.projectPage.superResolveDescription")}</p>
-                    <p className="text-sm opacity-65">
-                        {t("canvas.projectPage.superResolveModel", {
-                            model: superResolveConfig ? modelOptionLabel(superResolveConfig, superResolveConfig.model) : "",
-                        })}
-                    </p>
-                    <p className="text-sm opacity-65">
-                        {superResolveCost
-                            ? t("canvas.projectPage.superResolveCost", { currency: superResolveCost.currency, amount: superResolveCost.amount })
-                            : t("canvas.projectPage.superResolveCostUnknown")}
-                    </p>
-                </div>
-            </Modal>
+            {superResolveNode?.metadata?.content && superResolveConfig ? (
+                <CanvasNodeSuperResolveDialog
+                    open={Boolean(superResolveNode)}
+                    config={superResolveConfig}
+                    defaultAiModel={superResolveConfig.model}
+                    onClose={onCloseSuperResolve}
+                    onOpenSettings={() => onOpenConfigDialog?.()}
+                    onConfirm={(payload) => onConfirmSuperResolve(superResolveNode, payload)}
+                />
+            ) : null}
 
             {angleNode?.metadata?.content ? (
                 <CanvasNodeAngleDialog

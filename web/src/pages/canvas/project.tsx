@@ -2821,7 +2821,8 @@ function InfiniteCanvasPage() {
                     superResolveConfig={superResolveConfig}
                     superResolveCost={superResolveCost}
                     onCloseSuperResolve={() => setSuperResolveNodeId(null)}
-                    onConfirmSuperResolve={(node) => void superResolveImageNode(node)}
+                    onConfirmSuperResolve={(node, payload) => void superResolveImageNode(node, payload)}
+                    onOpenConfigDialog={() => openConfigDialog(true)}
                     angleNode={angleNode}
                     onCloseAngle={() => setAngleNodeId(null)}
                     onConfirmAngle={(node, params) => void generateAngleNode(node, params)}

@@ -47,6 +47,13 @@ import {
 } from "@/lib/canvas/canvas-generation-helpers";
 import { retryBlockedByError } from "@/lib/canvas/task-retry-guard";
 import {
+    executeDirectComfyUpscale,
+    resolveLocalComfyConnection,
+    supportsReferenceImageModel,
+    type SuperResolveFidelity,
+    type SuperResolvePayload,
+} from "@/services/api/comfyui-upscale";
+import {
     CanvasNodeType,
     type CanvasAssistantSession,
     type CanvasConnection,
@@ -389,6 +396,10 @@ export function useCanvasNodeMediaOps(params: UseCanvasNodeMediaOpsParams) {
                 openConfigDialog(true);
                 return;
             }
+            if (payload.generate && !supportsReferenceImageModel(generationConfig, generationConfig.model)) {
+                message.warning(t("canvas.superResolveDialog.t2iBlockedWarning"));
+                return;
+            }
             const userPrompt = payload.prompt.trim();
             const prompt = t("canvas.projectPage.maskPrompt", { source: imageReferenceLabel(0), mask: imageReferenceLabel(1), prompt: userPrompt });
             setMaskEditNodeId(null);
@@ -474,17 +485,76 @@ export function useCanvasNodeMediaOps(params: UseCanvasNodeMediaOpsParams) {
         setDialogNodeId(childId);
     }, []);
 
-    const superResolveImageNode = useCallback(async (node: CanvasNodeData) => {
+    const superResolveImageNode = useCallback(async (node: CanvasNodeData, payload: SuperResolvePayload) => {
         if (!node.metadata?.content) return;
-        const generationConfig = { ...buildGenerationConfig(effectiveConfig, node, "image"), count: "1" };
+        setSuperResolveNodeId(null);
+        const childId = nanoid();
+
+        if (payload.engine === "comfy-native") {
+            const comfyConn = resolveLocalComfyConnection(effectiveConfig);
+            const shortModel = payload.comfyModel.replace(/\.(pth|pt|safetensors|onnx)$/i, "");
+            setNodes((previous) => [...previous, {
+                id: childId,
+                type: CanvasNodeType.Image,
+                title: `${t("canvas.projectPage.superResolveResult")} · ${shortModel}`.slice(0, 32),
+                position: { x: node.position.x + node.width + 96, y: node.position.y },
+                width: node.width,
+                height: node.height,
+                metadata: { status: NODE_STATUS_LOADING, model: payload.comfyModel, prompt: node.metadata?.prompt },
+            }]);
+            setConnections((previous) => [...previous, { id: nanoid(), fromNodeId: node.id, toNodeId: childId }]);
+            setSelectedNodeIds(new Set([childId]));
+            setSelectedConnectionId(null);
+            setDialogNodeId(childId);
+            setRunningNodeId(childId);
+            const controller = startGenerationRequest(childId, node.id, childId);
+            try {
+                const { dataUrl } = await executeDirectComfyUpscale({
+                    baseUrl: comfyConn.baseUrl,
+                    apiKey: comfyConn.apiKey,
+                    proxyMode: comfyConn.proxyMode,
+                    sourceUrl: node.metadata.content,
+                    modelName: payload.comfyModel,
+                    target: payload.target,
+                    sourceWidth: node.metadata.naturalWidth,
+                    sourceHeight: node.metadata.naturalHeight,
+                    signal: controller.signal,
+                });
+                const uploaded = await uploadImage(dataUrl);
+                const size = fitNodeSize(uploaded.width, uploaded.height, node.width, node.height);
+                setNodes((previous) => previous.map((item) => item.id === childId ? {
+                    ...item,
+                    width: size.width,
+                    height: size.height,
+                    metadata: { ...item.metadata, ...imageMetadata(uploaded), status: "success", model: payload.comfyModel, prompt: node.metadata?.prompt },
+                } : item));
+            } catch (error) {
+                if (isGenerationCanceled(error)) return;
+                const errorDetails = error instanceof Error ? error.message : t("canvas.projectPage.generationFailed");
+                message.error(errorDetails);
+                setNodes((previous) => previous.map((item) => item.id === childId ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, errorDetails } } : item));
+            } finally {
+                finishGenerationRequest(childId, controller);
+                setRunningNodeId(null);
+            }
+            return;
+        }
+
+        const generationConfig = { ...buildGenerationConfig(effectiveConfig, node, "image"), model: payload.aiModel, count: "1" };
         if (!isAiConfigReady(generationConfig, generationConfig.model)) {
-            setSuperResolveNodeId(null);
             openConfigDialog(true);
             return;
         }
-        setSuperResolveNodeId(null);
-        const childId = nanoid();
-        const prompt = t("canvas.projectPage.superResolvePrompt");
+        if (!supportsReferenceImageModel(generationConfig, generationConfig.model)) {
+            message.warning(t("canvas.superResolveDialog.t2iBlockedWarning"));
+            return;
+        }
+        const fidelityPromptKey: Record<SuperResolveFidelity, string> = {
+            faithful: "canvas.superResolveDialog.promptFaithful",
+            balanced: "canvas.projectPage.superResolvePrompt",
+            detailed: "canvas.superResolveDialog.promptDetailed",
+        };
+        const prompt = t(fidelityPromptKey[payload.fidelity]);
         const reference = [{ id: node.id, name: `${node.title || node.id}.png`, type: node.metadata.mimeType || "image/png", dataUrl: node.metadata.content, storageKey: node.metadata.storageKey }];
         const generationMetadata = buildImageGenerationMetadata("edit", generationConfig, 1, reference);
         setNodes((previous) => [...previous, {
@@ -519,6 +589,10 @@ export function useCanvasNodeMediaOps(params: UseCanvasNodeMediaOpsParams) {
             const generationConfig = { ...buildGenerationConfig(effectiveConfig, node, "image"), count: "1" };
             if (!isAiConfigReady(generationConfig, generationConfig.model)) {
                 openConfigDialog(true);
+                return;
+            }
+            if (!supportsReferenceImageModel(generationConfig, generationConfig.model)) {
+                message.warning(t("canvas.superResolveDialog.t2iBlockedWarning"));
                 return;
             }
             const childId = nanoid();
@@ -577,6 +651,10 @@ export function useCanvasNodeMediaOps(params: UseCanvasNodeMediaOpsParams) {
             const generationConfig = { ...buildGenerationConfig(effectiveConfig, node, "image"), count: "1", size: preset.size };
             if (!isAiConfigReady(generationConfig, generationConfig.model)) {
                 openConfigDialog(true);
+                return;
+            }
+            if (!supportsReferenceImageModel(generationConfig, generationConfig.model)) {
+                message.warning(t("canvas.superResolveDialog.t2iBlockedWarning"));
                 return;
             }
             const reference = [{ id: node.id, name: `${node.title || node.id}.png`, type: node.metadata.mimeType || "image/png", dataUrl: node.metadata.content, storageKey: node.metadata.storageKey }];
