@@ -354,7 +354,8 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
             tabIndex={-1}
             data-canvas-root
             data-canvas-interacting={isPanning || isWheelInteracting || Boolean(pinchRef.current) ? "true" : undefined}
-            className="relative h-full w-full touch-none select-none overflow-hidden"
+            className="relative h-full w-full touch-none select-none overflow-clip"
+            onScroll={(event) => { const el = event.currentTarget; if (el.scrollLeft !== 0 || el.scrollTop !== 0) { el.scrollLeft = 0; el.scrollTop = 0; } }}
             style={{ background: theme.canvas.background, cursor }}
             onPointerDownCapture={handlePointerDownCapture}
             onPointerDown={handlePointerDown}
@@ -452,8 +453,8 @@ function CanvasGrid({ viewport, mode }: { viewport: ViewportTransform; mode: Can
     if (mode === "blank") return null;
 
     const gridSize = 48 * viewport.k;
-    const x = viewport.x % gridSize;
-    const y = viewport.y % gridSize;
+    const x = ((viewport.x % gridSize) + gridSize) % gridSize;
+    const y = ((viewport.y % gridSize) + gridSize) % gridSize;
     const dotSize = viewport.k < 0.12 ? 0.8 : 1.15;
     const backgroundImage =
         mode === "dots" ? `radial-gradient(circle, ${theme.canvas.dot} ${dotSize}px, transparent ${dotSize + 0.2}px)` : `linear-gradient(${theme.canvas.line} 1px, transparent 1px), linear-gradient(90deg, ${theme.canvas.line} 1px, transparent 1px)`;

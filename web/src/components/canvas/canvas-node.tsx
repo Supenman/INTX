@@ -154,7 +154,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     useEffect(() => { setTitleDraft(data.title || ""); }, [data.title]);
     useEffect(() => {
         if (!isEditingTitle) return;
-        titleInputRef.current?.focus();
+        titleInputRef.current?.focus({ preventScroll: true });
         titleInputRef.current?.select();
     }, [isEditingTitle]);
 
@@ -188,7 +188,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     useEffect(() => {
         if (!isEditingContent) return;
         const textarea = textareaRef.current;
-        textarea?.focus();
+        textarea?.focus({ preventScroll: true });
         textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
     }, [isEditingContent]);
 
