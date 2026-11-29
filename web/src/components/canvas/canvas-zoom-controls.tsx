@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Popover, Tooltip } from "antd";
+import { Tooltip } from "antd";
 import { ChevronDown, Focus, Grid3X3, Images, LayoutGrid, Link2, Map as MapIcon, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -63,17 +63,35 @@ export function CanvasZoomControls({
     const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
     const [percentDraft, setPercentDraft] = useState(() => String(Math.round(scale * 100)));
     const inputRef = useRef<HTMLInputElement>(null);
+    const zoomRootRef = useRef<HTMLDivElement>(null);
 
     const activeStyle = {
         background: theme.toolbar.activeBg,
         color: theme.toolbar.activeText,
-        border: `1px solid ${theme.toolbar.border}`,
+        borderColor: theme.toolbar.border,
     };
 
     const percent = Math.round(scale * 100);
 
     useEffect(() => {
-        if (!zoomMenuOpen) setPercentDraft(String(percent));
+        if (!zoomMenuOpen) {
+            setPercentDraft(String(percent));
+            return;
+        }
+        const onPointerDown = (event: PointerEvent) => {
+            if (zoomRootRef.current && !zoomRootRef.current.contains(event.target as Node)) {
+                setZoomMenuOpen(false);
+            }
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setZoomMenuOpen(false);
+        };
+        document.addEventListener("pointerdown", onPointerDown, true);
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => {
+            document.removeEventListener("pointerdown", onPointerDown, true);
+            window.removeEventListener("keydown", onKeyDown, true);
+        };
     }, [percent, zoomMenuOpen]);
 
     useEffect(() => {
@@ -221,7 +239,7 @@ export function CanvasZoomControls({
 
                     <button
                         type="button"
-                        className="focus-ring mr-1 inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl px-2.5 text-xs font-medium hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
+                        className="focus-ring mr-1 inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2.5 text-xs font-medium hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                         style={assetsOpen ? activeStyle : { color: theme.toolbar.item }}
                         onClick={() => setAssetsOpen((prev) => !prev)}
                         aria-expanded={assetsOpen}
@@ -244,7 +262,7 @@ export function CanvasZoomControls({
                     <Tooltip title={t(showConnections ? "canvas.hideConnections" : "canvas.showConnections")}>
                         <button
                             type="button"
-                            className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-card-hover)] hover:opacity-100 motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
+                            className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-transparent hover:bg-[var(--surface-card-hover)] hover:opacity-100 motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                             style={showConnections ? activeStyle : { color: theme.toolbar.item, opacity: 0.6 }}
                             onClick={onToggleConnections}
                             aria-pressed={showConnections}
@@ -259,7 +277,7 @@ export function CanvasZoomControls({
                 <Tooltip title={t("canvas.toggleMiniMap")}>
                     <button
                         type="button"
-                        className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
+                        className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-transparent hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                         style={isMiniMapOpen ? activeStyle : { color: theme.toolbar.item }}
                         onClick={onToggleMiniMap}
                         aria-pressed={isMiniMapOpen}
@@ -274,7 +292,7 @@ export function CanvasZoomControls({
                     <Tooltip title={t("canvas.snapShort")}>
                         <button
                             type="button"
-                            className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
+                            className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-transparent hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                             style={snapToGrid ? activeStyle : { color: theme.toolbar.item }}
                             onClick={() => onSnapToGridChange(!snapToGrid)}
                             aria-pressed={Boolean(snapToGrid)}
@@ -289,7 +307,7 @@ export function CanvasZoomControls({
                 <Tooltip title={t("canvas.fitScreen")}>
                     <button
                         type="button"
-                        className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
+                        className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-transparent hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                         style={{ color: theme.toolbar.item }}
                         onClick={onFitCanvas ?? onReset}
                         aria-label={t("canvas.fitScreen")}
@@ -302,7 +320,7 @@ export function CanvasZoomControls({
                 <Tooltip title={t("canvas.autoArrangeShort")}>
                     <button
                         type="button"
-                        className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
+                        className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-transparent hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
                         style={{ color: theme.toolbar.item }}
                         onClick={onAutoArrange ?? requestCanvasAutoArrange}
                         aria-label={t("canvas.autoArrangeShort")}
@@ -311,15 +329,18 @@ export function CanvasZoomControls({
                     </button>
                 </Tooltip>
 
-                {/* 7. 缩放百分比 + 竖排缩放菜单 */}
-                <Popover
-                    trigger="click"
-                    placement="topLeft"
-                    open={zoomMenuOpen}
-                    onOpenChange={setZoomMenuOpen}
-                    destroyOnHidden
-                    content={
-                        <div className="flex w-44 flex-col gap-1" data-canvas-no-zoom>
+                {/* 7. 缩放百分比 + 固定锚点竖排缩放菜单（零抖动） */}
+                <div ref={zoomRootRef} className="relative">
+                    {zoomMenuOpen ? (
+                        <div
+                            className="absolute bottom-11 left-0 z-[70] flex w-48 flex-col gap-1 rounded-2xl border p-2 shadow-2xl backdrop-blur-xl"
+                            data-canvas-no-zoom
+                            style={{
+                                background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`,
+                                borderColor: theme.toolbar.border,
+                                color: theme.node.text,
+                            }}
+                        >
                             <label
                                 className="mb-1 flex h-8 items-center justify-between rounded-lg px-2.5 text-xs"
                                 style={{ background: theme.node.fill, color: theme.node.text }}
@@ -385,7 +406,7 @@ export function CanvasZoomControls({
                                 <button
                                     key={preset}
                                     type="button"
-                                    className="flex h-8 cursor-pointer items-center justify-between rounded-lg px-2.5 text-left text-xs font-medium tabular-nums transition hover:bg-[var(--surface-card-hover)]"
+                                    className="flex h-8 cursor-pointer items-center justify-between rounded-lg border border-transparent px-2.5 text-left text-xs font-medium tabular-nums transition hover:bg-[var(--surface-card-hover)]"
                                     style={Math.abs(scale - preset) < 0.01 ? activeStyle : { color: theme.node.text }}
                                     onClick={() => {
                                         commitScale(preset);
@@ -396,13 +417,14 @@ export function CanvasZoomControls({
                                 </button>
                             ))}
                         </div>
-                    }
-                >
-                    <Tooltip title={t("canvas.zoomCanvas")}>
+                    ) : null}
+
+                    <Tooltip title={t("canvas.zoomCanvas")} open={zoomMenuOpen ? false : undefined}>
                         <button
                             type="button"
-                            className="focus-ring ml-0.5 inline-flex h-8 min-w-11 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-semibold tabular-nums hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
+                            className="focus-ring ml-0.5 inline-flex h-8 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-transparent px-2 text-xs font-semibold tabular-nums hover:bg-[var(--surface-card-hover)] motion-safe:transition-colors motion-safe:duration-150"
                             style={zoomMenuOpen ? activeStyle : { color: theme.node.text }}
+                            onClick={() => setZoomMenuOpen((prev) => !prev)}
                             aria-expanded={zoomMenuOpen}
                             aria-label={t("canvas.zoomCanvas")}
                         >
@@ -410,7 +432,7 @@ export function CanvasZoomControls({
                             <span className="ml-0.5 text-[length:var(--fs-label)] opacity-60">%</span>
                         </button>
                     </Tooltip>
-                </Popover>
+                </div>
             </div>
         </div>
     );
