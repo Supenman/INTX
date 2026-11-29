@@ -169,7 +169,7 @@ export const defaultConfig: AiConfig = {
 
 /** 内置「本地 ComfyUI」渠道的固定 id：重扫只更新它，不会重复创建，也不碰用户云端渠道。 */
 export const LOCAL_COMFY_CHANNEL_ID = "local-comfyui";
-export const LOCAL_COMFY_BASE_URL = "http://127.0.0.1:8190";
+export const LOCAL_COMFY_BASE_URL = "http://127.0.0.1:8188";
 /** 网关不校验 Key，但 OpenAI 协议要求非空，占位即可。 */
 export const LOCAL_COMFY_API_KEY = "local";
 

@@ -45,7 +45,7 @@ function decodeDataUrl(value: string) {
     return bytes;
 }
 
-const KNOWN_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif", "mp4", "webm", "mp3", "wav", "ogg", "zip", "json", "txt"]);
+const KNOWN_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif", "mp4", "webm", "mp3", "wav", "ogg", "zip", "json", "txt", "md"]);
 
 /** 只给系统对话框一个默认筛选，用户仍可改成「所有文件」。标签用扩展名，避免锁死语言。 */
 function filtersFor(fileName: string) {

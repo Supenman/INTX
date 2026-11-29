@@ -865,7 +865,7 @@ export default {
             checking: "检查中",
             synced: "已同步 {{count}} 个可用工作流到画布。",
             gatewayUnreachable: "无法连接本地网关，请确认 INTX 已正常启动。",
-            gatewayHint: "网关没起来通常是 INTX 启动异常，或 8190 端口被占用。重启 INTX 后重试。",
+            gatewayHint: "请确认本机 ComfyUI 已启动（默认 http://127.0.0.1:8188），且未被系统代理拦截。",
             comfyHint: "请先启动 ComfyUI（默认 127.0.0.1:8188），再点「重新扫描」。",
             emptyTitle: "扫描完成，暂无可用工作流",
             emptyDescription: "工作流需要对应的模型文件、自定义节点或运行依赖。补齐后点「重新扫描」即可。",

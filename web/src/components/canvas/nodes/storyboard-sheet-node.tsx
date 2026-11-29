@@ -30,6 +30,7 @@ import {
     type StoryboardShot,
     type StoryboardStage,
 } from "@/domain/node/storyboard-sheet";
+import { saveFile } from "@/lib/runtime/save-file";
 import { requestImageQuestion } from "@/services/api/image";
 import { assetCoverUrl, useAssetStore } from "@/stores/use-asset-store";
 import { modelOptionName, selectableModelsByCapability, useConfigStore } from "@/stores/use-config-store";
@@ -91,16 +92,12 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
         });
     };
 
-    const handleExportMarkdown = () => {
+    const handleExportMarkdown = async () => {
         const md = exportStoryboardMarkdown(ctx.node.title || "分镜脚本", sheet.shots);
-        const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${(ctx.node.title || "分镜脚本").replace(/[\\/:*?"<>|]/g, "_")}.md`;
-        a.click();
-        URL.revokeObjectURL(url);
-        message.success("已导出分镜 Markdown");
+        const fileName = `${(ctx.node.title || "分镜脚本").replace(/[\\/:*?"<>|]/g, "_")}.md`;
+        const outcome = await saveFile(new Blob([md], { type: "text/markdown;charset=utf-8" }), fileName);
+        if (outcome.status === "saved") message.success("已导出分镜 Markdown");
+        else if (outcome.status === "failed") message.error("导出分镜 Markdown 失败");
     };
 
     const handleSplitStory = async () => {
@@ -152,10 +149,46 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
         const ops: CanvasAgentOp[] = [];
         const baseX = ctx.node.position.x;
         const isVideo = detail.kind === "spawn-videos";
-        const baseY = ctx.node.position.y + ctx.node.height + (isVideo ? 520 : 64);
         const colGap = 440;
         const createdIds: string[] = [];
         const updatedShots = sheet.shots.map((shot) => ({ ...shot }));
+
+        // 若镜头关联了资产库角色/场景图，自动在分镜表下方先创建参考图节点并与对应镜头连线
+        const assetNodeIdByAssetId = new Map<string, string>();
+        const uniqueAssetIds: string[] = [];
+        for (const shot of detail.shots) {
+            for (const aid of shot.assetIds) {
+                if (!uniqueAssetIds.includes(aid) && assetMap.has(aid)) uniqueAssetIds.push(aid);
+            }
+        }
+        const assetRowY = ctx.node.position.y + ctx.node.height + 56;
+        let assetCol = 0;
+        for (const aid of uniqueAssetIds) {
+            const asset = assetMap.get(aid);
+            if (!asset) continue;
+            const cover = assetCoverUrl(asset);
+            if (!cover) continue;
+            const assetNodeId = nanoid();
+            assetNodeIdByAssetId.set(aid, assetNodeId);
+            ops.push({
+                type: "add_node",
+                id: assetNodeId,
+                nodeType: CanvasNodeType.Image,
+                title: asset.title || "参考资产",
+                position: { x: baseX + assetCol * 320, y: assetRowY },
+                width: 280,
+                height: 220,
+                metadata: {
+                    content: cover,
+                    storageKey: "storageKey" in asset.data ? asset.data.storageKey : undefined,
+                    status: "success",
+                },
+            });
+            assetCol += 1;
+        }
+
+        const assetRowOffset = assetCol > 0 ? 280 : 0;
+        const baseY = ctx.node.position.y + ctx.node.height + assetRowOffset + (isVideo ? 520 : 64);
 
         detail.shots.forEach((shot, index) => {
             const newId = nanoid();
@@ -181,6 +214,10 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
                 ops.push({ type: "connect_nodes", fromNodeId: shot.frameNodeId, toNodeId: newId });
             } else {
                 ops.push({ type: "connect_nodes", fromNodeId: ctx.node.id, toNodeId: newId });
+            }
+            for (const aid of shot.assetIds) {
+                const refNodeId = assetNodeIdByAssetId.get(aid);
+                if (refNodeId) ops.push({ type: "connect_nodes", fromNodeId: refNodeId, toNodeId: newId });
             }
             if (idxInSheet !== -1) {
                 if (isVideo) updatedShots[idxInSheet].videoNodeId = newId;

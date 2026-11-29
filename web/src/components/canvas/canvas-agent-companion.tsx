@@ -13,10 +13,10 @@ type OrbPos = { x: number; y: number };
 function clampPos(pos: OrbPos): OrbPos {
     if (typeof window === "undefined") return pos;
     const maxX = Math.max(EDGE_MARGIN, window.innerWidth - ORB_SIZE - EDGE_MARGIN);
-    const maxY = Math.max(EDGE_MARGIN + 56, window.innerHeight - ORB_SIZE - EDGE_MARGIN - 56);
+    const maxY = Math.max(EDGE_MARGIN, window.innerHeight - ORB_SIZE - EDGE_MARGIN - 56);
     return {
         x: Math.min(maxX, Math.max(EDGE_MARGIN, Math.round(pos.x))),
-        y: Math.min(maxY, Math.max(EDGE_MARGIN + 56, Math.round(pos.y))),
+        y: Math.min(maxY, Math.max(EDGE_MARGIN, Math.round(pos.y))),
     };
 }
 
@@ -107,7 +107,15 @@ export function CanvasAgentCompanion({
         }
     }, []);
 
-    const isBusy = Boolean(status.enabled && status.activity && !status.activity.includes("已连接"));
+    const normalizedActivity = status.activity.trim().toLowerCase();
+    const isIdleActivity =
+        !normalizedActivity ||
+        normalizedActivity === "connected" ||
+        normalizedActivity === "ready" ||
+        normalizedActivity === "idle" ||
+        normalizedActivity.includes("已连接") ||
+        normalizedActivity.includes("就绪");
+    const isBusy = Boolean(status.enabled && (!status.connected || !isIdleActivity));
     const dotColor = status.connected ? "var(--status-success, #22c55e)" : status.enabled ? "var(--status-warning, #f59e0b)" : theme.node.muted;
 
     // Agent 面板打开在右侧时，精灵球自动隐身避免遮挡聊天内容（关闭面板后立刻回到原位）

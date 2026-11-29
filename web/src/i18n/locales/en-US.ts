@@ -866,7 +866,7 @@ export default {
             checking: "Checking",
             synced: "Synced {{count}} available workflow(s) to the canvas.",
             gatewayUnreachable: "Cannot reach the local gateway. Make sure INTX started normally.",
-            gatewayHint: "If the gateway is down, INTX may have failed to start or port 8190 is taken. Restart INTX and retry.",
+            gatewayHint: "Ensure ComfyUI is running (default http://127.0.0.1:8188) and not blocked by a system proxy.",
             comfyHint: "Start ComfyUI first (default 127.0.0.1:8188), then click Rescan.",
             emptyTitle: "Scan finished, no usable workflows",
             emptyDescription: "A workflow needs its model files, custom nodes, or runtime dependencies. Add them, then click Rescan.",
