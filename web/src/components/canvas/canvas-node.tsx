@@ -5,6 +5,7 @@ import { ChevronRight, FileText, Group, Image as ImageIcon, Lock, Music2, Pencil
 import { canvasThemes } from "@/lib/canvas-theme";
 import { isNativeMediaControlHit } from "@/lib/canvas/canvas-project-helpers";
 import { getNodeDefinition, isBuiltinNodeType } from "@/lib/canvas/node-registry";
+import { NODE_DRAG_EXCLUDED_SELECTOR, NODE_EDITABLE_SELECTOR, resolvePluginCaptureDragIntent } from "@/lib/canvas/node-drag-guard";
 import { buildNodeContext } from "@/lib/canvas/plugin-node-context";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { CanvasNodeErrorBoundary } from "@/components/layout/app-error-boundary";
@@ -368,35 +369,44 @@ export const CanvasNode = React.memo(function CanvasNode({
                     boxShadow: isGroupDropTarget ? `0 0 0 2px ${selectionBlue}66, inset 0 0 0 999px ${selectionBlue}10` : isActive ? `0 0 0 1.5px ${theme.node.activeStroke}99, ${theme.node.hoverShadow}` : isRelated ? `0 0 0 1px ${theme.node.muted}55, ${theme.node.hoverShadow}` : hasImageContent || transparentBg ? undefined : theme.node.shadow,
                 }}
                 onPointerDownCapture={(event) => {
-                    if (event.button !== 0 || referenceSelectionState || isBuiltinNodeType(data.type)) return;
                     const target = event.target instanceof Element ? event.target : null;
-                    if (!target || target.closest("[data-canvas-node-control],[data-canvas-node-resize],button,input,select,a")) return;
-                    const editable = target.closest<HTMLElement>("textarea,[contenteditable='true']");
-                    if (!editable || document.activeElement === editable) return;
-                    // 插件节点（如 Markdown）内部常在冒泡期 stopPropagation，未聚焦时在捕获期拦截以支持直接拖移，轻点不拖则自动聚焦编辑
-                    const startX = event.clientX;
-                    const startY = event.clientY;
-                    const pointerId = event.pointerId;
-                    const onUp = (upEvent: PointerEvent) => {
-                        if (upEvent.pointerId !== pointerId) return;
-                        window.removeEventListener("pointerup", onUp, true);
-                        window.removeEventListener("pointercancel", onUp, true);
-                        if (upEvent.type === "pointerup" && Math.hypot(upEvent.clientX - startX, upEvent.clientY - startY) < 4) {
-                            editable.focus({ preventScroll: true });
-                        }
-                    };
-                    window.addEventListener("pointerup", onUp, true);
-                    window.addEventListener("pointercancel", onUp, true);
-                    event.preventDefault();
+                    const intent = resolvePluginCaptureDragIntent({
+                        button: event.button,
+                        target,
+                        isBuiltin: isBuiltinNodeType(data.type),
+                        hasReferenceSelection: Boolean(referenceSelectionState),
+                        supportsInteractionToggle,
+                        interactive: Boolean(data.metadata?.interactive),
+                        forceInteractive,
+                        activeElement: document.activeElement,
+                        isMediaControlHit: isNativeMediaControlHit(target, event.clientY),
+                    });
+                    if (intent.action === "allow-inner") return;
+                    if (intent.action === "drag-or-focus") {
+                        const startX = event.clientX;
+                        const startY = event.clientY;
+                        const pointerId = event.pointerId;
+                        const { editable } = intent;
+                        const onUp = (upEvent: PointerEvent) => {
+                            if (upEvent.pointerId !== pointerId) return;
+                            window.removeEventListener("pointerup", onUp, true);
+                            window.removeEventListener("pointercancel", onUp, true);
+                            if (upEvent.type === "pointerup" && Math.hypot(upEvent.clientX - startX, upEvent.clientY - startY) < 4) {
+                                editable.focus({ preventScroll: true });
+                            }
+                        };
+                        window.addEventListener("pointerup", onUp, true);
+                        window.addEventListener("pointercancel", onUp, true);
+                        event.preventDefault();
+                    }
+                    // 捕获期统一接管插件节点拖拽：即使第三方插件在内部调用 stopPropagation() 或加了 data-canvas-no-zoom 也不会锁死拖拽
                     event.stopPropagation();
                     onPointerDown(event, data.id);
                 }}
                 onPointerDown={(event) => {
                     const target = event.target instanceof Element ? event.target : null;
-                    // data-canvas-no-zoom 只负责屏蔽画布滚轮缩放，不应拦截插件节点主体拖拽（Markdown/便签/SVG/HTML 根节点均带该属性）；
-                    // 仅当用户显式切到「交互」模式（如 3D 全景旋转或划词复制）或点在表单/按钮控件上时才放行内部交互。
                     const explicitInteractive = supportsInteractionToggle && Boolean(data.metadata?.interactive) && !forceInteractive;
-                    if (explicitInteractive || target?.closest("[data-canvas-node-control],[data-canvas-node-resize],button,a,input,textarea,select,[contenteditable='true']") || isNativeMediaControlHit(target, event.clientY)) {
+                    if (explicitInteractive || target?.closest(`${NODE_DRAG_EXCLUDED_SELECTOR},${NODE_EDITABLE_SELECTOR}`) || isNativeMediaControlHit(target, event.clientY)) {
                         event.stopPropagation();
                         return;
                     }
