@@ -2114,24 +2114,6 @@ function InfiniteCanvasPage() {
         [addMediaTarget, createAudioFileNode, createImageFileNode, createOnlineMediaNode, createTextFileNode, createVideoFileNode, screenToCanvas, size.height, size.width],
     );
 
-    const handleDrop = useCallback(
-        (event: ReactDragEvent<HTMLDivElement>) => {
-            event.preventDefault();
-            const files = Array.from(event.dataTransfer.files).filter((item) => Boolean(detectCanvasMediaFileKind(item)));
-            if (!files.length) return;
-            const basePos = screenToCanvas(event.clientX, event.clientY);
-            files.forEach((f, i) => {
-                const pos = { x: basePos.x + i * 40, y: basePos.y + i * 40 };
-                const kind = detectCanvasMediaFileKind(f);
-                if (kind === "audio") void createAudioFileNode(f, pos);
-                else if (kind === "video") void createVideoFileNode(f, pos);
-                else if (kind === "text") void createTextFileNode(f, pos);
-                else void createImageFileNode(f, pos);
-            });
-        },
-        [createAudioFileNode, createImageFileNode, createTextFileNode, createVideoFileNode, screenToCanvas],
-    );
-
     const startTitleEditing = useCallback(() => {
         setTitleDraft(currentProject?.title || t("canvas.projectPage.untitledCanvas"));
         setTitleEditing(true);
@@ -2228,6 +2210,23 @@ function InfiniteCanvasPage() {
     const handleAssetInsert = useCallback((payload: InsertAssetPayload) => {
         void insertAssets([payload]).catch(() => message.error(t("canvas.assetPicker.insertFailed")));
     }, [insertAssets, message, t]);
+
+    const handleDrop = useCallback(
+        (event: ReactDragEvent<HTMLDivElement>) => {
+            event.preventDefault();
+            const assetRaw = event.dataTransfer.getData("application/x-intx-asset");
+            if (assetRaw) { try { assetPickerPositionRef.current = screenToCanvas(event.clientX, event.clientY); void insertAssets([JSON.parse(assetRaw) as InsertAssetPayload]); } catch { /* ignore */ } return; }
+            const files = Array.from(event.dataTransfer.files).filter((item) => Boolean(detectCanvasMediaFileKind(item)));
+            if (!files.length) return;
+            const basePos = screenToCanvas(event.clientX, event.clientY);
+            files.forEach((f, i) => {
+                const pos = { x: basePos.x + i * 40, y: basePos.y + i * 40 };
+                const kind = detectCanvasMediaFileKind(f);
+                if (kind === "audio") void createAudioFileNode(f, pos); else if (kind === "video") void createVideoFileNode(f, pos); else if (kind === "text") void createTextFileNode(f, pos); else void createImageFileNode(f, pos);
+            });
+        },
+        [createAudioFileNode, createImageFileNode, createTextFileNode, createVideoFileNode, insertAssets, screenToCanvas],
+    );
 
     const historyOutput = (node: CanvasNodeData, imageId?: string) => {
         if (!imageId) return node;

@@ -475,3 +475,38 @@ export async function submitDirectComfyVideoWorkflow(params: {
     });
     return submitDirectComfyPrompt(params.baseUrl, compiled, makeClientId(), reqOpts);
 }
+
+/** 端到端执行原生直连 ComfyUI 音频工作流，返回音频 Blob。 */
+export async function executeDirectComfyAudioWorkflow(params: {
+    baseUrl: string;
+    apiKey?: string;
+    proxyMode?: ProxyMode;
+    contract: ComfyWorkflowContract;
+    prompt: string;
+    values?: Record<string, WorkflowValue>;
+    signal?: AbortSignal;
+}): Promise<Blob> {
+    const reqOpts: ComfyRequestOpts = { apiKey: params.apiKey, proxyMode: params.proxyMode, signal: params.signal };
+    const compiled = compileComfyPromptGraph(params.contract, { prompt: params.prompt, values: params.values });
+    const clientId = makeClientId();
+    const onAbort = () => { void interruptComfyServer(params.baseUrl, { apiKey: params.apiKey, proxyMode: params.proxyMode }); };
+    params.signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+        const { promptId } = await submitDirectComfyPrompt(params.baseUrl, compiled, clientId, reqOpts);
+        const deadline = Date.now() + 15 * 60_000;
+        while (Date.now() < deadline) {
+            params.signal?.throwIfAborted();
+            const polled = await pollDirectComfyHistory(params.baseUrl, promptId, params.contract.outputNodes, reqOpts);
+            if (polled.status === "failed") throw new Error(polled.error || "ComfyUI 音频工作流执行失败");
+            if (polled.status === "completed") {
+                const target = polled.outputs.find((o) => o.mediaType === "audio") || polled.outputs[0];
+                if (!target) throw new Error("ComfyUI 音频工作流已完成，但未返回音频输出");
+                return await fetchComfyViewBlob(params.baseUrl, target, reqOpts);
+            }
+            await sleep(1000, params.signal);
+        }
+        throw new Error("ComfyUI 音频生成超时");
+    } finally {
+        params.signal?.removeEventListener("abort", onAbort);
+    }
+}

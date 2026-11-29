@@ -165,7 +165,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                     const fullPrompt = (builtinPanel.promptPrefix || "") + scene;
                     const context = await hydrateNodeGenerationContext(buildNodeGenerationContext(nodeId, nodesRef.current, connectionsRef.current, fullPrompt));
                     const refs = context.referenceImages;
-                    const image = await requestSingleImage({ ...generationConfig, count: "1" }, context.prompt, refs, { signal: controller.signal });
+                    const image = await requestSingleImage({ ...generationConfig, count: "1" }, context.prompt, refs, { signal: controller.signal, onProgress: (p) => setNodes((prev) => prev.map((n) => (n.id === nodeId ? { ...n, metadata: { ...n.metadata, generationProgress: p } } : n))) });
                     const uploaded = await uploadImage(image.dataUrl, { signal: controller.signal });
                     setNodes((prev) =>
                         prev.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, ...imageMetadata(uploaded), prompt: scene, model: generationConfig.model, status: NODE_STATUS_SUCCESS, errorDetails: undefined } } : node)),
@@ -308,7 +308,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                         count: imageIds.length,
                         submit: async (index) => {
                             const imageId = imageIds[index];
-                            const image = await requestSingleImage({ ...generationConfig, count: "1" }, effectivePrompt, referenceImages, { signal: controller.signal });
+                            const image = await requestSingleImage({ ...generationConfig, count: "1" }, effectivePrompt, referenceImages, { signal: controller.signal, onProgress: (p) => setNodes((prev) => prev.map((n) => (n.id === rootId ? { ...n, metadata: { ...n.metadata, generationProgress: p } } : n))) });
                             const uploaded = await uploadImage(image.dataUrl, { signal: controller.signal });
                             const imageSize = fitNodeSize(uploaded.width, uploaded.height, imageConfig.width, imageConfig.height);
                             const item: CanvasNodeImage = { id: imageId, status: NODE_STATUS_SUCCESS, content: uploaded.url, storageKey: uploaded.storageKey, naturalWidth: uploaded.width, naturalHeight: uploaded.height, bytes: uploaded.bytes, mimeType: uploaded.mimeType };
@@ -675,7 +675,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                     return;
                 }
 
-                const image = await requestSingleImage(generationConfig, prompt, useReferenceImages ? retryImages : [], { signal: controller.signal });
+                const image = await requestSingleImage(generationConfig, prompt, useReferenceImages ? retryImages : [], { signal: controller.signal, onProgress: (p) => setNodes((prev) => prev.map((n) => (n.id === node.id ? { ...n, metadata: { ...n.metadata, generationProgress: p } } : n))) });
                 const uploadedImage = await uploadImage(image.dataUrl, { signal: controller.signal });
                 const imageConfig = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
                 const retryImage: CanvasNodeImage = {

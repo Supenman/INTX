@@ -102,7 +102,12 @@ export const CanvasAssetsTab = memo(function CanvasAssetsTab({ onInsert, theme }
                     filtered.map((asset) => (
                         <div
                             key={asset.id}
-                            className="group flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-[var(--surface-card-hover)]"
+                            draggable
+                            onDragStart={(e) => {
+                                e.dataTransfer.setData("application/x-intx-asset", JSON.stringify(buildInsertPayload(asset)));
+                                e.dataTransfer.effectAllowed = "copy";
+                            }}
+                            className="group flex cursor-grab items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-[var(--surface-card-hover)] active:cursor-grabbing"
                             style={{ background: theme.node.fill }}
                         >
                             <AssetThumb asset={asset} theme={theme} />

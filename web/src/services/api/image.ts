@@ -115,7 +115,7 @@ type GeminiPayload = {
     promptFeedback?: { blockReason?: string };
 };
 type GeminiStreamState = { buffer: string; text: string; toolCalls: ResponseToolCall[]; error?: string };
-type RequestOptions = { signal?: AbortSignal };
+type RequestOptions = { signal?: AbortSignal; onProgress?: (progress: { value: number; max: number; percent: number }) => void };
 
 type ComfyImageTask = {
     id: string;
@@ -834,7 +834,7 @@ async function recoverSubmittedModelScope(requestConfig: AiConfig, payload: unkn
 
 async function requestGenerationRaw(config: AiConfig, prompt: string, options?: RequestOptions, hooks?: SubmitHooks) {
     const selectedModel = config.model || config.imageModel, directContract = modelWorkflowOf(config, selectedModel), workflow = comfyWorkflowRequest(config), requestConfig = resolveModelRequestConfig(config, selectedModel);
-    if (directContract?.direct && directContract.promptGraph) return (await executeDirectComfyImageWorkflow({ baseUrl: requestConfig.baseUrl, apiKey: requestConfig.apiKey, proxyMode: requestConfig.proxyMode, contract: directContract, prompt: withSystemPrompt(requestConfig, prompt), ...parseComfyPixelSize(resolveRequestSize(config.size)), values: config.workflowValues?.[selectedModel], signal: options?.signal, onSubmitted: (id) => hooks?.onSubmitted(id) })).map((dataUrl) => ({ id: nanoid(), dataUrl }));
+    if (directContract?.direct && directContract.promptGraph) return (await executeDirectComfyImageWorkflow({ baseUrl: requestConfig.baseUrl, apiKey: requestConfig.apiKey, proxyMode: requestConfig.proxyMode, contract: directContract, prompt: withSystemPrompt(requestConfig, prompt), ...parseComfyPixelSize(resolveRequestSize(config.size)), values: config.workflowValues?.[selectedModel], signal: options?.signal, onProgress: options?.onProgress, onSubmitted: (id) => hooks?.onSubmitted(id) })).map((dataUrl) => ({ id: nanoid(), dataUrl }));
     if (isModelScopeRequest(requestConfig)) {
         return requestModelScopeImages(requestConfig, prompt, 0, options, hooks);
     }
@@ -917,7 +917,7 @@ export async function requestEdit(config: AiConfig, prompt: string, references: 
 
 async function requestEditRaw(config: AiConfig, prompt: string, references: ReferenceImage[], options?: RequestOptions, hooks?: SubmitHooks) {
     const selectedModel = config.model || config.imageModel, directContract = modelWorkflowOf(config, selectedModel), requestConfig = resolveModelRequestConfig(config, selectedModel);
-    if (directContract?.direct && directContract.promptGraph) return (await executeDirectComfyImageWorkflow({ baseUrl: requestConfig.baseUrl, apiKey: requestConfig.apiKey, proxyMode: requestConfig.proxyMode, contract: directContract, prompt: withSystemPrompt(requestConfig, buildImageReferencePromptText(prompt, references)), ...parseComfyPixelSize(resolveRequestSize(config.size)), referenceFiles: await Promise.all(references.map(async (image) => dataUrlToFile({ ...image, dataUrl: await imageToDataUrl(image) }))), values: config.workflowValues?.[selectedModel], signal: options?.signal, onSubmitted: (id) => hooks?.onSubmitted(id) })).map((dataUrl) => ({ id: nanoid(), dataUrl }));
+    if (directContract?.direct && directContract.promptGraph) return (await executeDirectComfyImageWorkflow({ baseUrl: requestConfig.baseUrl, apiKey: requestConfig.apiKey, proxyMode: requestConfig.proxyMode, contract: directContract, prompt: withSystemPrompt(requestConfig, buildImageReferencePromptText(prompt, references)), ...parseComfyPixelSize(resolveRequestSize(config.size)), referenceFiles: await Promise.all(references.map(async (image) => dataUrlToFile({ ...image, dataUrl: await imageToDataUrl(image) }))), values: config.workflowValues?.[selectedModel], signal: options?.signal, onProgress: options?.onProgress, onSubmitted: (id) => hooks?.onSubmitted(id) })).map((dataUrl) => ({ id: nanoid(), dataUrl }));
     if (isModelScopeRequest(requestConfig)) {
         // 协议未声明参考图字段：带参考图会在提交前明确拒绝（invalid_params），不会误扣费
         return requestModelScopeImages(requestConfig, buildImageReferencePromptText(prompt, references), references.length, options, hooks);

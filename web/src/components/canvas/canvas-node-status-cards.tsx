@@ -39,7 +39,9 @@ export function CanvasNodeLoadingCard({ node, theme }: { node: CanvasNodeData; t
         return () => window.clearInterval(timer);
     }, [node.id]);
 
-    const progress = Math.min(96, Math.round(8 + (1 - Math.exp(-elapsed / 32)) * 88));
+    const liveProgress = node.metadata?.generationProgress;
+    const progress = liveProgress && liveProgress.max > 0 ? Math.min(99, Math.max(1, liveProgress.percent)) : Math.min(96, Math.round(8 + (1 - Math.exp(-elapsed / 32)) * 88));
+    const stepText = liveProgress && liveProgress.max > 0 ? `${liveProgress.value} / ${liveProgress.max}` : "";
     const modelShort = node.metadata?.model?.split("::").pop() || "";
 
     return (
@@ -68,7 +70,7 @@ export function CanvasNodeLoadingCard({ node, theme }: { node: CanvasNodeData; t
 
             <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs tabular-nums" style={{ color: theme.node.muted }}>
-                    <span>{t("canvas.node.inProgress")}</span>
+                    <span>{stepText ? `${t("canvas.node.inProgress")} · ${stepText}` : t("canvas.node.inProgress")}</span>
                     <span>{progress}%</span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: theme.node.stroke }}>

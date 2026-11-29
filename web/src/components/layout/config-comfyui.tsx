@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Alert, App, Button, Checkbox, Input, Modal, Popconfirm, Select } from "antd";
-import { CheckCircle2, ChevronDown, Cpu, FileUp, PlugZap, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, Cpu, FileUp, Pencil, PlugZap, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 
 import { extractComfyWorkflowFromPng, parseComfyWorkflowJson } from "@/domain/comfyui/png-workflow";
 import { inspectComfyWorkflow, type ComfyCapability, type ComfyInspectionResult } from "@/domain/comfyui/workflow-inspector";
@@ -15,6 +15,7 @@ import { LOCAL_COMFY_CHANNEL_ID, useConfigStore, type ChannelModel, type ModelCa
 import type { ComfyWorkflowContract } from "@/types/comfy-workflow";
 
 type PendingImport = {
+    editingSlug?: string;
     fileName: string;
     name: string;
     capability: ComfyCapability;
@@ -146,7 +147,7 @@ export function ConfigComfyUI() {
     const handleConfirmImport = useCallback(() => {
         if (!pendingImport) return;
         const cleanLabel = pendingImport.name.trim() || "ComfyUI 工作流";
-        const slug = `comfy-${cleanLabel.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, "-").replace(/^-|-$/g, "") || Date.now().toString(36)}`;
+        const slug = pendingImport.editingSlug || `comfy-${cleanLabel.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, "-").replace(/^-|-$/g, "") || Date.now().toString(36)}`;
         const baseContract = pendingImport.inspection.contract;
         const filteredContract: ComfyWorkflowContract = {
             ...baseContract,
@@ -168,6 +169,27 @@ export function ConfigComfyUI() {
         setExpanded(true);
         message.success(`已导入工作流「${cleanLabel}」，现在可在画布节点中直接选用`);
     }, [message, pendingImport, persistChannel, savedModels]);
+
+    const handleEditWorkflow = useCallback(
+        (model: ChannelModel) => {
+            if (!model.workflow?.promptGraph) {
+                message.warning("该工作流为旧版网关导入，请重新拖入 PNG 原图或 API JSON 以启用直连编辑");
+                return;
+            }
+            const inspection = inspectComfyWorkflow(model.workflow.promptGraph, { objectInfo });
+            const existingKeys = new Set((model.workflow.fields || []).map((f) => f.key));
+            setPendingImport({
+                editingSlug: model.name,
+                fileName: model.label || model.name,
+                name: model.label || model.name,
+                capability: (model.capability === "video" || model.capability === "audio" ? model.capability : "image"),
+                source: "api-json",
+                inspection,
+                enabledKeys: existingKeys,
+            });
+        },
+        [message, objectInfo],
+    );
 
     const handleDeleteWorkflow = useCallback(
         (modelName: string) => {
@@ -351,14 +373,17 @@ export function ConfigComfyUI() {
                                         ) : null}
                                     </div>
                                 </div>
-                                <Popconfirm
-                                    title={`移除工作流「${model.label || model.name}」？`}
+                                <div className="flex shrink-0 items-center gap-1">
+                                    <Button type="text" size="small" icon={<Pencil className="size-3.5" />} aria-label="编辑工作流参数" onClick={() => handleEditWorkflow(model)} />
+                                    <Popconfirm
+                                        title={`移除工作流「${model.label || model.name}」？`}
                                     okText="移除"
                                     cancelText="取消"
                                     onConfirm={() => handleDeleteWorkflow(model.name)}
                                 >
-                                    <Button type="text" size="small" danger icon={<Trash2 className="size-3.5" />} aria-label="删除工作流" />
-                                </Popconfirm>
+                                        <Button type="text" size="small" danger icon={<Trash2 className="size-3.5" />} aria-label="删除工作流" />
+                                    </Popconfirm>
+                                </div>
                             </div>
                         );
                     })}
@@ -368,7 +393,7 @@ export function ConfigComfyUI() {
             {/* 导入确认与参数勾选暴露弹窗 */}
             <Modal
                 open={Boolean(pendingImport)}
-                title="导入 ComfyUI 工作流"
+                title={pendingImport?.editingSlug ? "编辑 ComfyUI 工作流" : "导入 ComfyUI 工作流"}
                 okText="保存并启用"
                 cancelText="取消"
                 onCancel={() => setPendingImport(null)}

@@ -3,7 +3,8 @@ import i18n from "@/i18n";
 import { readLocalBlob } from "@/lib/media-blob";
 import { audioMimeType, normalizeAudioFormatValue, normalizeAudioSpeedValue, normalizeAudioVoiceValue } from "@/lib/audio-generation";
 import { uploadMediaFile, type UploadedFile } from "@/services/file-storage";
-import { buildApiUrl, resolveModelRequestConfig, resolveModelScript, type AiConfig, type ChannelProxyMode } from "@/stores/use-config-store";
+import { buildApiUrl, modelWorkflowOf, resolveModelRequestConfig, resolveModelScript, type AiConfig, type ChannelProxyMode } from "@/stores/use-config-store";
+import { executeDirectComfyAudioWorkflow } from "./comfyui-direct";
 import { runModelPlugin } from "./model-plugin";
 import { executeProtocolAudio, resolveActiveProtocolManifest } from "./protocol-executor";
 import { readApiErrorMessage } from "./provider-errors";
@@ -25,7 +26,12 @@ function aiHeaders(config: AiConfig) {
 }
 
 export async function requestAudioGeneration(config: AiConfig, prompt: string, options?: RequestOptions): Promise<Blob> {
-    const requestConfig = resolveModelRequestConfig(config, config.model || config.audioModel);
+    const selectedModel = config.model || config.audioModel;
+    const requestConfig = resolveModelRequestConfig(config, selectedModel);
+    const directContract = modelWorkflowOf(config, selectedModel);
+    if (directContract?.direct && directContract.promptGraph) {
+        return executeDirectComfyAudioWorkflow({ baseUrl: requestConfig.baseUrl, apiKey: requestConfig.apiKey, proxyMode: requestConfig.proxyMode, contract: directContract, prompt, values: config.workflowValues?.[selectedModel], signal: options?.signal });
+    }
     const model = requestConfig.model.trim();
     const format = normalizeAudioFormatValue(config.audioFormat);
     const script = resolveModelScript(config, config.model || config.audioModel);
