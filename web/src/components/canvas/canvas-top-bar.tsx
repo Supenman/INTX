@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { Archive, Bot, Download, Ellipsis, Images, Menu, Plus, Redo2, Scissors, Trash2, Undo2, Upload, Workflow } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Archive, Download, Ellipsis, Images, Menu, Plus, Redo2, Scissors, Trash2, Undo2, Upload, Workflow } from "lucide-react";
 import { Button, Dropdown, Popover, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
@@ -7,6 +7,7 @@ import { UserStatusActions } from "@/components/layout/user-status-actions";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { SnapshotStorageStatus } from "@/components/layout/snapshot-storage-status";
+import { CanvasAgentCompanion } from "./canvas-agent-companion";
 
 export function CanvasTopBar({
     title,
@@ -76,6 +77,35 @@ export function CanvasTopBar({
     const isApplePlatform = /Mac|iPhone|iPad/.test(navigator.platform);
     const theme = canvasThemes[colorTheme];
     const titleRef = useRef<HTMLDivElement>(null);
+    const menuTriggerRef = useRef<HTMLButtonElement>(null);
+    const moreTriggerRef = useRef<HTMLButtonElement>(null);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [moreOpen, setMoreOpen] = useState(false);
+
+    useEffect(() => {
+        if (!menuOpen && !moreOpen) return;
+        const onPointerDown = (event: PointerEvent) => {
+            const target = event.target instanceof Element ? event.target : null;
+            if (menuOpen && !menuTriggerRef.current?.contains(target) && !target?.closest(".ant-dropdown")) {
+                setMenuOpen(false);
+            }
+            if (moreOpen && !moreTriggerRef.current?.contains(target) && !target?.closest(".ant-popover")) {
+                setMoreOpen(false);
+            }
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setMenuOpen(false);
+                setMoreOpen(false);
+            }
+        };
+        document.addEventListener("pointerdown", onPointerDown, true);
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => {
+            document.removeEventListener("pointerdown", onPointerDown, true);
+            window.removeEventListener("keydown", onKeyDown, true);
+        };
+    }, [menuOpen, moreOpen]);
     const workflowItems = [
         { key: "save-workflow", icon: <Download className="size-4" />, label: t("canvas.workflow.save"), disabled: !canSaveWorkflow, onClick: onSaveWorkflow },
         { key: "insert-workflow", icon: <Upload className="size-4" />, label: t("canvas.workflow.insert"), onClick: onInsertWorkflow },
@@ -105,7 +135,10 @@ export function CanvasTopBar({
                     </Tooltip>
                     <Dropdown
                         trigger={["click"]}
+                        open={menuOpen}
+                        onOpenChange={setMenuOpen}
                         menu={{
+                            onClick: () => setMenuOpen(false),
                             items: [
                                 // 分组标题让用户能按用途定位，而不是在一长列里逐条读。
                                 {
@@ -124,6 +157,7 @@ export function CanvasTopBar({
                                         { key: "import", icon: <Upload className="size-4" />, label: t("canvas.importMedia"), onClick: onImportImage },
                                         { key: "insert-assets", icon: <Images className="size-4" />, label: t("canvas.assetPicker.open"), onClick: onOpenAssetPicker },
                                         { key: "export", icon: <Download className="size-4" />, label: t("canvas.exportCurrent"), onClick: onExportProject },
+                                        { key: "workflow-sub", icon: <Workflow className="size-4" />, label: t("canvas.workflow.entry"), children: workflowItems },
                                     ],
                                 },
                                 {
@@ -146,7 +180,7 @@ export function CanvasTopBar({
                             ],
                         }}
                     >
-                        <button type="button" className="grid size-8 shrink-0 place-items-center rounded-lg transition hover:bg-black/5 dark:hover:bg-white/10" style={{ color: theme.node.text }} aria-label={t("canvas.openMenu")}>
+                        <button ref={menuTriggerRef} type="button" className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg transition hover:bg-black/5 dark:hover:bg-white/10" style={{ color: theme.node.text }} aria-label={t("canvas.openMenu")}>
                             <Menu className="size-4" />
                         </button>
                     </Dropdown>
@@ -187,28 +221,18 @@ export function CanvasTopBar({
                     className="pointer-events-auto flex h-11 shrink-0 items-center gap-1 rounded-2xl border px-1.5 shadow-[var(--shadow-lg)] backdrop-blur-xl motion-safe:transition-shadow"
                     style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
                 >
-                    <Dropdown trigger={["click"]} menu={{ items: workflowItems }}>
-                        <Button type="text" className="!h-8 !rounded-lg" aria-label={t("canvas.workflow.entry")} title={t("canvas.workflow.entry")} icon={<Workflow className="size-4" />}>
-                            <span className="hidden @min-[600px]:inline">{t("canvas.workflow.entry")}</span>
-                        </Button>
-                    </Dropdown>
-                    <Button
-                        type="text"
-                        className="!h-8 !rounded-lg"
-                        aria-label="Agent"
-                        aria-pressed={agentOpen}
-                        title={compactAgentStatus.connected ? t("canvas.agentConnected", { kind: t("agent.kind.opencode") }) : compactAgentStatus.enabled ? t("canvas.agentConnecting", { kind: t("agent.kind.opencode"), activity: compactAgentStatus.activity || t("canvas.connecting") }) : "Agent"}
-                        style={agentOpen ? { background: theme.toolbar.activeBg, color: theme.toolbar.activeText } : undefined}
-                        icon={<span className="relative inline-flex items-center justify-center"><Bot className="size-4" />{compactAgentStatus.connected || compactAgentStatus.enabled ? <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full" style={{ background: compactAgentStatus.connected ? "#22c55e" : "#f59e0b" }} /> : null}</span>}
-                        onClick={onToggleAgent}
+                    <Popover
+                        trigger="click"
+                        placement="bottomRight"
+                        open={moreOpen}
+                        onOpenChange={setMoreOpen}
+                        content={<UserStatusActions variant="canvas" onOpenPlugins={onOpenPlugins} />}
                     >
-                        <span className="hidden @min-[600px]:inline">Agent</span>
-                    </Button>
-                    <Popover trigger="click" placement="bottomRight" content={<UserStatusActions variant="canvas" onOpenPlugins={onOpenPlugins} />}>
-                        <Button type="text" className="!h-8 !w-8 !min-w-8 !p-0" icon={<Ellipsis className="size-4" />} aria-label={t("canvas.imageTools.more")} title={t("canvas.imageTools.more")} />
+                        <Button ref={moreTriggerRef} type="text" className="!h-8 !w-8 !min-w-8 !p-0" icon={<Ellipsis className="size-4" />} aria-label={t("canvas.imageTools.more")} title={t("canvas.imageTools.more")} />
                     </Popover>
                 </div>
             </div>
+            <CanvasAgentCompanion agentOpen={agentOpen} status={compactAgentStatus} onToggle={onToggleAgent} />
         </>
     );
 }
