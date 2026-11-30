@@ -372,7 +372,7 @@ export const useConfigStore = create<ConfigStore>()(
                         canvasImageCount: config.canvasImageCount || "1",
                         proxyEnabled: Boolean(config.proxyEnabled),
                         proxyUrl: config.proxyUrl || DEFAULT_LOCAL_PROXY_URL,
-                        nodeRegenerateBehavior: config.nodeRegenerateBehavior === "overwrite" ? "overwrite" : "new-node",
+                        nodeRegenerateBehavior: config.nodeRegenerateBehavior === "new-node" ? "new-node" : "overwrite",
                         autoFocusOnSelect: Boolean(config.autoFocusOnSelect),
                     },
                 };

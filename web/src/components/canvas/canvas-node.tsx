@@ -342,41 +342,49 @@ export const CanvasNode = React.memo(function CanvasNode({
             {(() => {
                 const versionInfo = getNodeVersionsInfo(data);
                 if (versionInfo.count > 1 && onOpenVersions) {
+                    const showControls = isSelected || hovered;
                     return (
                         <div
                             data-inline-version-pill
-                            className="absolute left-2 top-2 z-[66] inline-flex items-center gap-0.5 rounded-full border px-1 py-0.5 text-xs font-medium shadow-sm backdrop-blur-md"
-                            style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
+                            data-canvas-node-control="true"
+                            className="absolute bottom-full right-1 z-[66] mb-1 inline-flex items-center gap-0.5 rounded-md border px-1 py-0.5 text-[length:var(--fs-label)] font-medium tabular-nums transition-all duration-150"
+                            style={{
+                                transform: `scale(${1 / Math.max(scale, 0.05)})`,
+                                transformOrigin: "right bottom",
+                                background: showControls ? theme.toolbar.panel : "transparent",
+                                borderColor: showControls ? theme.toolbar.border : "transparent",
+                                color: showControls ? theme.node.text : theme.node.muted,
+                            }}
                             onMouseDown={(event) => event.stopPropagation()}
                             onPointerDown={(event) => event.stopPropagation()}
                             onClick={(event) => event.stopPropagation()}
                         >
-                            {onStepVersion ? (
+                            {showControls && onStepVersion ? (
                                 <button
                                     type="button"
                                     aria-label={t("canvas.versionCompare.prevVersion")}
-                                    className="grid size-5 cursor-pointer place-items-center rounded-full transition hover:bg-[var(--surface-card-hover)]"
+                                    className="grid size-4 cursor-pointer place-items-center rounded opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
                                     onClick={() => onStepVersion(data, -1)}
                                 >
-                                    <ChevronLeft className="size-3.5" />
+                                    <ChevronLeft className="size-3" />
                                 </button>
                             ) : null}
                             <button
                                 type="button"
                                 title={t("canvas.node.openVersions")}
-                                className="cursor-pointer rounded-full px-1.5 py-0.5 text-xs font-semibold transition hover:bg-[var(--surface-card-hover)]"
+                                className="cursor-pointer rounded px-1 py-0.5 leading-none transition hover:bg-[var(--surface-card-hover)]"
                                 onClick={() => onOpenVersions(data)}
                             >
                                 {versionInfo.activeVersion?.label || `v${versionInfo.activeIndex + 1}`}/{versionInfo.count}
                             </button>
-                            {onStepVersion ? (
+                            {showControls && onStepVersion ? (
                                 <button
                                     type="button"
                                     aria-label={t("canvas.versionCompare.nextVersion")}
-                                    className="grid size-5 cursor-pointer place-items-center rounded-full transition hover:bg-[var(--surface-card-hover)]"
+                                    className="grid size-4 cursor-pointer place-items-center rounded opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
                                     onClick={() => onStepVersion(data, 1)}
                                 >
-                                    <ChevronRight className="size-3.5" />
+                                    <ChevronRight className="size-3" />
                                 </button>
                             ) : null}
                         </div>

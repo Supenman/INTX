@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, CircleHelp, Download, Globe, House, Plus, Search, type LucideIcon } from "lucide-react";
 import { Button, Tooltip } from "antd";
 import { motion, useReducedMotion } from "motion/react";
@@ -18,8 +18,6 @@ import { useAgentStore } from "@/stores/use-agent-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { CommandPalette } from "@/components/layout/command-palette";
 
-const AppConfigModal = lazy(() => import("@/components/layout/app-config-modal").then((mod) => ({ default: mod.AppConfigModal })));
-
 const sidebarPreference = "intx:sidebar-collapsed";
 
 export function AppTopNav() {
@@ -29,7 +27,6 @@ export function AppTopNav() {
     const autoConnectRef = useRef(false);
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [guideOpen, setGuideOpen] = useState(false);
-    const isConfigOpen = useConfigStore((state) => state.isConfigOpen);
     const theme = useThemeStore((state) => state.theme);
     const setTheme = useThemeStore((state) => state.setTheme);
     const [collapsed, setCollapsed] = useState(() => {
@@ -214,7 +211,6 @@ export function AppTopNav() {
                     </footer>
                 </aside>
             ) : null}
-            {isConfigOpen ? <Suspense fallback={null}><AppConfigModal /></Suspense> : null}
             <QuickGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
             <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
         </>
