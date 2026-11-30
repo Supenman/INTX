@@ -1,4 +1,6 @@
+import { useNavigate } from "react-router-dom";
 import { createAgentEventStream } from "@/lib/agent/agent-reconnect";
+import { executeAgentToolCall } from "@/lib/agent/agent-tool-call-handler";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Tooltip } from "antd";
 import dayjs from "dayjs";
@@ -44,6 +46,7 @@ const rt = (key: string, options?: Record<string, unknown>) => i18n.t(`agent.run
 /** opencode 车道：会话列表、发消息、停止都直连本地 Agent 的 opencode 路由。 */
 export function OpencodeAgentPanel() {
     const { t } = useTranslation();
+    const navigate = useNavigate();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const { message, modal } = App.useApp();
     const { url, token, connected, enabled, prompt, sending, waiting, tokenUsage, eventLogs, threads, activeThreadId, workspacePath, loadingThreads, activeTab, activity, connectError } = useAgentStore(
@@ -297,6 +300,10 @@ export function OpencodeAgentPanel() {
             onAgentEvent: (event) => {
                 const data = parseEventData<AgentEventPayload>(event);
                 if (data) enqueue(() => { if (isCurrentThreadEvent(data)) handleAgentEvent(data); });
+            },
+            onToolCall: (event) => {
+                const data = parseEventData<{ requestId: string; name: string; input?: Record<string, unknown> }>(event);
+                if (data) void executeAgentToolCall({ endpoint, token, clientId, payload: data, getCanvasContext: () => canvasContextRef.current, navigate, onLog: (label, detail) => addEventLog(label, detail) });
             },
             onRetrying: (attempt, max) => {
                 connectedRef.current = false;

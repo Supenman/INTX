@@ -157,7 +157,7 @@ export function CanvasToolbar({
     return (
         <div
             ref={rootRef}
-            className="pointer-events-none absolute bottom-4 left-1/2 z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 justify-center @max-[1040px]:bottom-20"
+            className="pointer-events-none absolute bottom-4 left-1/2 z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 justify-center @max-[760px]:bottom-20"
             data-canvas-bottom-toolbar
         >
             {tip ? <DockTip label={tip} x={tipX} theme={theme} /> : null}

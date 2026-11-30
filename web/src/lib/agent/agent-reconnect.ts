@@ -36,6 +36,7 @@ export function createAgentEventStream(params: {
     isDesktop: boolean;
     onHello: (event: MessageEvent, close: () => void) => void;
     onAgentEvent: (event: MessageEvent) => void;
+    onToolCall?: (event: MessageEvent) => void;
     onRetrying: (attempt: number, maxAttempts: number) => void;
     onExhausted: () => void;
 }): () => void {
@@ -61,6 +62,11 @@ export function createAgentEventStream(params: {
         source.addEventListener("agent_event", (event) => {
             if (disposed || activeSource !== source) return;
             params.onAgentEvent(event as MessageEvent);
+        });
+
+        source.addEventListener("tool_call", (event) => {
+            if (disposed || activeSource !== source) return;
+            params.onToolCall?.(event as MessageEvent);
         });
 
         source.onerror = () => {
