@@ -8,12 +8,12 @@ import { APP_VERSION } from "@/constant/env";
 import { parseChangelog, type ReleaseInfo } from "@/lib/release";
 import { runtime } from "@/lib/runtime/capabilities";
 import {
+    buildReleaseTagManifestUrl,
     buildUpdateManifestCandidates,
     DEFAULT_RELEASES_API_URL,
     extractPrereleaseManifestUrl,
     getCustomUpdateManifestUrl,
     isNewerSemver,
-    isPrereleaseVersion,
     resolveAvailableUpdate,
     type AvailableAppUpdate,
 } from "@/lib/updater";
@@ -60,6 +60,7 @@ export function useVersionCheck() {
     const [updatableVersion, setUpdatableVersion] = useState("");
     const [updateError, setUpdateError] = useState("");
     const [installing, setInstalling] = useState(false);
+    const [installingTargetVersion, setInstallingTargetVersion] = useState<string | null>(null);
     const [progress, setProgress] = useState(0);
 
     const checkAppUpdate = useCallback(async (candidateVersionOverride?: string) => {
@@ -97,8 +98,8 @@ export function useVersionCheck() {
                 if (update) break;
             }
 
-            // 预发布版直连未命中时（如 VERSION 尚未到达或 tag 名称不一致），再兜底查询 GitHub Releases API。
-            if (!update && !customManifestUrl && isPrereleaseVersion(currentVersion)) {
+            // 直连未命中时（如 VERSION 尚未同步或刚发了预发布版），兜底查询 GitHub Releases API（含 pre-release）。
+            if (!update && !customManifestUrl) {
                 try {
                     const releasesResp = await tauriFetch(DEFAULT_RELEASES_API_URL, {
                         method: "GET",
@@ -176,10 +177,9 @@ export function useVersionCheck() {
         void checkAppUpdate(remoteVersion);
     }, [checkAppUpdate, remoteVersion]);
 
-    const installUpdate = useCallback(async () => {
-        const update = updateRef.current;
-        if (!update || installing) return false;
+    const runNativeInstaller = useCallback(async (update: AvailableAppUpdate) => {
         setInstalling(true);
+        setInstallingTargetVersion(update.version);
         setProgress(0);
         let unlisten: (() => void) | null = null;
         try {
@@ -202,8 +202,49 @@ export function useVersionCheck() {
         } finally {
             unlisten?.();
             setInstalling(false);
+            setInstallingTargetVersion(null);
         }
-    }, [installing]);
+    }, []);
+
+    const installUpdate = useCallback(async () => {
+        const update = updateRef.current;
+        if (!update || installing) return false;
+        return runNativeInstaller(update);
+    }, [installing, runNativeInstaller]);
+
+    const installSpecificVersion = useCallback(
+        async (targetVersion: string): Promise<{ ok: boolean; reason?: string }> => {
+            if (runtime !== "desktop" || installing) return { ok: false, reason: "busy" };
+            const manifestUrl = buildReleaseTagManifestUrl(targetVersion);
+            if (!manifestUrl) return { ok: false, reason: "invalid_version" };
+            setInstalling(true);
+            setInstallingTargetVersion(targetVersion.replace(/^v/i, ""));
+            setProgress(0);
+            try {
+                const { fetch: tauriFetch } = await import("@tauri-apps/plugin-http");
+                const response = await tauriFetch(manifestUrl, { method: "GET", headers: { "Cache-Control": "no-cache" } });
+                if (!response.ok) {
+                    setInstalling(false);
+                    setInstallingTargetVersion(null);
+                    return { ok: false, reason: `HTTP ${response.status}` };
+                }
+                const raw: unknown = await response.json();
+                const resolved = resolveAvailableUpdate(raw, currentVersion, { allowSameOrOlder: true });
+                if (!resolved) {
+                    setInstalling(false);
+                    setInstallingTargetVersion(null);
+                    return { ok: false, reason: "manifest_invalid" };
+                }
+                const ok = await runNativeInstaller(resolved);
+                return { ok, reason: ok ? undefined : "install_failed" };
+            } catch (err) {
+                setInstalling(false);
+                setInstallingTargetVersion(null);
+                return { ok: false, reason: err instanceof Error ? err.message : "unknown" };
+            }
+        },
+        [currentVersion, installing, runNativeInstaller],
+    );
 
     const openReleaseModal = useCallback(() => {
         setOpen(true);
@@ -224,7 +265,9 @@ export function useVersionCheck() {
         updatableVersion,
         updateError,
         installing,
+        installingTargetVersion,
         progress,
         installUpdate,
+        installSpecificVersion,
     };
 }

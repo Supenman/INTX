@@ -28,7 +28,7 @@ describe("custom updater manifest parsing", () => {
         expect(isPrereleaseVersion("v0.2.4")).toBe(false);
     });
 
-    it("builds deterministic tag manifest URLs and channel-safe candidate lists", () => {
+    it("builds deterministic tag manifest URLs and cross-channel candidate lists", () => {
         expect(buildReleaseTagManifestUrl("0.2.4-beta.4")).toBe(
             "https://github.com/Supenman/INTX/releases/download/v0.2.4-beta.4/update.json",
         );
@@ -45,13 +45,16 @@ describe("custom updater manifest parsing", () => {
             DEFAULT_UPDATE_MANIFEST_URL,
         ]);
 
-        // Stable build must never probe prerelease tags.
+        // Stable build also probes newer prerelease tag manifests directly when published.
         expect(
             buildUpdateManifestCandidates({
-                currentVersion: "v0.2.3",
-                candidateVersion: "v0.2.4-beta.4",
+                currentVersion: "v0.2.4",
+                candidateVersion: "v0.2.5-beta.1",
             }),
-        ).toEqual([DEFAULT_UPDATE_MANIFEST_URL]);
+        ).toEqual([
+            "https://github.com/Supenman/INTX/releases/download/v0.2.5-beta.1/update.json",
+            DEFAULT_UPDATE_MANIFEST_URL,
+        ]);
 
         // Stable build with newer stable candidate includes direct tag fallback after latest.
         expect(
@@ -113,7 +116,7 @@ describe("custom updater manifest parsing", () => {
         });
     });
 
-    it("rejects insecure URLs, invalid sha256, or same/older versions", () => {
+    it("rejects insecure URLs, invalid sha256, or same/older versions unless allowSameOrOlder is set", () => {
         expect(isValidSha256Hex("not-a-hash")).toBe(false);
         expect(
             resolveAvailableUpdate(
@@ -142,5 +145,15 @@ describe("custom updater manifest parsing", () => {
                 "0.2.2",
             ),
         ).toBeNull();
+        expect(
+            resolveAvailableUpdate(
+                {
+                    version: "0.2.2",
+                    platforms: { "windows-x86_64": { url: "https://example.com/a.exe", sha256: VALID_SHA } },
+                },
+                "0.2.5",
+                { allowSameOrOlder: true },
+            )?.version,
+        ).toBe("0.2.2");
     });
 });

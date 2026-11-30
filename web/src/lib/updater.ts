@@ -94,8 +94,8 @@ export function buildReleaseTagManifestUrl(version: string): string | null {
 /**
  * 按渠道规则生成待探测的 update.json 候选地址列表：
  * - 自定义地址始终独占最高优先级；
- * - 预发布版优先按远端最新 VERSION 直连对应 tag 清单，避免被 api.github.com 60 次/小时限流卡住；
- * - 正式版仅探测正式发布通道，绝不向正式版用户推送 beta 预发布包。
+ * - 远端最新版本为预发布版或当前处于预发布版时，优先直连对应 tag 清单，确保正式版也能直接升测试版；
+ * - 其余情况先探测正式发布通道，再兜底直连对应 tag 清单。
  */
 export function buildUpdateManifestCandidates(options: {
     currentVersion: string;
@@ -109,8 +109,9 @@ export function buildUpdateManifestCandidates(options: {
     const currentIsPre = isPrereleaseVersion(options.currentVersion);
     const candidate = options.candidateVersion?.trim();
     const candidateIsNewer = Boolean(candidate && isNewerSemver(candidate, options.currentVersion));
+    const candidateIsPre = Boolean(candidate && isPrereleaseVersion(candidate));
 
-    if (currentIsPre) {
+    if (currentIsPre || candidateIsPre) {
         if (candidate && candidateIsNewer) {
             const tagUrl = buildReleaseTagManifestUrl(candidate);
             if (tagUrl) urls.push(tagUrl);
@@ -118,7 +119,7 @@ export function buildUpdateManifestCandidates(options: {
         urls.push(DEFAULT_UPDATE_MANIFEST_URL);
     } else {
         urls.push(DEFAULT_UPDATE_MANIFEST_URL);
-        if (candidate && candidateIsNewer && !isPrereleaseVersion(candidate)) {
+        if (candidate && candidateIsNewer) {
             const tagUrl = buildReleaseTagManifestUrl(candidate);
             if (tagUrl) urls.push(tagUrl);
         }
@@ -149,16 +150,21 @@ export function extractPrereleaseManifestUrl(releasesRaw: unknown): string | nul
 }
 
 /**
- * 解析自研更新清单 `update.json`，仅当存在更高版本、合法 HTTPS 地址与 64 位 SHA-256 时返回可安装更新。
+ * 解析自研更新清单 `update.json`，仅当合法 HTTPS 地址与 64 位 SHA-256 均有效时返回可安装更新。
+ * 默认要求严格高于 `currentVersion`，传入 `allowSameOrOlder: true` 时允许手动选择任意历史/同级版本安装。
  */
 export function resolveAvailableUpdate(
     raw: unknown,
     currentVersion: string,
-    platform = "windows-x86_64",
+    optionsOrPlatform: string | { platform?: string; allowSameOrOlder?: boolean } = "windows-x86_64",
 ): AvailableAppUpdate | null {
     if (!raw || typeof raw !== "object") return null;
+    const platform = typeof optionsOrPlatform === "string" ? optionsOrPlatform : (optionsOrPlatform.platform ?? "windows-x86_64");
+    const allowSameOrOlder = typeof optionsOrPlatform === "string" ? false : Boolean(optionsOrPlatform.allowSameOrOlder);
+
     const manifest = raw as Partial<UpdateManifest>;
-    if (typeof manifest.version !== "string" || !isNewerSemver(manifest.version, currentVersion)) {
+    if (typeof manifest.version !== "string") return null;
+    if (!allowSameOrOlder && !isNewerSemver(manifest.version, currentVersion)) {
         return null;
     }
     const entry = manifest.platforms?.[platform];

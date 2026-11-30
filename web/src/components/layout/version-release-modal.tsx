@@ -1,8 +1,10 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Modal, Progress, Tag, Timeline, App as AntApp, Button } from "antd";
 import type { TFunction } from "i18next";
+import { Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useVersionCheck } from "@/hooks/use-version-check";
+import { runtime } from "@/lib/runtime/capabilities";
 import { cn } from "@/lib/utils";
 
 function getTagColor(type: string) {
@@ -16,6 +18,20 @@ function getTagColor(type: string) {
 function releaseTypeLabel(type: string, t: TFunction) {
     const key = ({ 新增: "added", 修复: "fixed", 调整: "changed", 优化: "optimized", 文档: "docs" } as Record<string, string>)[type];
     return key ? t(`version.types.${key}`) : type;
+}
+
+function renderInlineMarkdown(text: string): ReactNode {
+    const parts = text.split(/(`[^`]+`)/g);
+    if (parts.length === 1) return text;
+    return parts.map((part, idx) =>
+        part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
+            <code key={idx} className="rounded bg-[var(--surface-sunken)] px-1 py-0.5 font-mono text-xs text-foreground">
+                {part.slice(1, -1)}
+            </code>
+        ) : (
+            part
+        ),
+    );
 }
 
 export type VersionTriggerContext = {
@@ -34,7 +50,25 @@ type VersionReleaseModalProps = {
 export function VersionReleaseModal({ className, style, renderTrigger }: VersionReleaseModalProps) {
     const { t } = useTranslation();
     const { message, modal } = AntApp.useApp();
-    const { open, setOpen, openReleaseModal, currentVersion, latestVersion, releases, checking, hasNewVersion, checkLatestRelease, updatable, updatableVersion, updateError, installing, progress, installUpdate } = useVersionCheck();
+    const {
+        open,
+        setOpen,
+        openReleaseModal,
+        currentVersion,
+        latestVersion,
+        releases,
+        checking,
+        hasNewVersion,
+        checkLatestRelease,
+        updatable,
+        updatableVersion,
+        updateError,
+        installing,
+        installingTargetVersion,
+        progress,
+        installUpdate,
+        installSpecificVersion,
+    } = useVersionCheck();
 
     const handleInstall = () => {
         modal.confirm({
@@ -48,6 +82,24 @@ export function VersionReleaseModal({ className, style, renderTrigger }: Version
                     message.success(t("version.installDone"));
                 } else {
                     message.error(t("version.installFailed"));
+                }
+            },
+        });
+    };
+
+    const handleInstallVersion = (targetVersion: string) => {
+        const clean = targetVersion.replace(/^v/i, "");
+        modal.confirm({
+            title: t("version.installTitle"),
+            content: t("version.installContent", { version: clean }),
+            okText: t("version.installConfirm"),
+            cancelText: t("version.cancel"),
+            onOk: async () => {
+                const res = await installSpecificVersion(targetVersion);
+                if (res.ok) {
+                    message.success(t("version.installDone"));
+                } else {
+                    message.error(res.reason ? `${t("version.installFailed")} (${res.reason})` : t("version.installFailed"));
                 }
             },
         });
@@ -117,32 +169,57 @@ export function VersionReleaseModal({ className, style, renderTrigger }: Version
                         </a>
                     </div>
                 ) : null}
+                {installing && !updatable && installingTargetVersion ? (
+                    <div className="mb-4 rounded-[var(--r-lg)] border border-primary/30 bg-primary/5 p-3">
+                        <div className="flex items-center justify-between text-xs font-medium text-foreground">
+                            <span>{t("version.installing")} ({installingTargetVersion})</span>
+                            <span>{progress}%</span>
+                        </div>
+                        <Progress percent={progress} size="small" className="mt-2" />
+                    </div>
+                ) : null}
                 <div className="max-h-[56vh] overflow-y-auto pr-2">
                     <Timeline
-                        items={releases.map((release) => ({
-                            content: (
-                                <div>
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <span className="text-sm font-semibold text-foreground">{release.version === "Unreleased" ? t("version.unreleased") : release.version}</span>
-                                        <span className="text-xs text-muted-foreground">{release.date}</span>
-                                        <div className="flex min-w-0 items-center gap-1.5">
-                                            {release.version === latestVersion ? <Tag color="green">{t("version.latest")}</Tag> : null}
-                                            {release.version === currentVersion ? <Tag>{t("version.current")}</Tag> : null}
+                        items={releases.map((release) => {
+                            const canInstallThisRelease = runtime === "desktop" && release.version !== "Unreleased" && release.version !== currentVersion;
+                            return {
+                                content: (
+                                    <div>
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="text-sm font-semibold text-foreground">{release.version === "Unreleased" ? t("version.unreleased") : release.version}</span>
+                                                <span className="text-xs text-muted-foreground">{release.date}</span>
+                                                <div className="flex min-w-0 items-center gap-1.5">
+                                                    {release.version === latestVersion ? <Tag color="green">{t("version.latest")}</Tag> : null}
+                                                    {release.version === currentVersion ? <Tag>{t("version.current")}</Tag> : null}
+                                                </div>
+                                            </div>
+                                            {canInstallThisRelease ? (
+                                                <button
+                                                    type="button"
+                                                    disabled={installing}
+                                                    onClick={() => handleInstallVersion(release.version)}
+                                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground transition hover:bg-[var(--surface-card-hover)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                                                >
+                                                    <Download className="size-3" />
+                                                    <span>下载安装</span>
+                                                </button>
+                                            ) : null}
+                                        </div>
+                                        <div className="mt-2 space-y-1.5">
+                                            {release.items.map((item, index) => (
+                                                <div key={`${release.version}-${index}`} className="flex items-start gap-2 text-sm leading-6 text-foreground/85">
+                                                    <Tag color={getTagColor(item.type)} className="m-0 mt-0.5 shrink-0 whitespace-nowrap">
+                                                        {releaseTypeLabel(item.type, t)}
+                                                    </Tag>
+                                                    <span className="min-w-0 flex-1">{renderInlineMarkdown(item.content)}</span>
+                                                </div>
+                                            ))}
                                         </div>
                                     </div>
-                                    <div className="mt-2 space-y-1.5">
-                                        {release.items.map((item, index) => (
-                                            <div key={`${release.version}-${index}`} className="flex items-start gap-2 text-sm leading-6 text-foreground/85">
-                                                <Tag color={getTagColor(item.type)} className="m-0 mt-0.5 shrink-0 whitespace-nowrap">
-                                                    {releaseTypeLabel(item.type, t)}
-                                                </Tag>
-                                                <span className="min-w-0 flex-1">{item.content}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            ),
-                        }))}
+                                ),
+                            };
+                        })}
                     />
                 </div>
             </Modal>
