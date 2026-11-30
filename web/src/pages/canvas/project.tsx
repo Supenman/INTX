@@ -817,7 +817,8 @@ function InfiniteCanvasPage() {
         (clientX: number, clientY: number, current: ConnectionHandle): ConnectionDropTarget => {
             const world = screenToCanvas(clientX, clientY);
             const scale = Math.max(viewportRef.current.k, 0.05);
-            const radiusSquared = (CONNECTION_HANDLE_HIT_RADIUS / scale) ** 2;
+            const edgePad = 16 / scale;
+            const radiusSquared = ((CONNECTION_HANDLE_HIT_RADIUS + 14) / scale) ** 2;
             const nodes = nodesRef.current;
             const selected = selectedNodeIdsRef.current;
             const existingTargets = new Set(
@@ -834,7 +835,7 @@ function InfiniteCanvasPage() {
                 const node = nodes[index];
                 const group = node.type === CanvasNodeType.Group;
                 const { x, y } = node.position;
-                const hitsInside = !group && world.x >= x && world.x <= x + node.width && world.y >= y && world.y <= y + node.height;
+                const hitsInside = !group && world.x >= x - edgePad && world.x <= x + node.width + edgePad && world.y >= y - edgePad && world.y <= y + node.height + edgePad;
                 if (hitsInside && (!body || (selected.has(node.id) && !selected.has(body.id)))) body = node;
 
                 // Groups have an output handle but no input handle.
