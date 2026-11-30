@@ -32,6 +32,7 @@ export async function runNativeAgentTurn({
     history,
     userMessage,
     bridge,
+    contextScope = "canvas",
     signal,
     onTextDelta,
     onToolUpdate,
@@ -42,6 +43,7 @@ export async function runNativeAgentTurn({
     history: NativeAgentMessage[];
     userMessage: Extract<NativeAgentMessage, { role: "user" }>;
     bridge: CanvasBridge;
+    contextScope?: "canvas" | "selection";
     signal?: AbortSignal;
     onTextDelta?: (fullText: string) => void;
     onToolUpdate?: (trace: NativeAgentToolTrace) => void;
@@ -59,7 +61,18 @@ export async function runNativeAgentTurn({
         if (signal?.aborted) break;
         steps += 1;
 
-        const systemPrompt = buildNativeAgentSystemPrompt(bridge.getSnapshot());
+        const rawSnapshot = bridge.getSnapshot();
+        const scopedSnapshot =
+            rawSnapshot && contextScope === "selection" && rawSnapshot.selectedNodeIds.length > 0
+                ? {
+                      ...rawSnapshot,
+                      nodes: rawSnapshot.nodes.filter((n) => rawSnapshot.selectedNodeIds.includes(n.id)),
+                      connections: rawSnapshot.connections.filter(
+                          (c) => rawSnapshot.selectedNodeIds.includes(c.fromNodeId) || rawSnapshot.selectedNodeIds.includes(c.toNodeId),
+                      ),
+                  }
+                : rawSnapshot;
+        const systemPrompt = buildNativeAgentSystemPrompt(scopedSnapshot);
         const turnMessages = compactNativeAgentMessages([{ role: "system", content: systemPrompt }, ...conversation]);
 
         let stepText = "";

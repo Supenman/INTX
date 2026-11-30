@@ -152,4 +152,49 @@ describe("native canvas agent harness", () => {
         expect(failRes.steps).toBe(2);
         expect(failRes.finalText).toContain("熔断");
     });
+
+    it("supports aspectRatio sizing, group_nodes, and auto_arrange_nodes", () => {
+        let state = createTestSnapshot();
+        const bridge: CanvasBridge = {
+            getSnapshot: () => state,
+            applyOps: (ops) => {
+                state = applyCanvasAgentOps(state, ops);
+                return state;
+            },
+        };
+
+        const created = executeNativeCanvasTool(
+            "create_nodes",
+            JSON.stringify({
+                nodes: [
+                    { type: "image", title: "竖屏镜头1", aspectRatio: "9:16" },
+                    { type: "image", title: "横屏镜头2", aspectRatio: "16:9" },
+                ],
+                focus: false,
+            }),
+            bridge,
+        );
+        expect(created.ok).toBe(true);
+        const createdNodes = state.nodes.filter((n) => n.title === "竖屏镜头1" || n.title === "横屏镜头2");
+        expect(createdNodes[0].width).toBe(240);
+        expect(createdNodes[0].height).toBe(426);
+        expect(createdNodes[1].width).toBe(400);
+        expect(createdNodes[1].height).toBe(225);
+
+        const grouped = executeNativeCanvasTool(
+            "group_nodes",
+            JSON.stringify({ title: "分镜组", nodeIds: createdNodes.map((n) => n.id) }),
+            bridge,
+        );
+        expect(grouped.ok).toBe(true);
+        const groupNode = state.nodes.find((n) => n.type === CanvasNodeType.Group);
+        expect(groupNode?.title).toBe("分镜组");
+        expect(state.nodes.filter((n) => n.metadata?.groupId === groupNode?.id)).toHaveLength(2);
+
+        const arranged = executeNativeCanvasTool("auto_arrange_nodes", JSON.stringify({ layout: "row" }), bridge);
+        expect(arranged.ok).toBe(true);
+        const images = state.nodes.filter((n) => n.type === CanvasNodeType.Image);
+        expect(images[1].position.x).toBeGreaterThan(images[0].position.x);
+        expect(images[1].position.y).toBe(images[0].position.y);
+    });
 });

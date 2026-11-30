@@ -47,6 +47,7 @@ export const NATIVE_CANVAS_TOOLS: NativeAgentToolSchema[] = [
                             title: { type: "string", description: "节点标题" },
                             prompt: { type: "string", description: "提示词（图片/视频/音频/文本生成提示）" },
                             content: { type: "string", description: "文本节点的正文内容" },
+                            aspectRatio: { type: "string", enum: ["1:1", "16:9", "9:16", "4:3", "3:4"], description: "可选：图片/视频节点画面比例（如 16:9 横屏、9:16 短剧竖屏）" },
                             x: { type: "number", description: "可选世界坐标 X；留空则自动在视口内排布" },
                             y: { type: "number", description: "可选世界坐标 Y；留空则自动在视口内排布" },
                             connect_from: {
@@ -160,6 +161,30 @@ export const NATIVE_CANVAS_TOOLS: NativeAgentToolSchema[] = [
                 nodeIds: { type: "array", items: { type: "string" }, description: "要聚焦的节点 ID 列表" },
             },
             required: ["nodeIds"],
+        },
+    },
+    {
+        name: "group_nodes",
+        description: "创建一个带标题的分组框（Group），将指定的多个节点整齐归入同一个分组中。",
+        parameters: {
+            type: "object",
+            properties: {
+                title: { type: "string", description: "分组名称（例如：第1场 分镜、主角设定）" },
+                nodeIds: { type: "array", items: { type: "string" }, description: "要归入该分组的节点 ID 列表（至少 1 个）" },
+            },
+            required: ["title", "nodeIds"],
+        },
+    },
+    {
+        name: "auto_arrange_nodes",
+        description: "将指定的节点（或画布上全部非分组节点）按整齐的网格、横向或纵向重新排布，消除重叠并聚焦。",
+        parameters: {
+            type: "object",
+            properties: {
+                nodeIds: { type: "array", items: { type: "string" }, description: "可选：要整理的节点 ID 列表；留空则整理全部非分组节点" },
+                layout: { type: "string", enum: ["grid", "row", "column"], description: "排布方式：grid 网格（默认）、row 横向一排、column 纵向一列" },
+                columns: { type: "number", description: "可选：grid 模式下的列数（默认自动计算）" },
+            },
         },
     },
 ];
@@ -300,8 +325,18 @@ export function executeNativeCanvasTool(
                 content: typeof item.content === "string" ? item.content : undefined,
                 x: typeof item.x === "number" && Number.isFinite(item.x) ? item.x : undefined,
                 y: typeof item.y === "number" && Number.isFinite(item.y) ? item.y : undefined,
-                width: spec.width,
-                height: spec.height,
+                ...(() => {
+                    const ratio = typeof item.aspectRatio === "string" ? item.aspectRatio : "";
+                    if (typeStr !== CanvasNodeType.Image && typeStr !== CanvasNodeType.Video) {
+                        return { width: spec.width, height: spec.height };
+                    }
+                    if (ratio === "16:9") return { width: 400, height: 225 };
+                    if (ratio === "9:16") return { width: 240, height: 426 };
+                    if (ratio === "4:3") return { width: 360, height: 270 };
+                    if (ratio === "3:4") return { width: 270, height: 360 };
+                    if (ratio === "1:1") return { width: 320, height: 320 };
+                    return { width: spec.width, height: spec.height };
+                })(),
                 connectFrom: Array.isArray(item.connect_from) ? item.connect_from.filter((id): id is string => typeof id === "string") : [],
             };
         });
@@ -453,6 +488,94 @@ export function executeNativeCanvasTool(
         if (!op) return { ok: false, summary: "未找到要聚焦的节点", result: { error: "没有匹配的节点" } };
         bridge.applyOps([op]);
         return { ok: true, summary: `已将视口聚焦到 ${nodeIds.length} 个节点`, result: { focused: nodeIds } };
+    }
+
+    if (toolName === "group_nodes") {
+        const title = typeof args.title === "string" && args.title.trim() ? args.title.trim() : "分组";
+        const nodeIds = Array.isArray(args.nodeIds) ? args.nodeIds.filter((id): id is string => typeof id === "string") : [];
+        const targets = snapshot.nodes.filter((n) => nodeIds.includes(n.id) && n.type !== CanvasNodeType.Group);
+        if (!targets.length) {
+            return { ok: false, summary: "未找到可分组的节点", result: { error: "nodeIds 中没有有效的非分组节点" } };
+        }
+        const pad = 32;
+        const minX = Math.min(...targets.map((n) => n.position.x)) - pad;
+        const minY = Math.min(...targets.map((n) => n.position.y)) - pad;
+        const maxX = Math.max(...targets.map((n) => n.position.x + n.width)) + pad;
+        const maxY = Math.max(...targets.map((n) => n.position.y + n.height)) + pad;
+        const groupId = `group-${nanoid(8)}`;
+        const ops: CanvasAgentOp[] = [
+            {
+                type: "add_node",
+                id: groupId,
+                nodeType: CanvasNodeType.Group,
+                title,
+                position: { x: Math.round(minX), y: Math.round(minY) },
+                width: Math.max(240, Math.round(maxX - minX)),
+                height: Math.max(180, Math.round(maxY - minY)),
+            },
+            ...targets.map((n): CanvasAgentOp => ({ type: "update_node", id: n.id, metadata: { groupId } })),
+        ];
+        const nextSnapshot = bridge.applyOps(ops);
+        if (nextSnapshot) {
+            const focusOp = buildFocusViewportOp(nextSnapshot, [groupId]);
+            if (focusOp) bridge.applyOps([focusOp]);
+        }
+        return {
+            ok: true,
+            mutated: true,
+            summary: `已创建分组「${title}」（包含 ${targets.length} 个节点）`,
+            result: { groupId, title, memberIds: targets.map((n) => n.id) },
+        };
+    }
+
+    if (toolName === "auto_arrange_nodes") {
+        const requestedIds = Array.isArray(args.nodeIds) ? args.nodeIds.filter((id): id is string => typeof id === "string") : [];
+        const targets = requestedIds.length
+            ? snapshot.nodes.filter((n) => requestedIds.includes(n.id) && n.type !== CanvasNodeType.Group)
+            : snapshot.nodes.filter((n) => n.type !== CanvasNodeType.Group);
+        if (!targets.length) {
+            return { ok: false, summary: "画布上没有可整理的节点", result: { error: "没有可排布的非分组节点" } };
+        }
+        const layout = args.layout === "row" || args.layout === "column" ? args.layout : "grid";
+        const cols =
+            layout === "row"
+                ? targets.length
+                : layout === "column"
+                  ? 1
+                  : typeof args.columns === "number" && args.columns >= 1
+                    ? Math.min(targets.length, Math.floor(args.columns))
+                    : Math.min(4, Math.ceil(Math.sqrt(targets.length)));
+        const gapX = 64;
+        const gapY = 56;
+        const originX = Math.round(Math.min(...targets.map((n) => n.position.x)));
+        const originY = Math.round(Math.min(...targets.map((n) => n.position.y)));
+        const maxW = Math.max(...targets.map((n) => n.width));
+        const maxH = Math.max(...targets.map((n) => n.height));
+        const ops: CanvasAgentOp[] = targets.map((node, index) => {
+            const col = index % cols;
+            const row = Math.floor(index / cols);
+            return {
+                type: "update_node",
+                id: node.id,
+                patch: {
+                    position: {
+                        x: originX + col * (maxW + gapX),
+                        y: originY + row * (maxH + gapY),
+                    },
+                },
+            };
+        });
+        const nextSnapshot = bridge.applyOps(ops);
+        if (nextSnapshot) {
+            const focusOp = buildFocusViewportOp(nextSnapshot, targets.map((n) => n.id));
+            if (focusOp) bridge.applyOps([focusOp]);
+        }
+        return {
+            ok: true,
+            mutated: true,
+            summary: `已按${layout === "row" ? "横向" : layout === "column" ? "纵向" : "网格"}整理 ${targets.length} 个节点`,
+            result: { arranged: targets.length, layout, columns: cols },
+        };
     }
 
     return { ok: false, summary: `未知工具：${toolName}`, result: { error: `Unknown tool: ${toolName}` } };
