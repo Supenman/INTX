@@ -117,7 +117,7 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
         const loaded = await Promise.all(
             picked.map(async (file) => ({
                 id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-                name: file.name || "参考图",
+                name: file.name || t("home.composer.refImageFallback"),
                 dataUrl: await readFileAsDataUrl(file),
             })),
         );
@@ -159,7 +159,7 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
     }, [skills, slashQuery]);
 
     const selectedModelEntry = textModels.find((m) => m.value === selectedModel);
-    const modelButtonLabel = selectedModelEntry ? compactModelName(selectedModelEntry.label) : "模型";
+    const modelButtonLabel = selectedModelEntry ? compactModelName(selectedModelEntry.label) : t("home.composer.modelFallback");
 
     const modelMenuItems: NonNullable<MenuProps["items"]> = textModels.length
         ? textModels.map((item) => ({
@@ -174,7 +174,7 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                   writeSavedModel(item.value);
               },
           }))
-        : [{ key: "empty", disabled: true, label: "请先在模型配置中添加文本模型" }];
+        : [{ key: "empty", disabled: true, label: t("home.composer.noTextModel") }];
 
     const skillMenuItems: NonNullable<MenuProps["items"]> = skills.map((skill) => ({
         key: skill.id,
@@ -295,19 +295,19 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                                     ? t("home.composer.placeholderImage")
                                     : mode === "video"
                                       ? t("home.composer.placeholderVideo")
-                                      : "输入想创作的内容。"}
+                                      : t("home.composer.placeholderAgent")}
                             </span>
                             {mode === "agent" ? (
                                 <>
                                     <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-border/80 bg-[var(--surface-sunken)] px-1 font-mono text-xs text-muted-foreground">
                                         @
                                     </kbd>
-                                    <span>附带参考素材</span>
+                                    <span>{t("home.composer.hintAttach")}</span>
                                     <span className="opacity-40">·</span>
                                     <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-border/80 bg-[var(--surface-sunken)] px-1 font-mono text-xs text-muted-foreground">
                                         /
                                     </kbd>
-                                    <span>使用技能</span>
+                                    <span>{t("home.composer.hintSkill")}</span>
                                 </>
                             ) : null}
                         </div>
@@ -382,7 +382,7 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                                         className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-muted-foreground transition hover:bg-[var(--surface-card-hover)] hover:text-foreground"
                                     >
                                         <Puzzle aria-hidden className="size-3.5 shrink-0 opacity-80" />
-                                        <span>技能</span>
+                                        <span>{t("home.composer.skills")}</span>
                                     </button>
                                 </Dropdown>
                                 <span aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 bg-border/80" />

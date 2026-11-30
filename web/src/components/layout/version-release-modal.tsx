@@ -202,7 +202,7 @@ export function VersionReleaseModal({ className, style, renderTrigger }: Version
                                                     className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground transition hover:bg-[var(--surface-card-hover)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                                                 >
                                                     <Download className="size-3" />
-                                                    <span>下载安装</span>
+                                                    <span>{t("version.downloadInstall")}</span>
                                                 </button>
                                             ) : null}
                                         </div>

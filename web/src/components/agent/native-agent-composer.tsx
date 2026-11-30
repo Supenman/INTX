@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Dropdown, Popover, Tooltip, type MenuProps } from "antd";
 import { ArrowUp, Box, Check, ChevronDown, FileText, Image as ImageIcon, Layers, Music2, Paperclip, Plus, Puzzle, Settings2, Square, Video, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { NativeAgentSkill } from "@/lib/agent/harness/native-skill-store";
 import type { CanvasTheme } from "@/lib/canvas-theme";
@@ -84,6 +85,7 @@ export function NativeAgentComposer({
     onSend: () => void;
     onStop: () => void;
 }) {
+    const { t } = useTranslation();
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const [attachPopoverOpen, setAttachPopoverOpen] = useState(false);
     const [trigger, setTrigger] = useState<SlashTrigger | null>(null);
@@ -114,7 +116,7 @@ export function NativeAgentComposer({
     }, [trigger?.kind, trigger?.query]);
 
     const selectedModelEntry = textModels.find((m) => m.value === selectedModel);
-    const modelLabel = selectedModelEntry ? compactModelName(selectedModelEntry.label) : "模型";
+    const modelLabel = selectedModelEntry ? compactModelName(selectedModelEntry.label) : t("agent.nativeComposer.modelFallback");
     const canSend = Boolean(prompt.trim() || localImages.length > 0 || canvasReferences.length > 0);
 
     const modelMenuItems: NonNullable<MenuProps["items"]> = textModels.length
@@ -132,7 +134,7 @@ export function NativeAgentComposer({
               {
                   key: "__config__",
                   icon: <Settings2 className="size-3.5" />,
-                  label: "模型配置…",
+                  label: t("agent.nativeComposer.modelConfig"),
                   onClick: onOpenConfig,
               },
           ]
@@ -140,7 +142,7 @@ export function NativeAgentComposer({
               {
                   key: "__config__",
                   icon: <Settings2 className="size-3.5" />,
-                  label: "暂无可用模型，去配置",
+                  label: t("agent.nativeComposer.noModelConfig"),
                   onClick: onOpenConfig,
               },
           ];
@@ -162,7 +164,7 @@ export function NativeAgentComposer({
                   {
                       key: "__manage_skills__",
                       icon: <Settings2 className="size-3.5" />,
-                      label: "管理自定义技能…",
+                      label: t("agent.nativeComposer.manageSkills"),
                       onClick: onOpenSkillsManager,
                   },
               ]
@@ -170,8 +172,8 @@ export function NativeAgentComposer({
     ];
 
     const scopeMenuItems: NonNullable<MenuProps["items"]> = [
-        { key: "canvas", label: "当前画布", onClick: () => onContextScopeChange("canvas") },
-        { key: "selection", label: "仅选中", onClick: () => onContextScopeChange("selection") },
+        { key: "canvas", label: t("agent.nativeComposer.scopeCanvas"), onClick: () => onContextScopeChange("canvas") },
+        { key: "selection", label: t("agent.nativeComposer.scopeSelection"), onClick: () => onContextScopeChange("selection") },
     ];
 
     const attachPopover = (
@@ -187,24 +189,24 @@ export function NativeAgentComposer({
                 style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
             >
                 <Paperclip className="size-3.5 shrink-0 opacity-75" />
-                <span className="flex-1">上传本地参考图</span>
+                <span className="flex-1">{t("agent.nativeComposer.uploadLocalImage")}</span>
                 <span className="text-xs opacity-50">Ctrl+V</span>
             </button>
 
             <div className="flex items-center justify-between pt-1 font-medium" style={{ color: theme.node.muted }}>
                 <span className="inline-flex items-center gap-1.5">
                     <Layers className="size-3.5" />
-                    画布素材（{canvasNodes.length}）
+                    {t("agent.nativeComposer.canvasAssets", { count: canvasNodes.length })}
                 </span>
                 {canvasReferences.length > 0 ? (
                     <button type="button" className="cursor-pointer hover:underline" onClick={onClearCanvasRefs}>
-                        清空已选
+                        {t("agent.nativeComposer.clearSelected")}
                     </button>
                 ) : null}
             </div>
             {canvasNodes.length === 0 ? (
                 <div className="py-4 text-center" style={{ color: theme.node.muted }}>
-                    当前画布还没有素材节点
+                    {t("agent.nativeComposer.emptyCanvasAssets")}
                 </div>
             ) : (
                 <div className="thin-scrollbar max-h-56 space-y-1 overflow-y-auto pr-0.5">
@@ -248,7 +250,7 @@ export function NativeAgentComposer({
                     style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
                 >
                     <div className="px-2 py-1 text-xs font-medium" style={{ color: theme.node.muted }}>
-                        {trigger.kind === "@" ? "引用画布节点（↑↓ 选择，Enter 确认）" : "调用创作技能（↑↓ 选择，Enter 确认）"}
+                        {t(trigger.kind === "@" ? "agent.nativeComposer.mentionHint" : "agent.nativeComposer.skillHint")}
                     </div>
                     {trigger.kind === "@"
                         ? mentionCandidates.map((node, idx) => {
@@ -305,7 +307,7 @@ export function NativeAgentComposer({
                         >
                             <img src={img.dataUrl} alt="" className="size-5 rounded object-cover" />
                             <span className="max-w-32 truncate">{img.name}</span>
-                            <button type="button" className="cursor-pointer opacity-60 hover:opacity-100" aria-label="移除图片" onClick={() => onRemoveLocalImage(img.id)}>
+                            <button type="button" className="cursor-pointer opacity-60 hover:opacity-100" aria-label={t("agent.nativeComposer.removeImage")} onClick={() => onRemoveLocalImage(img.id)}>
                                 <X className="size-3" />
                             </button>
                         </span>
@@ -322,7 +324,7 @@ export function NativeAgentComposer({
                             >
                                 {imgUrl ? <img src={imgUrl} alt="" className="size-5 rounded object-cover" /> : <RefIcon className="size-3.5 shrink-0 opacity-70" />}
                                 <span className="max-w-32 truncate">{ref.label}</span>
-                                <button type="button" className="cursor-pointer opacity-60 hover:opacity-100" aria-label="移除引用" onClick={() => onRemoveCanvasRef(ref.nodeId)}>
+                                <button type="button" className="cursor-pointer opacity-60 hover:opacity-100" aria-label={t("agent.nativeComposer.removeRef")} onClick={() => onRemoveCanvasRef(ref.nodeId)}>
                                     <X className="size-3" />
                                 </button>
                             </span>
@@ -351,16 +353,16 @@ export function NativeAgentComposer({
                             className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-1 text-xs leading-5 select-none"
                             style={{ color: theme.node.placeholder }}
                         >
-                            <span>输入想创作的内容。</span>
+                            <span>{t("agent.nativeComposer.placeholderAgent")}</span>
                             <kbd className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded border px-1 font-mono text-[length:var(--fs-micro)]" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}>
                                 @
                             </kbd>
-                            <span>选择素材</span>
+                            <span>{t("agent.nativeComposer.hintAssets")}</span>
                             <span className="opacity-50">·</span>
                             <kbd className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded border px-1 font-mono text-[length:var(--fs-micro)]" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}>
                                 /
                             </kbd>
-                            <span>使用技能</span>
+                            <span>{t("agent.nativeComposer.hintSkill")}</span>
                         </div>
                     ) : null}
 
@@ -428,11 +430,11 @@ export function NativeAgentComposer({
                 <div className="mt-2.5 flex items-center justify-between gap-1.5">
                     <div className="flex min-w-0 flex-1 items-center gap-1">
                         <Popover trigger="click" placement="topLeft" open={attachPopoverOpen} onOpenChange={setAttachPopoverOpen} content={attachPopover}>
-                            <Tooltip title="附带参考图或选择画布素材" open={attachPopoverOpen ? false : undefined}>
+                            <Tooltip title={t("agent.nativeComposer.attachTooltip")} open={attachPopoverOpen ? false : undefined}>
                                 <button
                                     type="button"
                                     disabled={running}
-                                    aria-label="附带素材"
+                                    aria-label={t("agent.nativeComposer.attachAria")}
                                     className="relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition hover:bg-[var(--surface-card-hover)] disabled:opacity-40"
                                     style={{ background: theme.toolbar.itemHover, color: theme.node.text }}
                                 >
@@ -450,7 +452,7 @@ export function NativeAgentComposer({
                             <button
                                 type="button"
                                 disabled={running}
-                                title={selectedModelEntry?.label || "选择模型"}
+                                title={selectedModelEntry?.label || t("agent.nativeComposer.selectModel")}
                                 className="inline-flex h-7 min-w-0 max-w-28 cursor-pointer items-center gap-1 rounded-lg px-1.5 text-xs font-medium transition hover:bg-[var(--surface-card-hover)] disabled:opacity-40"
                                 style={{ color: theme.node.muted }}
                             >
@@ -469,7 +471,7 @@ export function NativeAgentComposer({
                                 style={{ color: theme.node.muted }}
                             >
                                 <Puzzle className="size-3.5 shrink-0 opacity-80" />
-                                <span>技能</span>
+                                <span>{t("agent.nativeComposer.skills")}</span>
                             </button>
                         </Dropdown>
                     </div>
@@ -482,19 +484,19 @@ export function NativeAgentComposer({
                                 className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-0.5 rounded-lg px-2 text-xs font-medium transition hover:bg-[var(--surface-card-hover)] disabled:opacity-40"
                                 style={{ color: theme.node.muted }}
                             >
-                                <span>{contextScope === "canvas" ? "当前画布" : "仅选中"}</span>
+                                <span>{t(contextScope === "canvas" ? "agent.nativeComposer.scopeCanvas" : "agent.nativeComposer.scopeSelection")}</span>
                                 <ChevronDown className="size-3 opacity-65" />
                             </button>
                         </Dropdown>
 
                         {running ? (
-                            <Tooltip title="立即停止">
-                                <button type="button" onClick={onStop} className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full bg-destructive text-destructive-foreground transition active:scale-95" aria-label="停止">
+                            <Tooltip title={t("agent.nativeComposer.stop")}>
+                                <button type="button" onClick={onStop} className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full bg-destructive text-destructive-foreground transition active:scale-95" aria-label={t("agent.nativeComposer.stop")}>
                                     <Square className="size-3 fill-current" />
                                 </button>
                             </Tooltip>
                         ) : (
-                            <Tooltip title="发送 (Enter)">
+                            <Tooltip title={t("agent.nativeComposer.sendTooltip")}>
                                 <button
                                     type="button"
                                     disabled={!canSend}
@@ -504,7 +506,7 @@ export function NativeAgentComposer({
                                     }}
                                     className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
                                     style={{ background: theme.node.activeStroke, color: theme.canvas.background }}
-                                    aria-label="发送"
+                                    aria-label={t("agent.nativeComposer.sendAria")}
                                 >
                                     <ArrowUp className="size-3.5" strokeWidth={2.4} />
                                 </button>

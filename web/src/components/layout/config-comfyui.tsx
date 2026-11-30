@@ -604,9 +604,9 @@ export function ConfigComfyUI() {
                                 >
                                     <span className="inline-flex items-center gap-1.5">
                                         {showAllNodeParams ? <ChevronDown className="size-3.5 opacity-65" /> : <ChevronRight className="size-3.5 opacity-65" />}
-                                        <span>更多节点参数（全部节点 · {pendingExtraGroups.length} 个节点）</span>
+                                        <span>{t("config.comfyuiDirect.moreNodeParamsTitle", { count: pendingExtraGroups.length })}</span>
                                     </span>
-                                    <span className="text-[length:var(--fs-label)] text-muted-foreground">按需勾选暴露</span>
+                                    <span className="text-[length:var(--fs-label)] text-muted-foreground">{t("config.comfyuiDirect.moreNodeParamsHint")}</span>
                                 </button>
                                 {showAllNodeParams ? (
                                     <div className="thin-scrollbar max-h-56 space-y-2.5 overflow-y-auto border-t border-border/60 p-3">

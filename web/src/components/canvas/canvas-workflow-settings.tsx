@@ -346,7 +346,7 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
             </div>
 
             {hasPromptGraph && graphGroups.length > 0 ? (
-                <div className="grid grid-cols-2 gap-1 rounded-lg p-1 text-xs" style={{ background: theme.node.fill }}>
+                <div className="grid grid-cols-2 gap-1 rounded-lg p-1 text-xs" style={{ background: theme.toolbar.itemHover }}>
                     <button
                         type="button"
                         onClick={() => setViewTab("pinned")}
@@ -356,7 +356,7 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                             color: viewTab === "pinned" ? theme.node.text : theme.node.muted,
                         }}
                     >
-                        常用 ({fields.length})
+                        {t("settingsPanels.workflow.tabPinned", { count: fields.length })}
                     </button>
                     <button
                         type="button"
@@ -367,7 +367,7 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                             color: viewTab === "all" ? theme.node.text : theme.node.muted,
                         }}
                     >
-                        全部节点 ({graphGroups.length})
+                        {t("settingsPanels.workflow.tabAllNodes", { count: graphGroups.length })}
                     </button>
                 </div>
             ) : null}
@@ -462,13 +462,13 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                         size="small"
                         allowClear
                         prefix={<Search className="size-3.5 opacity-55" />}
-                        placeholder="搜索节点名或参数名…"
+                        placeholder={t("settingsPanels.workflow.searchNodesPlaceholder")}
                         value={nodeSearch}
                         onChange={(event) => setNodeSearch(event.target.value)}
                     />
                     {filteredGroups.length === 0 ? (
                         <p className="py-4 text-center text-xs" style={{ color: theme.node.muted }}>
-                            没有匹配的节点参数
+                            {t("settingsPanels.workflow.noMatchingNodeParams")}
                         </p>
                     ) : (
                         filteredGroups.map((group) => {
@@ -490,10 +490,10 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                                         <span className="flex shrink-0 items-center gap-1.5 text-[length:var(--fs-label)]" style={{ color: theme.node.muted }}>
                                             {modifiedInGroup > 0 ? (
                                                 <span className="rounded px-1.5 py-0.5 font-medium" style={{ background: theme.toolbar.activeBg, color: theme.node.text }}>
-                                                    已改 {modifiedInGroup}
+                                                    {t("settingsPanels.workflow.modifiedCount", { count: modifiedInGroup })}
                                                 </span>
                                             ) : null}
-                                            <span>{group.params.length} 项</span>
+                                            <span>{t("settingsPanels.workflow.paramCount", { count: group.params.length })}</span>
                                         </span>
                                     </button>
                                     {isExpanded ? (
@@ -504,11 +504,11 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                                                         <Tooltip title={item.tooltip || `${group.classType}.${item.inputKey}`}>
                                                             <span className="truncate font-medium">{item.label}</span>
                                                         </Tooltip>
-                                                        <Tooltip title={item.pinned ? "从「常用」取消置顶" : "置顶到「常用」参数"}>
+                                                        <Tooltip title={t(item.pinned ? "settingsPanels.workflow.unpinParam" : "settingsPanels.workflow.pinParam")}>
                                                             <button
                                                                 type="button"
                                                                 onClick={() => togglePinParam(item)}
-                                                                aria-label={item.pinned ? "取消置顶" : "置顶到常用"}
+                                                                aria-label={t(item.pinned ? "settingsPanels.workflow.unpinParamAria" : "settingsPanels.workflow.pinParamAria")}
                                                                 className="grid size-5 shrink-0 cursor-pointer place-items-center rounded transition hover:bg-[var(--surface-card-hover)]"
                                                                 style={{
                                                                     color: item.pinned ? theme.node.text : theme.node.muted,
