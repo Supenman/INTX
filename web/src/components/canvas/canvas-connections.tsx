@@ -117,8 +117,8 @@ export const ConnectionPath = React.memo(function ConnectionPath({
                 className="motion-safe:transition-[stroke,stroke-width,stroke-opacity] motion-safe:duration-150"
                 style={{ pointerEvents: "none" }}
             />
-            {highlighted ? <path className="canvas-connection-halo" d={pathD} stroke={theme.node.activeStroke} strokeWidth={active ? 7 : 5} vectorEffect="non-scaling-stroke" strokeOpacity={active || scissorsHovered ? 0.18 : 0.12} fill="none" strokeLinecap="round" style={{ pointerEvents: "none" }} /> : null}
-            {highlighted ? <path className="canvas-connection-flow" d={pathD} stroke={theme.node.activeStroke} strokeWidth={active ? 2.4 : 2} vectorEffect="non-scaling-stroke" strokeOpacity={active ? 0.92 : 0.72} strokeDasharray="10 18" fill="none" strokeLinecap="round" style={{ pointerEvents: "none" }} /> : null}
+            {highlighted ? <path className="canvas-connection-halo" d={pathD} stroke="var(--foreground)" strokeWidth={active ? 7 : 5} vectorEffect="non-scaling-stroke" strokeOpacity={active || scissorsHovered ? 0.18 : 0.12} fill="none" strokeLinecap="round" style={{ pointerEvents: "none" }} /> : null}
+            {highlighted ? <path className="canvas-connection-flow" d={pathD} stroke="var(--foreground)" strokeWidth={active ? 2.4 : 2} vectorEffect="non-scaling-stroke" strokeOpacity={active ? 0.92 : 0.72} strokeDasharray="10 18" fill="none" strokeLinecap="round" style={{ pointerEvents: "none" }} /> : null}
             <circle cx={startX} cy={startY} r={highlighted ? 3.5 : 2} fill={strokeColor} fillOpacity={highlighted ? 0.9 : 0.56} vectorEffect="non-scaling-stroke" style={{ pointerEvents: "none" }} />
             <circle cx={endX} cy={endY} r={highlighted ? 3.5 : 2} fill={strokeColor} fillOpacity={highlighted ? 0.9 : 0.56} vectorEffect="non-scaling-stroke" style={{ pointerEvents: "none" }} />
             {highlighted && onReconnectStart ? (
@@ -127,7 +127,7 @@ export const ConnectionPath = React.memo(function ConnectionPath({
                     <circle cx={endX} cy={endY} r={10} fill="transparent" vectorEffect="non-scaling-stroke" style={{ cursor: "grab", pointerEvents: "all" }} onPointerDown={(event) => onReconnectStart(event, "end")} />
                 </>
             ) : null}
-            {highlighted ? <path d={`M ${endX - 9} ${endY - 4.5} L ${endX - 2} ${endY} L ${endX - 9} ${endY + 4.5}`} stroke={theme.node.activeStroke} strokeWidth={2} vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round" strokeLinejoin="round" style={{ pointerEvents: "none" }} /> : null}
+            {highlighted ? <path d={`M ${endX - 9} ${endY - 4.5} L ${endX - 2} ${endY} L ${endX - 9} ${endY + 4.5}`} stroke="var(--foreground)" strokeWidth={2} vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round" strokeLinejoin="round" style={{ pointerEvents: "none" }} /> : null}
             {cutPoint && onDelete ? (
                 <g
                     role="button"
@@ -151,7 +151,7 @@ export const ConnectionPath = React.memo(function ConnectionPath({
                     <circle
                         r={12}
                         fill={scissorsHovered ? theme.node.activeStroke : theme.node.panel}
-                        stroke={theme.node.activeStroke}
+                        stroke="var(--foreground)"
                         strokeWidth={1.25}
                     />
                     <g
@@ -190,30 +190,24 @@ export function ActiveConnectionPath({ node, handle, mouseWorld, target }: { nod
 
     const snapPortX = handle.handleType === "source" ? snappedEndX : snappedStartX;
     const snapPortY = handle.handleType === "source" ? snappedEndY : snappedStartY;
-    const beamGradId = "canvas-connect-beam-grad";
     const snapped = Boolean(target);
 
     return (
         <g style={{ pointerEvents: "none" }}>
-            <defs>
-                <linearGradient id={beamGradId} gradientUnits="userSpaceOnUse" x1={snappedStartX} y1={snappedStartY} x2={snappedEndX} y2={snappedEndY}>
-                    <stop offset="0%" stopColor="var(--canvas-connect-beam)" stopOpacity={0.28} />
-                    <stop offset="35%" stopColor="var(--canvas-connect-beam)" stopOpacity={0.85} />
-                    <stop offset="55%" stopColor="var(--canvas-connect-beam-core)" stopOpacity={1} />
-                    <stop offset="80%" stopColor="var(--canvas-connect-beam)" stopOpacity={0.9} />
-                    <stop offset="100%" stopColor="var(--canvas-connect-beam-core)" stopOpacity={snapped ? 0.95 : 0.65} />
-                </linearGradient>
-            </defs>
-            {/* 外层柔光晕 */}
-            <path d={pathD} stroke="var(--canvas-connect-beam)" strokeWidth={snapped ? 14 : 11} vectorEffect="non-scaling-stroke" strokeOpacity={snapped ? 0.16 : 0.12} fill="none" strokeLinecap="round" />
-            {/* 中层青蓝光带 */}
-            <path d={pathD} stroke="var(--canvas-connect-beam)" strokeWidth={snapped ? 5.5 : 4.5} vectorEffect="non-scaling-stroke" strokeOpacity={snapped ? 0.36 : 0.28} fill="none" strokeLinecap="round" />
-            {/* 核心流光主线 */}
-            <path d={pathD} stroke={`url(#${beamGradId})`} strokeWidth={snapped ? 2.2 : 1.9} vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round" />
-            {/* 流动高光脉冲 */}
-            <path className="canvas-connection-flow" d={pathD} stroke="var(--canvas-connect-beam-core)" strokeWidth={1.6} vectorEffect="non-scaling-stroke" strokeOpacity={snapped ? 0.82 : 0.65} strokeDasharray="24 44" fill="none" strokeLinecap="round" />
+            <path
+                d={pathD}
+                stroke="var(--foreground)"
+                strokeWidth={snapped ? 2.2 : 1.8}
+                vectorEffect="non-scaling-stroke"
+                strokeOpacity={snapped ? 0.92 : 0.68}
+                strokeDasharray={snapped ? undefined : "6 5"}
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+            <circle cx={snappedStartX} cy={snappedStartY} r={3} fill="var(--foreground)" fillOpacity={0.85} vectorEffect="non-scaling-stroke" />
             {snapped ? (
-                <circle cx={snapPortX} cy={snapPortY} r={6} fill="var(--canvas-connect-beam)" fillOpacity={0.24} stroke="var(--canvas-connect-beam-core)" strokeWidth={1.6} vectorEffect="non-scaling-stroke" />
+                <circle cx={snapPortX} cy={snapPortY} r={4} fill="var(--foreground)" fillOpacity={0.95} vectorEffect="non-scaling-stroke" />
             ) : null}
         </g>
     );
