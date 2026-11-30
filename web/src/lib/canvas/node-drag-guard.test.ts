@@ -65,6 +65,11 @@ describe("lib/canvas/node-drag-guard", () => {
         });
     });
 
+    it("allows inner interaction when plugin declares forceInteractive (e.g. editing mode)", () => {
+        const div = makeElement();
+        expect(resolvePluginCaptureDragIntent({ ...base, target: div, supportsInteractionToggle: true, interactive: false, forceInteractive: true })).toEqual({ action: "allow-inner" });
+    });
+
     it("skips capture override for builtin nodes and non-left clicks", () => {
         const div = makeElement();
         expect(resolvePluginCaptureDragIntent({ ...base, isBuiltin: true, target: div })).toEqual({ action: "allow-inner" });

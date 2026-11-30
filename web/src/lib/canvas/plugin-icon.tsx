@@ -3,11 +3,14 @@ import {
     Clapperboard,
     Code2,
     Compass,
+    Eye,
     FileText,
     FolderPlus,
     Hand,
     MousePointer2,
+    Pencil,
     PersonStanding,
+    RefreshCw,
     Puzzle,
     Shapes,
     Sparkles,
@@ -46,5 +49,8 @@ export function resolvePluginToolbarIcon(toolId: string, rawIcon: ReactNode, cla
     if (key.includes("folder-plus") || key.includes("save-asset") || key.includes("💾")) return <FolderPlus aria-hidden className={className} />;
     if (key.includes("hand") || key.includes("✋")) return <Hand aria-hidden className={className} />;
     if (key.includes("pointer") || key.includes("🖐")) return <MousePointer2 aria-hidden className={className} />;
+    if (key.includes("👁") || key.includes("preview") || key.includes("eye")) return <Eye aria-hidden className={className} />;
+    if (key.includes("✎") || key.includes("✏") || key.includes("edit") || key.includes("pencil")) return <Pencil aria-hidden className={className} />;
+    if (key.includes("🔄") || key.includes("reset") || key.includes("refresh")) return <RefreshCw aria-hidden className={className} />;
     return <Puzzle aria-hidden className={className} />;
 }

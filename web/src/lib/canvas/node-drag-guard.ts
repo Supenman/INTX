@@ -29,7 +29,7 @@ export function resolvePluginCaptureDragIntent(params: {
     if (params.button !== 0 || params.hasReferenceSelection || params.isBuiltin) {
         return { action: "allow-inner" };
     }
-    const explicitInteractive = params.supportsInteractionToggle && params.interactive && !params.forceInteractive;
+    const explicitInteractive = params.forceInteractive || (params.supportsInteractionToggle && params.interactive);
     if (explicitInteractive || params.isMediaControlHit) {
         return { action: "allow-inner" };
     }

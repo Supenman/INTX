@@ -19,7 +19,7 @@ function loadMarked(): Promise<Marked> {
     return markedPromise;
 }
 
-const PLACEHOLDER = "*选中节点,点上方工具条的 ✎ 编辑 Markdown*";
+const PLACEHOLDER = "*双击画布节点，或点击上方「编辑」开始编写 Markdown*";
 
 // 解析结果按源码缓存(模块级):同一段 Markdown 只解析一次,重复渲染/重挂载都命中缓存,
 // 返回的是同一个字符串引用,配合下方「值不变不写 DOM」彻底避免图片被重新请求。
@@ -106,6 +106,7 @@ export default definePlugin({
             forceInteractive: (node) => Boolean(node.metadata?.editing),
             resource: (node) => ({ kind: "text", text: node.metadata?.content }),
             Content: MarkdownContent,
+            onDoubleClick: (ctx) => { ctx.updateMetadata({ editing: true }); return true; },
             // 仅保留「编辑/预览」开关(状态存 metadata.editing);交互/移动 由宿主自动注入
             toolbar: (ctx) => {
                 const editing = Boolean(ctx.node.metadata?.editing);

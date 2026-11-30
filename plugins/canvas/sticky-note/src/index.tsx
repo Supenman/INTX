@@ -84,7 +84,7 @@ function StickyNoteContent({ ctx }: CanvasNodeContentProps) {
             }}
         >
             {/* 右上角:当前颜色小圆点,点开后自选颜色(预设 + 自定义) */}
-            <div style={{ position: "absolute", top: 8, right: 8, zIndex: 5 }} onMouseDown={stop} onDoubleClick={stop}>
+            <div style={{ position: "absolute", top: 8, right: 8, zIndex: 5 }} onMouseDown={stop} onPointerDown={stop} onDoubleClick={stop}>
                 <button
                     type="button"
                     title="选择颜色"

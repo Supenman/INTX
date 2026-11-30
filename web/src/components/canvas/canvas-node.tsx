@@ -133,7 +133,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     const forceInteractive = supportsInteractionToggle ? Boolean(definition?.forceInteractive?.(data)) : false;
     const contentInteractive = !supportsInteractionToggle || forceInteractive || !data.metadata?.content ? true : Boolean(data.metadata?.interactive);
     // Transparent nodes such as SVGs blend into the canvas while retaining outlines for selected or related states.
-    const transparentBg = Boolean(definition?.transparentBackground);
+    const transparentBg = Boolean(definition?.transparentBackground) && Boolean(data.metadata?.content);
     const isActive = isConnectionTarget || isSelected || isFocusRelated;
     const TitleIcon = nodeTitleIcons[data.type];
     const hasTitleIcon = Boolean(TitleIcon || definition?.icon);
@@ -384,7 +384,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     background: isGroup ? `color-mix(in srgb, ${theme.node.panel} 44%, transparent)` : hasImageContent || hasVideoContent || transparentBg ? "transparent" : theme.node.fill,
                     // 静止/媒体节点用透明描边占位：选中时只换颜色不换宽度，避免边界跳动。
                     borderColor: isGroup ? (isGroupDropTarget ? selectionBlue : isActive ? theme.node.activeStroke : theme.node.stroke) : hasImageContent ? imageBorderColor : isActive ? theme.node.activeStroke : isRelated ? theme.node.muted : transparentBg || (hasTitleIcon && !hovered) ? "transparent" : theme.node.stroke,
-                    borderStyle: isGroup ? "dashed" : "solid",
+                    borderStyle: isGroup || (Boolean(definition?.transparentBackground) && !data.metadata?.content) ? "dashed" : "solid",
                     boxShadow: isGroupDropTarget ? `0 0 0 2px ${selectionBlue}66, inset 0 0 0 999px ${selectionBlue}10` : isActive ? `0 0 0 1.5px ${theme.node.activeStroke}99, ${theme.node.hoverShadow}` : isRelated ? `0 0 0 1px ${theme.node.muted}55, ${theme.node.hoverShadow}` : hasImageContent || transparentBg ? undefined : theme.node.shadow,
                 }}
                 onPointerDownCapture={(event) => {
@@ -442,6 +442,11 @@ export const CanvasNode = React.memo(function CanvasNode({
                     }
                     if (definition?.onDoubleClick && pluginContext) {
                         if (definition.onDoubleClick(pluginContext)) event.stopPropagation();
+                        return;
+                    }
+                    if (!isBuiltinNodeType(data.type) && definition?.forceInteractive && pluginContext && !(data.metadata as Record<string, unknown> | undefined)?.editing) {
+                        pluginContext.updateMetadata({ editing: true } as Record<string, unknown>);
+                        event.stopPropagation();
                         return;
                     }
                     if (data.type === CanvasNodeType.Image && hasImageContent) {

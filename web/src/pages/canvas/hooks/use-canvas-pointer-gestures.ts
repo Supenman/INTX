@@ -173,8 +173,10 @@ export function useCanvasPointerGestures(params: UseCanvasPointerGesturesParams)
     const handleNodePointerDown = useCallback((event: ReactPointerEvent, nodeId: string) => {
         event.stopPropagation();
         if (event.button !== 0) return;
-        if (event.pointerType !== "mouse") event.preventDefault();
-        event.currentTarget.setPointerCapture(event.pointerId);
+        if (event.pointerType !== "mouse") {
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+        }
         const currentNodes = nodesRef.current;
         const captured = pendingSelectionRef.current;
         const nextSelected = captured?.event === event.nativeEvent ? captured.ids : selectNodeByEvent(event, nodeId).nextSelected;

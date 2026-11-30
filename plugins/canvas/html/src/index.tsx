@@ -81,7 +81,7 @@ function HtmlContent({ ctx }: CanvasNodeContentProps) {
         return (
             <div style={{ height: "100%", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, color: ctx.theme.node.placeholder }}>
                 <span style={{ fontSize: 26 }}>{"</>"}</span>
-                <span style={{ fontSize: 13 }}>选中节点,点上方工具条的 ✎ 编辑 HTML</span>
+                <span style={{ fontSize: 13 }}>双击节点或点击上方「编辑」编写 HTML</span>
             </div>
         );
     }
@@ -119,6 +119,7 @@ export default definePlugin({
             interactionToggle: true,
             forceInteractive: (node) => Boolean(node.metadata?.editing),
             Content: HtmlContent,
+            onDoubleClick: (ctx) => { ctx.updateMetadata({ editing: true }); return true; },
             // 仅保留「编辑/预览」开关;交互/移动 由宿主自动注入
             toolbar: (ctx) => {
                 const editing = Boolean(ctx.node.metadata?.editing);
