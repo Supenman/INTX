@@ -103,7 +103,7 @@ export default function HomePage() {
                         <span className="intx-home-dot-grid" aria-hidden />
                         <span className="intx-home-dot-glow" aria-hidden />
 
-                        <div className="relative z-10 mx-auto flex w-full max-w-2xl flex-col items-center">
+                        <div className="relative z-10 mx-auto flex w-full max-w-3xl flex-col items-center">
                             <div className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-[var(--surface-card)] px-3 py-1 text-xs font-medium text-muted-foreground">
                                 <Sparkles className="size-3.5 text-foreground" aria-hidden />
                                 <span>INTX Agent</span>

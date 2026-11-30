@@ -102,13 +102,6 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
     const targetAvailable = !targetProjectId || Boolean(targetProject);
     const canSubmit = hydrated && (Boolean(prompt.trim()) || images.length > 0) && targetAvailable;
 
-    useEffect(() => {
-        const el = textareaRef.current;
-        if (!el) return;
-        el.style.height = "auto";
-        el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
-    }, [prompt]);
-
     const addImageFiles = async (files: FileList | File[]) => {
         const picked = Array.from(files)
             .filter((file) => file.type.startsWith("image/"))
@@ -316,8 +309,8 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                     <textarea
                         ref={textareaRef}
                         aria-labelledby="home-hero-title"
-                        className="block max-h-42 min-h-20 w-full resize-none border-0 bg-transparent p-0 text-sm leading-relaxed text-foreground shadow-none outline-none focus:border-0 focus:outline-none focus:ring-0"
-                        rows={3}
+                        className="thin-scrollbar block h-24 w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-sm leading-relaxed text-foreground shadow-none outline-none focus:border-0 focus:outline-none focus:ring-0"
+                        rows={4}
                         value={prompt}
                         onChange={(event) => onPromptChange(event.target.value)}
                         onPaste={(event) => {
@@ -419,8 +412,8 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                             className={cn(
                                 "inline-flex size-9 shrink-0 items-center justify-center rounded-full motion-safe:transition-all motion-safe:duration-150",
                                 canSubmit
-                                    ? "cursor-pointer bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)] shadow-sm hover:opacity-90 motion-safe:active:scale-95"
-                                    : "cursor-not-allowed bg-foreground/20 text-background/70",
+                                    ? "cursor-pointer bg-primary text-primary-foreground shadow-sm hover:opacity-90 motion-safe:active:scale-95"
+                                    : "cursor-not-allowed bg-foreground/15 text-muted-foreground/70",
                             )}
                         >
                             <ArrowUp aria-hidden className="size-4" />
@@ -429,12 +422,19 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                 </div>
             </div>
 
-            {mode === "agent" && !prompt.trim() ? (
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+            {mode === "agent" ? (
+                <div
+                    aria-hidden={Boolean(prompt.trim())}
+                    className={cn(
+                        "mt-3 flex min-h-7 flex-wrap items-center justify-center gap-1.5 transition-opacity duration-150",
+                        prompt.trim() ? "pointer-events-none opacity-0 select-none" : "opacity-100",
+                    )}
+                >
                     {HOME_AGENT_PRESETS.map((preset) => (
                         <button
                             key={preset.label}
                             type="button"
+                            tabIndex={prompt.trim() ? -1 : 0}
                             onClick={() => triggerSubmit(preset.prompt)}
                             className="cursor-pointer rounded-full border border-border/60 bg-[var(--surface-card)]/70 px-3 py-1 text-xs text-muted-foreground transition hover:border-foreground/30 hover:bg-[var(--surface-card)] hover:text-foreground"
                         >

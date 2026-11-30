@@ -118,6 +118,9 @@
     --surface-card-hover: color-mix(in oklch, var(--foreground) 7.5%, var(--background));
     --surface-sunken: color-mix(in oklch, var(--foreground) 3.5%, var(--background));
     --hairline: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 12%, transparent);
+    --btn-solid-bg: var(--primary);
+    --btn-solid-hover-bg: color-mix(in oklch, var(--primary) 88%, var(--background));
+    --btn-solid-fg: var(--primary-foreground);
 }
 
 /* -------------------------------------------------------------------------
