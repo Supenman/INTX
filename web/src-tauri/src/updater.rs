@@ -5,7 +5,7 @@
 use std::io::Write;
 use tauri::{Emitter, Manager};
 
-use crate::{ManagedCanvasAgent, ManagedLocalGateway};
+use crate::ManagedCanvasAgent;
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -96,9 +96,6 @@ pub async fn download_and_install_update(
     // 启动安装器前回收本地 sidecar 子进程，避免文件占用导致覆盖安装失败。
     if let Some(agent) = app.try_state::<ManagedCanvasAgent>() {
         agent.stop();
-    }
-    if let Some(gateway) = app.try_state::<ManagedLocalGateway>() {
-        gateway.stop();
     }
 
     #[cfg(windows)]
