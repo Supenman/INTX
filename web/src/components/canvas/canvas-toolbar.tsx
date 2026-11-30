@@ -7,7 +7,6 @@ import {
     Clock,
     Eraser,
     Grid2x2,
-    Group,
     Hand,
     Info,
     Keyboard,
@@ -19,7 +18,6 @@ import {
     SlidersHorizontal,
     Square,
     Sun,
-    Trash2,
 } from "lucide-react";
 
 import { canvasThemes, type CanvasBackgroundMode, type CanvasColorTheme, type CanvasTheme } from "@/lib/canvas-theme";
@@ -37,16 +35,13 @@ const CANVAS_TOOL_OPTIONS = [
 ] as const;
 
 export function CanvasToolbar({
-    selectedCount,
     canvasTool,
     backgroundMode,
     showImageInfo,
     addMenuActive,
     onOpenCreateMenu,
     onOpenHistory,
-    onAddGroup,
     onAddExtensionNode,
-    onDelete,
     onClear,
     onCanvasToolChange,
     onBackgroundModeChange,
@@ -276,39 +271,6 @@ export function CanvasToolbar({
                 >
                     <Keyboard className="size-4" />
                 </ToolbarButton>
-
-                {selectedCount > 0 ? (
-                    <>
-                        <Divider theme={theme} />
-                        {!hiddenSet.has("tool-group") ? (
-                            <ToolbarButton
-                                id="tool-group"
-                                label={t("canvas.toolbar.group")}
-                                hovered={hovered}
-                                hoverStyle={hoverStyle}
-                                wrapRef={wrapRef}
-                                onTipX={setTipX}
-                                onHover={setHovered}
-                                onClick={onAddGroup}
-                            >
-                                <Group className="size-4" />
-                            </ToolbarButton>
-                        ) : null}
-                        <ToolbarButton
-                            id="tool-delete"
-                            label={t("canvas.deleteSelected")}
-                            hovered={hovered}
-                            hoverStyle={hoverStyle}
-                            wrapRef={wrapRef}
-                            onTipX={setTipX}
-                            onHover={setHovered}
-                            onClick={onDelete}
-                            danger
-                        >
-                            <Trash2 className="size-4" />
-                        </ToolbarButton>
-                    </>
-                ) : null}
 
                 {extensionDefs.length > 0 && !hiddenSet.has("tool-extensions") ? (
                     <>
