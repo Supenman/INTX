@@ -245,7 +245,7 @@ export function CanvasNodePromptPanel({
                     references={mentionReferences}
                     onChange={updatePrompt}
                     onSubmit={submit}
-                    className="thin-scrollbar h-full w-full cursor-text resize-none bg-transparent px-0.5 py-1 pb-5 leading-6 outline-none"
+                    className="thin-scrollbar h-full w-full cursor-text overflow-y-auto overscroll-contain resize-none bg-transparent px-0.5 py-1 pb-5 leading-6 outline-none"
                     style={{ background: "transparent", color: theme.node.text, fontSize: promptFontSize }}
                     placeholder={t(`canvas.promptPanel.${mode === "image" && hasImageContent ? "editImage" : mode === "text" && hasTextContent ? "editText" : mode}`)}
                 />
@@ -333,10 +333,10 @@ export function CanvasNodePromptPanel({
                 </div>
             </div>
 
-            {(waiting || canQuery || retryBlocked || node.metadata?.status === "error") && (
+            {!waiting && (canQuery || retryBlocked || node.metadata?.status === "error") && (
                 <div role="status" className="mt-2 space-y-1 rounded-[var(--r-md)] border border-border bg-[var(--surface-sunken)] px-2.5 py-2 text-[length:var(--fs-caption)]" style={{ color: theme.node.muted }}>
-                    <p className="font-medium">{t(isRunning ? "canvas.node.generating" : canQueryImage ? "canvas.generationHistory.imageTaskPending" : canQuery ? "canvas.promptPanel.resumeVideo" : waiting ? "canvas.node.generating" : retryBlocked ? "canvas.node.retryBlockedHint" : "canvas.node.failed")}</p>
-                    {!waiting && node.metadata?.errorDetails && <p className="max-h-14 overflow-y-auto wrap-break-word text-destructive" title={node.metadata.errorDetails}>{node.metadata.errorDetails}</p>}
+                    <p className="font-medium">{t(canQueryImage ? "canvas.generationHistory.imageTaskPending" : canQuery ? "canvas.promptPanel.resumeVideo" : retryBlocked ? "canvas.node.retryBlockedHint" : "canvas.node.failed")}</p>
+                    {node.metadata?.errorDetails && <p className="max-h-14 overflow-y-auto wrap-break-word text-destructive" title={node.metadata.errorDetails}>{node.metadata.errorDetails}</p>}
                 </div>
             )}
 
