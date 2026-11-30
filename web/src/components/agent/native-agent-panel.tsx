@@ -9,6 +9,7 @@ import {
     FileText,
     History,
     Image as ImageIcon,
+    ImagePlus,
     Link2,
     LoaderCircle,
     Music2,
@@ -37,6 +38,7 @@ import {
 } from "@/lib/agent/harness/session-store";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { imageToDataUrl } from "@/services/image-storage";
+import { readFileAsDataUrl } from "@/lib/image-utils";
 import { isImeComposing } from "@/lib/keyboard-event";
 import type { NativeAgentMessage, NativeAgentMessagePart } from "@/services/api/agent-chat";
 import { useAgentStore } from "@/stores/use-agent-store";
@@ -111,6 +113,10 @@ export function NativeAgentPanel() {
     const [running, setRunning] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
     const [sessions, setSessions] = useState<NativeAgentSession[]>(() => loadProjectSessions(projectId));
+    const [localImages, setLocalImages] = useState<Array<{ id: string; name: string; dataUrl: string }>>([]);
+    const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const prevRefCountRef = useRef(0);
     const [activeSessionId, setActiveSessionId] = useState<string>(() => `ns-${Date.now()}`);
     const [uiMessages, setUiMessages] = useState<NativeUiMessage[]>([]);
     const historyRef = useRef<NativeAgentMessage[]>([]);
@@ -151,6 +157,14 @@ export function NativeAgentPanel() {
     }, [uiMessages, running, showHistory]);
 
     useEffect(() => () => abortRef.current?.abort(), []);
+
+    useEffect(() => {
+        if (canvasReferences.length > prevRefCountRef.current) {
+            setShowHistory(false);
+            setTimeout(() => textareaRef.current?.focus(), 40);
+        }
+        prevRefCountRef.current = canvasReferences.length;
+    }, [canvasReferences.length]);
 
     const selectedIds = canvasContext?.snapshot.selectedNodeIds || [];
     const selectedNodes = useMemo(
@@ -233,6 +247,31 @@ export function NativeAgentPanel() {
         if (undone) message.success("已撤销上一步画布改动");
     };
 
+    const appendLocalImageFiles = async (files: FileList | File[]) => {
+        const imageFiles = Array.from(files).filter((file) => file.type.startsWith("image/"));
+        if (!imageFiles.length) return;
+        const remaining = Math.max(0, 4 - localImages.length);
+        if (remaining === 0) {
+            message.warning("单次最多附加 4 张本地参考图");
+            return;
+        }
+        const added: Array<{ id: string; name: string; dataUrl: string }> = [];
+        for (const file of imageFiles.slice(0, remaining)) {
+            try {
+                const dataUrl = await readFileAsDataUrl(file);
+                if (dataUrl.startsWith("data:")) {
+                    added.push({ id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: file.name || "粘贴图片", dataUrl });
+                }
+            } catch {
+                // ignore unreadable file
+            }
+        }
+        if (added.length) {
+            setShowHistory(false);
+            setLocalImages((prev) => [...prev, ...added].slice(0, 4));
+        }
+    };
+
     const buildUserMultimodalMessage = async (text: string): Promise<{ message: Extract<NativeAgentMessage, { role: "user" }>; refLabels: string[] }> => {
         const snapshot = useAgentStore.getState().canvasContext?.snapshot;
         const nodesById = new Map((snapshot?.nodes || []).map((node) => [node.id, node]));
@@ -264,6 +303,11 @@ export function NativeAgentPanel() {
             }
         }
 
+        for (const img of localImages.slice(0, 4)) {
+            if (imageParts.length >= 4) break;
+            imageParts.push({ type: "image_url", url: img.dataUrl });
+            refLabels.push(img.name);
+        }
         const fullText = textNotes.length ? `${text}\n\n[附带画布引用]\n${textNotes.join("\n")}` : text;
         if (imageParts.length > 0) {
             return {
@@ -275,7 +319,9 @@ export function NativeAgentPanel() {
     };
 
     const sendPrompt = async (rawText?: string) => {
-        const text = (rawText ?? prompt).trim();
+        const trimmed = (rawText ?? prompt).trim();
+        const hasAttachments = localImages.length > 0 || canvasReferences.length > 0;
+        const text = trimmed || (hasAttachments ? "请分析这些参考图并结合当前画布给出建议。" : "");
         if (!text || running) return;
         if (!selectedModel) {
             message.warning("请先配置并选择一个文本模型");
@@ -285,8 +331,10 @@ export function NativeAgentPanel() {
 
         setShowHistory(false);
         setRunning(true);
+        setAgentState({ activity: "INTX Agent 思考中..." });
         const { message: userPayload, refLabels } = await buildUserMultimodalMessage(text);
         setAgentState({ prompt: "", canvasReferences: [] });
+        setLocalImages([]);
 
         const userMsgId = `u-${Date.now()}`;
         const assistantMsgId = `a-${Date.now() + 1}`;
@@ -369,6 +417,7 @@ export function NativeAgentPanel() {
         } finally {
             if (abortRef.current === controller) abortRef.current = null;
             setRunning(false);
+            setAgentState({ activity: "就绪" });
         }
     };
 
@@ -550,8 +599,26 @@ export function NativeAgentPanel() {
             )}
 
             <div className="shrink-0 border-t p-3" style={{ borderColor: theme.node.stroke }}>
-                {canvasReferences.length > 0 ? (
+                {canvasReferences.length > 0 || localImages.length > 0 ? (
                     <div className="mb-2 flex flex-wrap gap-1.5">
+                        {localImages.map((img) => (
+                            <span
+                                key={img.id}
+                                className="inline-flex max-w-full items-center gap-1.5 rounded-lg border py-0.5 pl-1 pr-1.5 text-xs"
+                                style={{ borderColor: theme.node.stroke, background: theme.toolbar.itemHover }}
+                            >
+                                <img src={img.dataUrl} alt="" className="size-5 rounded object-cover" />
+                                <span className="max-w-32 truncate">{img.name}</span>
+                                <button
+                                    type="button"
+                                    className="cursor-pointer opacity-60 hover:opacity-100"
+                                    aria-label="移除图片"
+                                    onClick={() => setLocalImages((prev) => prev.filter((item) => item.id !== img.id))}
+                                >
+                                    <X className="size-3" />
+                                </button>
+                            </span>
+                        ))}
                         {canvasReferences.map((ref) => {
                             const node = nodesById.get(ref.nodeId);
                             const imgUrl = node?.type === CanvasNodeType.Image ? node.metadata?.content : undefined;
@@ -590,14 +657,36 @@ export function NativeAgentPanel() {
                 ) : null}
 
                 <div className="rounded-2xl border p-2.5" style={{ borderColor: theme.node.stroke, background: theme.node.fill }}>
+                    <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={(event) => {
+                            if (event.target.files?.length) void appendLocalImageFiles(event.target.files);
+                            event.target.value = "";
+                        }}
+                    />
                     <textarea
+                        ref={textareaRef}
                         rows={3}
                         value={prompt}
                         disabled={running}
-                        placeholder="给 INTX Agent 发消息，右键画布节点可引用图片识图…"
+                        placeholder="给 INTX Agent 发消息，支持粘贴截图或右键画布节点引用识图…"
                         className="thin-scrollbar w-full resize-none bg-transparent text-xs leading-5 outline-none"
                         style={{ color: theme.node.text }}
                         onChange={(event) => setAgentState({ prompt: event.target.value })}
+                        onPaste={(event) => {
+                            const files = Array.from(event.clipboardData?.items || [])
+                                .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+                                .map((item) => item.getAsFile())
+                                .filter((file): file is File => Boolean(file));
+                            if (files.length) {
+                                event.preventDefault();
+                                void appendLocalImageFiles(files);
+                            }
+                        }}
                         onKeyDown={(event) => {
                             if (event.key === "Enter" && !event.shiftKey && !isImeComposing(event)) {
                                 event.preventDefault();
@@ -607,6 +696,15 @@ export function NativeAgentPanel() {
                     />
                     <div className="mt-2 flex items-center justify-between gap-1.5">
                         <div className="flex min-w-0 flex-1 items-center gap-1">
+                            <Tooltip title="上传本地参考图（也支持直接 Ctrl+V 粘贴截图）">
+                                <Button
+                                    type="text"
+                                    size="small"
+                                    disabled={running || localImages.length >= 4}
+                                    icon={<ImagePlus className="size-3.5" />}
+                                    onClick={() => fileInputRef.current?.click()}
+                                />
+                            </Tooltip>
                             <Tooltip title={selectedNodes.length ? `引用当前选中的 ${selectedNodes.length} 个画布节点（图片支持多模态识图）` : "先在画布选中节点后点击引用"}>
                                 <Button
                                     type="text"
@@ -664,7 +762,7 @@ export function NativeAgentPanel() {
                             <Tooltip title="发送 (Enter)">
                                 <button
                                     type="button"
-                                    disabled={!prompt.trim()}
+                                    disabled={!prompt.trim() && localImages.length === 0 && canvasReferences.length === 0}
                                     onClick={() => void sendPrompt()}
                                     className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                                     style={{ background: theme.node.activeStroke, color: theme.canvas.background }}

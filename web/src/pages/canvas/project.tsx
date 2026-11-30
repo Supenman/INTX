@@ -589,7 +589,7 @@ function InfiniteCanvasPage() {
         if (!hasPrompt && !validType && !homeInitialImages?.length) return;
         const { nodes: handoffNodes, focusNodeId } = buildHomeHandoffNodes({ initialNodeType: validType, initialPrompt: typeof homeInitialPrompt === "string" ? homeInitialPrompt : undefined, images: homeInitialImages });
         if (handoffNodes.length) { setNodes((prev) => (prev.length ? [...prev, ...handoffNodes] : handoffNodes)); if (focusNodeId) { setSelectedNodeIds(new Set([focusNodeId])); if (validType) setDialogNodeId(focusNodeId); } }
-        if (hasPrompt) { const agent = useAgentStore.getState(); agent.setAgentState({ prompt: homeAgentPrompt as string, canvasReferences: [], activeTab: agent.connected ? "chat" : "setup" }); openAgentPanel(); }
+        if (hasPrompt) { const agent = useAgentStore.getState(); agent.setAgentState({ prompt: homeAgentPrompt as string, canvasReferences: [], activeTab: "chat" }); openAgentPanel(); }
         navigate({ pathname, search, hash }, { replace: true, state: null });
     }, [hash, homeAgentPrompt, homeInitialImages, homeInitialNodeType, homeInitialPrompt, navigate, openAgentPanel, pathname, projectLoaded, search]);
 
@@ -2389,7 +2389,7 @@ function InfiniteCanvasPage() {
     const referenceNodesToAgent = (targetNodes: CanvasNodeData[]) => {
         const current = useAgentStore.getState();
         const next = buildAgentReferencesFromNodes(targetNodes, current.canvasReferences, current.prompt);
-        current.setAgentState({ canvasReferences: next.canvasReferences, prompt: next.prompt, activeTab: current.connected ? "chat" : current.activeTab });
+        current.setAgentState({ canvasReferences: next.canvasReferences, prompt: next.prompt, activeTab: "chat" });
         openAgentPanel();
     };
 

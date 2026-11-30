@@ -150,8 +150,8 @@ export function CanvasAgentCompanion({
         normalizedActivity === "idle" ||
         normalizedActivity.includes("已连接") ||
         normalizedActivity.includes("就绪");
-    const isBusy = Boolean(status.enabled && (!status.connected || !isIdleActivity));
-    const dotColor = status.connected ? "var(--status-success, #22c55e)" : status.enabled ? "var(--status-warning, #f59e0b)" : theme.node.muted;
+    const isBusy = Boolean(!isIdleActivity || (status.enabled && !status.connected));
+    const dotColor = isBusy ? "var(--status-warning, #f59e0b)" : "var(--status-success, #22c55e)";
 
     // Agent 面板打开在右侧时，精灵球自动隐身避免遮挡聊天内容（关闭面板后立刻回到原位）
     if (agentOpen) return null;
