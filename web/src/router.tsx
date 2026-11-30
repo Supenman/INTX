@@ -17,6 +17,7 @@ const TasksPage = lazy(() => import("@/pages/tasks"));
 const EditingStudioPage = lazy(() => import("@/pages/editing-studio"));
 const SkillsPage = lazy(() => import("@/pages/skills"));
 const PluginsPage = lazy(() => import("@/pages/plugins"));
+const McpPage = lazy(() => import("@/pages/mcp"));
 
 function LazyRoute({ children }: { children: ReactNode }) {
     return (
@@ -42,6 +43,7 @@ export const router = createBrowserRouter([
             { path: "/assets", element: <LazyRoute><AssetsPage /></LazyRoute> },
             { path: "/skills", element: <LazyRoute><SkillsPage /></LazyRoute> },
             { path: "/plugins", element: <LazyRoute><PluginsPage /></LazyRoute> },
+            { path: "/mcp", element: <LazyRoute><McpPage /></LazyRoute> },
             { path: "/tasks", element: <LazyRoute><TasksPage /></LazyRoute> },
             { path: "/canvas", element: <LazyRoute><CanvasPage /></LazyRoute> },
             { path: "/canvas/:id", element: <LazyRoute><CanvasProjectPage /></LazyRoute> },

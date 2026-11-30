@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { App, Button, Input, Popover, Select, Tooltip } from "antd";
-import { Check, Copy, Plug, PlugZap, ShieldCheck, Terminal, Unplug } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Plug, PlugZap, ShieldCheck, Terminal, Unplug } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 import { isDesktopApp } from "@/lib/agent/agent-client";
 import type { CanvasTheme } from "@/lib/canvas-theme";
@@ -28,6 +29,7 @@ const PERMISSION_OPTIONS: Array<{ value: AgentPermissionMode; label: string }> =
 
 export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
     const { message } = App.useApp();
+    const navigate = useNavigate();
     const [open, setOpen] = useState(false);
     const [copiedKey, setCopiedKey] = useState<"cmd" | "mcp" | null>(null);
 
@@ -178,6 +180,17 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
                 <pre className="max-h-28 overflow-auto rounded-md px-2 py-1.5 font-mono text-xs leading-snug" style={{ background: theme.toolbar.itemHover }}>
                     {MCP_SNIPPET}
                 </pre>
+                <Button
+                    size="small"
+                    block
+                    icon={<ArrowUpRight className="size-3.5" />}
+                    onClick={() => {
+                        setOpen(false);
+                        navigate("/mcp");
+                    }}
+                >
+                    打开 INTX MCP 管理页（一键配置客户端）
+                </Button>
             </div>
         </div>
     );

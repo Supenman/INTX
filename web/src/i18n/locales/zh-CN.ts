@@ -567,6 +567,10 @@ export default {
             click: "点击",
         },
     },
+    mcp: {
+        title: "INTX MCP",
+        description: "将 INTX 画布作为 MCP 服务暴露给 Codex、Claude Code、Claude Desktop、Cursor 等外部 Agent，一键写入配置并实时追踪调用记录。",
+    },
     navigation: {
         home: "首页",
         canvas: "项目",
@@ -576,6 +580,7 @@ export default {
         assets: "资产",
         skills: "技能",
         plugins: "插件",
+        mcp: "INTX MCP",
         tasks: "任务中心",
         config: "配置",
         "config-channels": "模型配置",

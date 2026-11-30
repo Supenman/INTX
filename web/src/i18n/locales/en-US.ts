@@ -568,6 +568,10 @@ export default {
             click: "Click",
         },
     },
+    mcp: {
+        title: "INTX MCP",
+        description: "Expose the live INTX canvas over MCP to external agents such as Codex, Claude Code, Claude Desktop, and Cursor.",
+    },
     navigation: {
         home: "Home",
         canvas: "Projects",
@@ -577,6 +581,7 @@ export default {
         assets: "Assets",
         skills: "Skills",
         plugins: "Plugins",
+        mcp: "INTX MCP",
         tasks: "Tasks",
         config: "Settings",
         "config-channels": "Model settings",

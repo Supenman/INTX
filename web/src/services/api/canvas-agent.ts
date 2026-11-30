@@ -101,7 +101,7 @@ export async function fetchAgentJson<T>(endpoint: string, token: string, path: s
 /** 桌面版直接从 Tauri 命令读 `~/.infinite-canvas-agent/config.json`，省掉手动复制 token。 */
 export async function readLocalAgentConfig() {
     try {
-        const config = await invoke<{ url: string; token: string } | null>("read_local_agent_config");
+        const config = await invoke<{ url: string; token: string } | null>("read_agent_config");
         return config?.url && config?.token ? config : null;
     } catch {
         return null;

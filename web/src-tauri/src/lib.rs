@@ -12,6 +12,7 @@
 //! 不会被打开，门禁会把正常打包挡掉。改成启动前检查，裸 cargo build
 //! --release 打出来的包一运行就会给出明确报错。
 
+mod mcp;
 mod secrets;
 mod updater;
 
@@ -130,7 +131,7 @@ impl ManagedCanvasAgent {
     }
 }
 
-fn find_agent_runtime(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+pub(crate) fn find_agent_runtime(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(resources) = app.path().resource_dir() {
         candidates.push(resources.join("canvas-agent-runtime"));
@@ -182,7 +183,7 @@ fn agent_is_listening(url: &str) -> bool {
 /// Tauri 在 Windows 上的 resource_dir()/current_exe() 可能返回 `\\?\C:\...`
 /// 形式的扩展长度路径。Node 把这种路径当作脚本入口时会错误解析成盘符本身
 /// （EISDIR: lstat 'C:'），导致子进程启动即退出。传给子进程前统一剥掉该前缀。
-fn plain_path(path: std::path::PathBuf) -> std::path::PathBuf {
+pub(crate) fn plain_path(path: std::path::PathBuf) -> std::path::PathBuf {
     #[cfg(windows)]
     {
         use std::path::PathBuf;
@@ -293,7 +294,7 @@ pub fn run() {
             ManagedCanvasAgent::spawn_in_background(app.handle().clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![read_agent_config, open_comfy_window, updater::download_and_install_update, secrets::load_channel_secrets, secrets::save_channel_secrets])
+        .invoke_handler(tauri::generate_handler![read_agent_config, open_comfy_window, updater::download_and_install_update, secrets::load_channel_secrets, secrets::save_channel_secrets, mcp::get_mcp_server_spec, mcp::inspect_mcp_clients, mcp::connect_mcp_client, mcp::disconnect_mcp_client])
         .build(tauri::generate_context!())
         .expect("启动 INTX 窗口失败")
         .run(|app, event| {
