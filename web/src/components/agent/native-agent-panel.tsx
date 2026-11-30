@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { ExternalBridgePopover } from "@/components/agent/external-bridge-popover";
 import { buildAgentReferencesFromNodes } from "@/lib/agent/canvas-reference-handoff";
 import { runNativeAgentTurn } from "@/lib/agent/harness/runtime";
 import {
@@ -388,6 +389,7 @@ export function NativeAgentPanel() {
                     </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
+                    <ExternalBridgePopover theme={theme} />
                     <Tooltip title="撤销上一步画布改动">
                         <Button type="text" size="small" disabled={!canvasContext?.canUndo || running} icon={<Undo2 className="size-4" />} onClick={handleUndo} />
                     </Tooltip>
