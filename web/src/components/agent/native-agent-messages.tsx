@@ -14,6 +14,7 @@ import {
     Trash2,
     Wrench,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Streamdown } from "streamdown";
 
 import type { NativeAgentSkill } from "@/lib/agent/harness/native-skill-store";
@@ -35,13 +36,14 @@ export function NativeAgentSkillsView({
     onDeleteSkill: (id: string) => void;
     onBack: () => void;
 }) {
+    const { t } = useTranslation();
     const [draft, setDraft] = useState<{ name: string; description: string; prompt: string } | null>(null);
 
     return (
         <div className="thin-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
             <div className="flex items-center justify-between">
                 <span className="text-xs font-medium" style={{ color: theme.node.muted }}>
-                    创作技能（输入 / 可快速调用）
+                    {t("agent.nativePanel.skillsHeader")}
                 </span>
                 <div className="flex items-center gap-1.5">
                     <Button
@@ -49,7 +51,7 @@ export function NativeAgentSkillsView({
                         icon={<Plus className="size-3.5" />}
                         onClick={() => setDraft({ name: "", description: "", prompt: "" })}
                     >
-                        新建技能
+                        {t("agent.nativePanel.newSkill")}
                     </Button>
                     <button
                         type="button"
@@ -57,7 +59,7 @@ export function NativeAgentSkillsView({
                         style={{ color: theme.node.muted }}
                         onClick={onBack}
                     >
-                        返回
+                        {t("agent.nativePanel.back")}
                     </button>
                 </div>
             </div>
@@ -66,25 +68,25 @@ export function NativeAgentSkillsView({
                 <div className="space-y-2 rounded-xl border p-3" style={{ borderColor: theme.node.stroke, background: theme.node.fill }}>
                     <Input
                         size="small"
-                        placeholder="技能名称（如：古风角色三视图）"
+                        placeholder={t("agent.nativePanel.skillNamePlaceholder")}
                         value={draft.name}
                         onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                     />
                     <Input
                         size="small"
-                        placeholder="简短说明（可选）"
+                        placeholder={t("agent.nativePanel.skillDescPlaceholder")}
                         value={draft.description}
                         onChange={(e) => setDraft({ ...draft, description: e.target.value })}
                     />
                     <Input.TextArea
                         rows={3}
-                        placeholder="输入该技能的完整指令模板…"
+                        placeholder={t("agent.nativePanel.skillPromptPlaceholder")}
                         value={draft.prompt}
                         onChange={(e) => setDraft({ ...draft, prompt: e.target.value })}
                     />
                     <div className="flex justify-end gap-1.5">
                         <Button size="small" onClick={() => setDraft(null)}>
-                            取消
+                            {t("agent.nativePanel.cancel")}
                         </Button>
                         <Button
                             size="small"
@@ -94,7 +96,7 @@ export function NativeAgentSkillsView({
                                 setDraft(null);
                             }}
                         >
-                            保存技能
+                            {t("agent.nativePanel.saveSkill")}
                         </Button>
                     </div>
                 </div>
@@ -117,7 +119,7 @@ export function NativeAgentSkillsView({
                                     <span className="truncate text-xs font-semibold">{skill.name}</span>
                                     {skill.builtin ? (
                                         <span className="rounded px-1 py-0.5 text-xs opacity-60" style={{ background: theme.toolbar.itemHover }}>
-                                            内置
+                                            {t("agent.nativePanel.builtin")}
                                         </span>
                                     ) : null}
                                 </div>
@@ -131,7 +133,7 @@ export function NativeAgentSkillsView({
                                 <button
                                     type="button"
                                     className="grid size-6 shrink-0 cursor-pointer place-items-center rounded opacity-60 hover:opacity-100"
-                                    aria-label="删除技能"
+                                    aria-label={t("agent.nativePanel.deleteSkillAria")}
                                     onClick={() => onDeleteSkill(skill.id)}
                                 >
                                     <Trash2 className="size-3.5" />
@@ -160,17 +162,18 @@ export function NativeAgentHistoryView({
     onDeleteSession: (sessionId: string) => void;
     onBack: () => void;
 }) {
+    const { t } = useTranslation();
     return (
         <div className="thin-scrollbar min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-3">
             <div className="mb-2 flex items-center justify-between text-xs font-medium" style={{ color: theme.node.muted }}>
-                <span>当前画布历史对话（{sessions.length}）</span>
+                <span>{t("agent.nativePanel.historyHeader", { count: sessions.length })}</span>
                 <button type="button" className="cursor-pointer underline-offset-2 hover:underline" onClick={onBack}>
-                    返回对话
+                    {t("agent.nativePanel.backToChat")}
                 </button>
             </div>
             {sessions.length === 0 ? (
                 <p className="py-10 text-center text-xs" style={{ color: theme.node.muted }}>
-                    当前画布还没有保存的对话记录。
+                    {t("agent.nativePanel.emptyHistory")}
                 </p>
             ) : (
                 sessions.map((session) => {
@@ -191,12 +194,12 @@ export function NativeAgentHistoryView({
                             >
                                 <div className="truncate font-medium">{session.title}</div>
                                 <div className="mt-0.5 text-xs opacity-60">
-                                    {session.uiMessages.length} 条消息 · {new Date(session.updatedAt).toLocaleString()}
+                                    {t("agent.nativePanel.msgCount", { count: session.uiMessages.length })} · {new Date(session.updatedAt).toLocaleString()}
                                 </div>
                             </button>
                             <button
                                 type="button"
-                                aria-label="删除会话"
+                                aria-label={t("agent.nativePanel.deleteSessionAria")}
                                 className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md opacity-55 transition hover:opacity-100"
                                 onClick={() => onDeleteSession(session.id)}
                             >
@@ -231,6 +234,7 @@ export function NativeAgentMessages({
     onCopyMessage: (id: string, text: string) => void;
     onRegenerateLast: () => void;
 }) {
+    const { t } = useTranslation();
     const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
 
     return (
@@ -241,9 +245,9 @@ export function NativeAgentMessages({
                         <div className="mx-auto grid size-10 place-items-center rounded-2xl" style={{ background: theme.toolbar.activeBg, color: theme.node.activeStroke }}>
                             <Sparkles className="size-5" />
                         </div>
-                        <div className="text-sm font-semibold">INTX 画布创作助手</div>
+                        <div className="text-sm font-semibold">{t("agent.nativePanel.welcomeTitle")}</div>
                         <p className="max-w-xs text-xs leading-relaxed" style={{ color: theme.node.muted }}>
-                            支持 <code className="rounded px-1 py-0.5 font-mono" style={{ background: theme.toolbar.itemHover }}>@</code> 引用画布节点识图、<code className="rounded px-1 py-0.5 font-mono" style={{ background: theme.toolbar.itemHover }}>/</code> 调用创作技能，以及自动建节点、分组与排布。
+                            {t("agent.nativePanel.welcomeHintPrefix")} <code className="rounded px-1 py-0.5 font-mono" style={{ background: theme.toolbar.itemHover }}>@</code> {t("agent.nativePanel.welcomeHintMid")}<code className="rounded px-1 py-0.5 font-mono" style={{ background: theme.toolbar.itemHover }}>/</code> {t("agent.nativePanel.welcomeHintSuffix")}
                         </p>
                     </div>
                     <div className="flex w-full flex-col gap-1.5">
@@ -346,7 +350,7 @@ export function NativeAgentMessages({
                                         ) : (
                                             <span className="inline-flex items-center gap-1.5 opacity-60">
                                                 <Loader2 className="size-3.5 animate-spin" />
-                                                思考中…
+                                                {t("agent.nativePanel.thinking")}
                                             </span>
                                         )
                                     ) : (
@@ -363,7 +367,7 @@ export function NativeAgentMessages({
                                         onClick={() => onCopyMessage(msg.id, msg.text)}
                                     >
                                         {copiedMsgId === msg.id ? <Check className="size-3" /> : <Copy className="size-3" />}
-                                        复制
+                                        {t("agent.nativePanel.copy")}
                                     </button>
                                     {isLast ? (
                                         <button
@@ -372,7 +376,7 @@ export function NativeAgentMessages({
                                             onClick={onRegenerateLast}
                                         >
                                             <RotateCcw className="size-3" />
-                                            重试
+                                            {t("agent.nativePanel.retry")}
                                         </button>
                                     ) : null}
                                     {msg.usage ? (

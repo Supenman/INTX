@@ -191,12 +191,12 @@ export function NativeAgentPanel() {
         const imageFiles = Array.from(files).filter((file) => file.type.startsWith("image/"));
         if (!imageFiles.length) return;
         const remaining = Math.max(0, 4 - localImages.length);
-        if (remaining === 0) return void message.warning("单次最多附加 4 张本地参考图");
+        if (remaining === 0) return void message.warning(t("agent.nativePanel.maxLocalImages"));
         const added: Array<{ id: string; name: string; dataUrl: string }> = [];
         for (const file of imageFiles.slice(0, remaining)) {
             try {
                 const dataUrl = await readFileAsDataUrl(file);
-                if (dataUrl.startsWith("data:")) added.push({ id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: file.name || "粘贴图片", dataUrl });
+                if (dataUrl.startsWith("data:")) added.push({ id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: file.name || t("agent.nativePanel.pastedImage"), dataUrl });
             } catch {}
         }
         if (added.length) {
@@ -248,17 +248,17 @@ export function NativeAgentPanel() {
     const sendPrompt = async (rawText?: string) => {
         const trimmed = (rawText ?? prompt).trim();
         const hasAttachments = localImages.length > 0 || canvasReferences.length > 0;
-        const text = trimmed || (hasAttachments ? "请分析这些参考图并结合当前画布给出建议。" : "");
+        const text = trimmed || (hasAttachments ? t("agent.nativePanel.defaultAttachmentPrompt") : "");
         if (!text || running) return;
         if (!selectedModel) {
-            message.warning("请先配置并选择一个文本模型");
+            message.warning(t("agent.nativePanel.noModelWarning"));
             openConfigDialog(false);
             return;
         }
 
         setPanelView("chat");
         setRunning(true);
-        setAgentState({ activity: "INTX Agent 思考中..." });
+        setAgentState({ activity: t("agent.nativePanel.thinkingActivity") });
         const { message: userPayload, refLabels } = await buildUserMultimodalMessage(text);
         if (!rawText) {
             setAgentState({ prompt: "", canvasReferences: [] });
@@ -311,20 +311,20 @@ export function NativeAgentPanel() {
             });
 
             historyRef.current = result.updatedHistory;
-            const finalText = result.finalText || (result.mutated ? "已完成画布操作。" : "已完成。");
+            const finalText = result.finalText || t(result.mutated ? "agent.nativePanel.doneMutated" : "agent.nativePanel.done");
             updateUi((prev) => prev.map((msg) => (msg.id === assistantMsgId ? { ...msg, text: finalText, usage: result.usage } : msg)));
 
             const firstUserText = latestUiMessages.find((m) => m.role === "user")?.text || text;
             setSessions(saveProjectSession({ id: activeSessionId, projectId, title: firstUserText, updatedAt: Date.now(), uiMessages: latestUiMessages, history: historyRef.current }));
         } catch (error) {
             if (!controller.signal.aborted) {
-                const errText = error instanceof Error ? error.message : "请求失败，请检查模型配置后重试。";
+                const errText = error instanceof Error ? error.message : t("agent.nativePanel.requestFailed");
                 updateUi((prev) => prev.map((msg) => (msg.id === assistantMsgId ? { ...msg, role: "error", text: errText } : msg)));
             }
         } finally {
             if (abortRef.current === controller) abortRef.current = null;
             setRunning(false);
-            setAgentState({ activity: "就绪" });
+            setAgentState({ activity: t("agent.nativePanel.ready") });
         }
     };
 
@@ -346,25 +346,25 @@ export function NativeAgentPanel() {
                     onClick={() => setPanelView((v) => (v === "history" ? "chat" : "history"))}
                     className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 text-left transition hover:bg-[var(--surface-card-hover)]"
                     style={{ background: panelView === "history" ? theme.toolbar.activeBg : undefined }}
-                    title="切换历史对话"
+                    title={t("agent.nativePanel.switchHistoryTitle")}
                 >
                     <History className="size-3.5 shrink-0 opacity-60" />
                     <span className="truncate text-xs font-semibold">
-                        {sessions.find((item) => item.id === activeSessionId)?.title || "新建对话"}
+                        {sessions.find((item) => item.id === activeSessionId)?.title || t("agent.nativePanel.newChat")}
                     </span>
                 </button>
                 <div className="flex shrink-0 items-center gap-0.5">
-                    <Tooltip title="新建对话">
+                    <Tooltip title={t("agent.nativePanel.newChat")}>
                         <Button type="text" size="small" icon={<Plus className="size-4" />} onClick={handleNewSession} />
                     </Tooltip>
-                    <Tooltip title="撤销上一步画布改动">
+                    <Tooltip title={t("agent.nativePanel.undoCanvas")}>
                         <Button
                             type="text"
                             size="small"
                             disabled={!canvasContext?.canUndo || running}
                             icon={<Undo2 className="size-4" />}
                             onClick={() => {
-                                if (useAgentStore.getState().canvasContext?.undoOps()) message.success("已撤销上一步画布改动");
+                                if (useAgentStore.getState().canvasContext?.undoOps()) message.success(t("agent.nativePanel.undidCanvas"));
                             }}
                         />
                     </Tooltip>
@@ -377,9 +377,9 @@ export function NativeAgentPanel() {
 
             {textModels.length === 0 ? (
                 <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-xs" style={{ borderColor: theme.node.stroke, background: theme.toolbar.itemHover }}>
-                    <span className="truncate font-medium">还没有可用的助手模型</span>
+                    <span className="truncate font-medium">{t("agent.nativePanel.noModelBanner")}</span>
                     <Button size="small" onClick={() => openConfigDialog(false)}>
-                        去模型配置
+                        {t("agent.nativePanel.goModelConfig")}
                     </Button>
                 </div>
             ) : null}
@@ -390,13 +390,13 @@ export function NativeAgentPanel() {
                     skills={skills}
                     onPickSkill={(skill) => handlePickSkill(skill)}
                     onSaveSkill={(draft) => {
-                        if (!draft.name.trim() || !draft.prompt.trim()) return void message.warning("请填写技能名称和指令内容");
+                        if (!draft.name.trim() || !draft.prompt.trim()) return void message.warning(t("agent.nativePanel.skillFieldsRequired"));
                         setSkills(saveCustomNativeSkill(draft));
-                        message.success("已保存自定义技能");
+                        message.success(t("agent.nativePanel.skillSaved"));
                     }}
                     onDeleteSkill={(id) => {
                         setSkills(deleteCustomNativeSkill(id));
-                        message.success("已删除自定义技能");
+                        message.success(t("agent.nativePanel.skillDeleted"));
                     }}
                     onBack={() => setPanelView("chat")}
                 />
@@ -439,7 +439,7 @@ export function NativeAgentPanel() {
                     onCopyMessage={(id, text) => {
                         void navigator.clipboard.writeText(text).then(() => {
                             setCopiedMsgId(id);
-                            message.success("已复制回复内容");
+                            message.success(t("agent.nativePanel.copiedReply"));
                             setTimeout(() => setCopiedMsgId((curr) => (curr === id ? null : curr)), 1600);
                         });
                     }}
@@ -482,7 +482,7 @@ export function NativeAgentPanel() {
                     abortRef.current?.abort();
                     abortRef.current = null;
                     setRunning(false);
-                    setAgentState({ activity: "就绪" });
+                    setAgentState({ activity: t("agent.nativePanel.ready") });
                 }}
             />
         </div>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { App, Button, Input, Popover, Select, Tooltip } from "antd";
 import { ArrowUpRight, Check, Copy, Plug, PlugZap, ShieldCheck, Terminal, Unplug } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
 import { isDesktopApp } from "@/lib/agent/agent-client";
@@ -21,13 +22,14 @@ const MCP_SNIPPET = JSON.stringify(
     2,
 );
 
-const PERMISSION_OPTIONS: Array<{ value: AgentPermissionMode; label: string }> = [
-    { value: "automatic", label: "智能确认（推荐：生成与删除需确认）" },
-    { value: "request", label: "逐步确认（所有写操作均需确认）" },
-    { value: "full", label: "全自动（无需确认，适合批处理）" },
+const PERMISSION_OPTION_KEYS: Array<{ value: AgentPermissionMode; labelKey: string }> = [
+    { value: "automatic", labelKey: "agent.bridge.permAutomatic" },
+    { value: "request", labelKey: "agent.bridge.permRequest" },
+    { value: "full", labelKey: "agent.bridge.permFull" },
 ];
 
 export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
+    const { t } = useTranslation();
     const { message } = App.useApp();
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
@@ -50,10 +52,10 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
         try {
             await navigator.clipboard.writeText(text);
             setCopiedKey(key);
-            message.success("已复制到剪贴板");
+            message.success(t("agent.bridge.copied"));
             setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 1800);
         } catch {
-            message.error("复制失败");
+            message.error(t("agent.bridge.copyFailed"));
         }
     };
 
@@ -66,7 +68,7 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
                     ) : (
                         <Plug className="size-3.5" style={{ color: theme.node.muted }} />
                     )}
-                    <span>外部 Agent / MCP 桥接</span>
+                    <span>{t("agent.bridge.title")}</span>
                 </div>
                 <span
                     className="rounded-full px-2 py-0.5 text-xs font-medium"
@@ -75,24 +77,24 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
                         color: connected ? theme.node.activeStroke : theme.node.muted,
                     }}
                 >
-                    {connected ? "已连接" : enabled ? "连接中..." : "未连接"}
+                    {t(connected ? "agent.bridge.connected" : enabled ? "agent.bridge.connecting" : "agent.bridge.disconnected")}
                 </span>
             </div>
 
             <p className="leading-relaxed" style={{ color: theme.node.muted }}>
-                让外部 Agent（Claude Code、Cursor、Codex 等）通过 MCP 协议直接读取并操作当前画布，无需保持右侧面板打开。
+                {t("agent.bridge.description")}
             </p>
 
             <div className="space-y-1">
                 <div className="flex items-center gap-1 font-medium" style={{ color: theme.node.muted }}>
                     <ShieldCheck className="size-3.5" />
-                    <span>画布操作权限</span>
+                    <span>{t("agent.bridge.permissionLabel")}</span>
                 </div>
                 <Select
                     size="small"
                     className="w-full"
                     value={permission}
-                    options={PERMISSION_OPTIONS}
+                    options={PERMISSION_OPTION_KEYS.map((item) => ({ value: item.value, label: t(item.labelKey) }))}
                     onChange={(val) => setPermission(val)}
                 />
             </div>
@@ -102,11 +104,11 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
                     <div className="min-w-0">
                         <div className="truncate font-medium">{url}</div>
                         <div className="truncate text-xs" style={{ color: theme.node.muted }}>
-                            {activity || "等待外部 MCP 工具调用"}
+                            {activity || t("agent.bridge.waitingCalls")}
                         </div>
                     </div>
                     <Button size="small" danger icon={<Unplug className="size-3.5" />} onClick={() => disconnectAgent()}>
-                        断开
+                        {t("agent.bridge.disconnect")}
                     </Button>
                 </div>
             ) : (
@@ -120,7 +122,7 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
                     <Input.Password
                         size="small"
                         value={token}
-                        placeholder="Connect token（启动桥接服务后终端输出）"
+                        placeholder={t("agent.bridge.tokenPlaceholder")}
                         onChange={(e) => setAgentState({ token: e.target.value })}
                     />
                     {connectError ? <div className="text-xs text-destructive">{connectError}</div> : null}
@@ -132,11 +134,11 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
                             loading={enabled && !connected}
                             onClick={() => connectAgent({ silent: false })}
                         >
-                            连接桥接
+                            {t("agent.bridge.connect")}
                         </Button>
                         {isDesktopApp() ? (
                             <Button size="small" onClick={() => void connectLocalAgent({ silent: false })}>
-                                自动读取本地
+                                {t("agent.bridge.autoReadLocal")}
                             </Button>
                         ) : null}
                     </div>
@@ -147,7 +149,7 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
                 <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1 font-medium" style={{ color: theme.node.muted }}>
                         <Terminal className="size-3" />
-                        1. 启动本地桥接服务
+                        {t("agent.bridge.step1Title")}
                     </span>
                     <button
                         type="button"
@@ -156,7 +158,7 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
                         onClick={() => void copyText("cmd", BRIDGE_START_CMD)}
                     >
                         {copiedKey === "cmd" ? <Check className="size-3" /> : <Copy className="size-3" />}
-                        复制命令
+                        {t("agent.bridge.copyCmd")}
                     </button>
                 </div>
                 <pre className="overflow-x-auto rounded-md px-2 py-1.5 font-mono text-xs" style={{ background: theme.toolbar.itemHover }}>
@@ -165,7 +167,7 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
 
                 <div className="flex items-center justify-between pt-1">
                     <span className="font-medium" style={{ color: theme.node.muted }}>
-                        2. 外部客户端 MCP 配置
+                        {t("agent.bridge.step2Title")}
                     </span>
                     <button
                         type="button"
@@ -174,7 +176,7 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
                         onClick={() => void copyText("mcp", MCP_SNIPPET)}
                     >
                         {copiedKey === "mcp" ? <Check className="size-3" /> : <Copy className="size-3" />}
-                        复制 JSON
+                        {t("agent.bridge.copyJson")}
                     </button>
                 </div>
                 <pre className="max-h-28 overflow-auto rounded-md px-2 py-1.5 font-mono text-xs leading-snug" style={{ background: theme.toolbar.itemHover }}>
@@ -189,7 +191,7 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
                         navigate("/mcp");
                     }}
                 >
-                    打开 INTX MCP 管理页（一键配置客户端）
+                    {t("agent.bridge.openMcpPage")}
                 </Button>
             </div>
         </div>
@@ -203,7 +205,7 @@ export function ExternalBridgePopover({ theme }: { theme: CanvasTheme }) {
             open={open}
             onOpenChange={setOpen}
         >
-            <Tooltip title={connected ? "外部 Agent / MCP 桥接已连接" : "外部 Agent / MCP 桥接与权限"}>
+            <Tooltip title={t(connected ? "agent.bridge.tooltipConnected" : "agent.bridge.tooltipDefault")}>
                 <Button
                     type="text"
                     size="small"
