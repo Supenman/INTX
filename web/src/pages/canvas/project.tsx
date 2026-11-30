@@ -2517,7 +2517,7 @@ function InfiniteCanvasPage() {
                             scale={viewport.k}
                             isSelected={selectedNodeIds.has(node.id)}
                             isDragging={isNodeDragging && dragRef.current.movedIds.has(node.id)}
-                            isRelated={!selectionBox && relatedHighlight.nodeIds.has(node.id)}
+                            isRelated={false}
                             suppressDecorations={Boolean(selectionBox)}
                             isFocusRelated={activeNodeId === node.id}
                             isConnectionTarget={connectionTargetNodeId === node.id}
