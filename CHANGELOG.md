@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v0.2.5-beta.1（测试版）
+
+- [发版] INTX v0.2.5-beta.1 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.1，推送 `v0.2.5-beta.1` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版聚焦 ComfyUI 原生直连：新增「全图参数检查器」，可解析整张工作流的所有节点参数并结合 `/object_info` 还原原生控件（枚举/数值范围/默认值），在画布参数浮层与配置页以「全部节点」双视图展示，支持节点/参数名搜索、分组折叠与「常用」置顶；修复 `ConditioningZeroOut` 提示词追踪（跳过空白条件节点、穿透透传节点并自动暴露上游分辨率选择器参数），通用节点参数支持即改即生效。
+
 ## Unreleased
 
 - [功能/插件] 集成开源 3DStudio（MIT）为随包离线的「3D 导演台（`3d-director`）」官方画布插件节点（3.6 MB 离线 WebGL 运行时、IndexedDB 虚拟文件系统与场景 JSON 独立落盘、WebP 定格输出、全屏模态编辑、上游参考图叠层与一键连线下游生图/存资产），并在全站 6 处入口统一所有画布插件的单色 Lucide 图标，在插件中心顶部新增「官方插件」标签页。
