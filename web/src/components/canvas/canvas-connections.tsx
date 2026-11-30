@@ -13,7 +13,6 @@ import {
 import { useThemeStore } from "@/stores/use-theme-store";
 import type { CanvasConnection, CanvasNodeData, ConnectionHandle, Position, ViewportTransform } from "@/types/canvas";
 
-const CUT_DANGER_COLOR = "#ef4444";
 
 export const ConnectionPath = React.memo(function ConnectionPath({
     connection,
@@ -55,7 +54,7 @@ export const ConnectionPath = React.memo(function ConnectionPath({
     const pathD = formatConnectionCurvePath(curve);
 
     const highlighted = active || hovered || flowing;
-    const strokeColor = scissorsHovered ? CUT_DANGER_COLOR : highlighted ? theme.node.activeStroke : theme.node.muted;
+    const strokeColor = highlighted ? theme.node.activeStroke : theme.node.muted;
     const safeScale = Math.max(scale, 0.15);
 
     const updateHoverPosition = (clientX: number, clientY: number) => {
@@ -118,8 +117,8 @@ export const ConnectionPath = React.memo(function ConnectionPath({
                 className="motion-safe:transition-[stroke,stroke-width,stroke-opacity] motion-safe:duration-150"
                 style={{ pointerEvents: "none" }}
             />
-            {highlighted ? <path className="canvas-connection-halo" d={pathD} stroke={scissorsHovered ? CUT_DANGER_COLOR : theme.node.activeStroke} strokeWidth={active ? 7 : 5} vectorEffect="non-scaling-stroke" strokeOpacity={active || scissorsHovered ? 0.18 : 0.12} fill="none" strokeLinecap="round" style={{ pointerEvents: "none" }} /> : null}
-            {highlighted ? <path className="canvas-connection-flow" d={pathD} stroke={scissorsHovered ? CUT_DANGER_COLOR : theme.node.activeStroke} strokeWidth={active ? 2.4 : 2} vectorEffect="non-scaling-stroke" strokeOpacity={active ? 0.92 : 0.72} strokeDasharray="10 18" fill="none" strokeLinecap="round" style={{ pointerEvents: "none" }} /> : null}
+            {highlighted ? <path className="canvas-connection-halo" d={pathD} stroke={theme.node.activeStroke} strokeWidth={active ? 7 : 5} vectorEffect="non-scaling-stroke" strokeOpacity={active || scissorsHovered ? 0.18 : 0.12} fill="none" strokeLinecap="round" style={{ pointerEvents: "none" }} /> : null}
+            {highlighted ? <path className="canvas-connection-flow" d={pathD} stroke={theme.node.activeStroke} strokeWidth={active ? 2.4 : 2} vectorEffect="non-scaling-stroke" strokeOpacity={active ? 0.92 : 0.72} strokeDasharray="10 18" fill="none" strokeLinecap="round" style={{ pointerEvents: "none" }} /> : null}
             <circle cx={startX} cy={startY} r={highlighted ? 3.5 : 2} fill={strokeColor} fillOpacity={highlighted ? 0.9 : 0.56} vectorEffect="non-scaling-stroke" style={{ pointerEvents: "none" }} />
             <circle cx={endX} cy={endY} r={highlighted ? 3.5 : 2} fill={strokeColor} fillOpacity={highlighted ? 0.9 : 0.56} vectorEffect="non-scaling-stroke" style={{ pointerEvents: "none" }} />
             {highlighted && onReconnectStart ? (
@@ -128,7 +127,7 @@ export const ConnectionPath = React.memo(function ConnectionPath({
                     <circle cx={endX} cy={endY} r={10} fill="transparent" vectorEffect="non-scaling-stroke" style={{ cursor: "grab", pointerEvents: "all" }} onPointerDown={(event) => onReconnectStart(event, "end")} />
                 </>
             ) : null}
-            {highlighted ? <path d={`M ${endX - 9} ${endY - 4.5} L ${endX - 2} ${endY} L ${endX - 9} ${endY + 4.5}`} stroke={scissorsHovered ? CUT_DANGER_COLOR : theme.node.activeStroke} strokeWidth={2} vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round" strokeLinejoin="round" style={{ pointerEvents: "none" }} /> : null}
+            {highlighted ? <path d={`M ${endX - 9} ${endY - 4.5} L ${endX - 2} ${endY} L ${endX - 9} ${endY + 4.5}`} stroke={theme.node.activeStroke} strokeWidth={2} vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round" strokeLinejoin="round" style={{ pointerEvents: "none" }} /> : null}
             {cutPoint && onDelete ? (
                 <g
                     role="button"
@@ -148,17 +147,17 @@ export const ConnectionPath = React.memo(function ConnectionPath({
                     }}
                 >
                     <title>{t("canvas.controls.disconnect")}</title>
-                    <circle r={15} fill={scissorsHovered ? "rgba(239, 68, 68, 0.22)" : "rgba(0, 0, 0, 0.22)"} />
+                    <circle r={scissorsHovered ? 15.5 : 15} fill={scissorsHovered ? theme.node.activeStroke : theme.node.panel} fillOpacity={scissorsHovered ? 0.16 : 0.35} />
                     <circle
                         r={12}
-                        fill={scissorsHovered ? CUT_DANGER_COLOR : theme.node.panel}
-                        stroke={scissorsHovered ? CUT_DANGER_COLOR : theme.node.activeStroke}
+                        fill={scissorsHovered ? theme.node.activeStroke : theme.node.panel}
+                        stroke={theme.node.activeStroke}
                         strokeWidth={1.25}
                     />
                     <g
                         transform="translate(-6.5 -6.5) scale(0.54)"
                         fill="none"
-                        stroke={scissorsHovered ? "#ffffff" : theme.node.activeStroke}
+                        stroke={scissorsHovered ? theme.node.panel : theme.node.activeStroke}
                         strokeWidth={2.2}
                         strokeLinecap="round"
                         strokeLinejoin="round"
