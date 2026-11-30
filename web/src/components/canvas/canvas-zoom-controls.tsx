@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Tooltip } from "antd";
 import { ChevronDown, Focus, Grid3X3, Images, LayoutGrid, Link2, Map as MapIcon, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -99,6 +98,33 @@ export function CanvasZoomControls({
     const [percentDraft, setPercentDraft] = useState(() => String(Math.round(scale * 100)));
     const inputRef = useRef<HTMLInputElement>(null);
     const zoomRootRef = useRef<HTMLDivElement>(null);
+    const [hoveredDockIndex, setHoveredDockIndex] = useState<number | null>(null);
+
+    const dockItemStyle = (index: number, base: React.CSSProperties, active?: boolean): React.CSSProperties => {
+        const isSelf = hoveredDockIndex === index;
+        const isNeighbor = hoveredDockIndex !== null && Math.abs(hoveredDockIndex - index) === 1;
+        return {
+            ...base,
+            transform: isSelf ? "translateY(-3px) scale(1.18)" : isNeighbor ? "translateY(-1px) scale(1.06)" : "translateY(0) scale(1)",
+            ...(isSelf && !active ? { background: theme.toolbar.panel, borderColor: theme.toolbar.border, boxShadow: theme.node.shadow } : {}),
+            ...(isSelf ? { zIndex: 5 } : {}),
+        };
+    };
+
+    const renderDockTip = (index: number, label: string, hidden = false) =>
+        hoveredDockIndex === index && !hidden ? (
+            <span
+                role="tooltip"
+                className="pointer-events-none absolute bottom-full left-1/2 z-[80] mb-3 -translate-x-1/2 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium shadow-xl backdrop-blur-xl"
+                style={{
+                    background: `color-mix(in srgb, ${theme.toolbar.panel} 96%, transparent)`,
+                    borderColor: theme.toolbar.border,
+                    color: theme.node.text,
+                }}
+            >
+                {label}
+            </span>
+        ) : null;
 
     const activeStyle = {
         background: theme.toolbar.activeBg,
@@ -169,6 +195,7 @@ export function CanvasZoomControls({
             <div
                 className="pointer-events-auto flex h-10 items-center gap-1"
                 data-canvas-no-zoom
+                onPointerLeave={() => setHoveredDockIndex(null)}
                 style={{ color: theme.toolbar.item }}
             >
                 {/* 1. 资产管理（上方悬浮暗色玻璃抽屉） */}
@@ -285,8 +312,9 @@ export function CanvasZoomControls({
 
                     <button
                         type="button"
-                        className="focus-ring mr-1 inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2.5 text-xs font-medium hover:bg-[var(--surface-card-hover)] motion-safe:transition-colors motion-safe:duration-150"
-                        style={assetsOpen ? activeStyle : { color: theme.toolbar.item }}
+                        className="focus-ring relative mr-1 inline-flex h-8 origin-bottom cursor-pointer items-center gap-2 rounded-xl border border-transparent px-2.5 text-xs font-medium motion-safe:transition-[transform,background-color,border-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out"
+                        style={dockItemStyle(0, assetsOpen ? activeStyle : { color: theme.toolbar.item }, assetsOpen)}
+                        onPointerEnter={() => setHoveredDockIndex(0)}
                         onClick={() => setAssetsOpen((prev) => !prev)}
                         aria-expanded={assetsOpen}
                         aria-label={t("canvas.assetManager")}
@@ -305,75 +333,80 @@ export function CanvasZoomControls({
 
                 {/* 2. 隐藏 / 显示节点连线 */}
                 {onToggleConnections ? (
-                    <Tooltip title={t(showConnections ? "canvas.hideConnections" : "canvas.showConnections")}>
+                    <div className="relative" onPointerEnter={() => setHoveredDockIndex(1)}>
+                        {renderDockTip(1, t(showConnections ? "canvas.hideConnections" : "canvas.showConnections"))}
                         <button
                             type="button"
-                            className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-transparent hover:bg-[var(--surface-card-hover)] hover:opacity-100 motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
-                            style={showConnections ? activeStyle : { color: theme.toolbar.item, opacity: 0.6 }}
+                            className="focus-ring grid size-8 shrink-0 origin-bottom cursor-pointer place-items-center rounded-xl border border-transparent hover:opacity-100 motion-safe:transition-[transform,background-color,border-color,box-shadow,opacity] motion-safe:duration-200 motion-safe:ease-out motion-safe:active:scale-95"
+                            style={dockItemStyle(1, showConnections ? activeStyle : { color: theme.toolbar.item, opacity: 0.6 }, showConnections)}
                             onClick={onToggleConnections}
                             aria-pressed={showConnections}
                             aria-label={t(showConnections ? "canvas.hideConnections" : "canvas.showConnections")}
                         >
                             <Link2 className="size-4" />
                         </button>
-                    </Tooltip>
+                    </div>
                 ) : null}
 
                 {/* 3. 切换小地图 */}
-                <Tooltip title={t("canvas.toggleMiniMap")}>
+                <div className="relative" onPointerEnter={() => setHoveredDockIndex(2)}>
+                    {renderDockTip(2, t("canvas.toggleMiniMap"))}
                     <button
                         type="button"
-                        className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-transparent hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
-                        style={isMiniMapOpen ? activeStyle : { color: theme.toolbar.item }}
+                        className="focus-ring grid size-8 shrink-0 origin-bottom cursor-pointer place-items-center rounded-xl border border-transparent motion-safe:transition-[transform,background-color,border-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out motion-safe:active:scale-95"
+                        style={dockItemStyle(2, isMiniMapOpen ? activeStyle : { color: theme.toolbar.item }, isMiniMapOpen)}
                         onClick={onToggleMiniMap}
                         aria-pressed={isMiniMapOpen}
                         aria-label={t("canvas.toggleMiniMap")}
                     >
                         <MapIcon className="size-4" />
                     </button>
-                </Tooltip>
+                </div>
 
                 {/* 4. 网格吸附 */}
                 {onSnapToGridChange ? (
-                    <Tooltip title={t("canvas.snapShort")}>
+                    <div className="relative" onPointerEnter={() => setHoveredDockIndex(3)}>
+                        {renderDockTip(3, t("canvas.snapShort"))}
                         <button
                             type="button"
-                            className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-transparent hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
-                            style={snapToGrid ? activeStyle : { color: theme.toolbar.item }}
+                            className="focus-ring grid size-8 shrink-0 origin-bottom cursor-pointer place-items-center rounded-xl border border-transparent motion-safe:transition-[transform,background-color,border-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out motion-safe:active:scale-95"
+                            style={dockItemStyle(3, snapToGrid ? activeStyle : { color: theme.toolbar.item }, Boolean(snapToGrid))}
                             onClick={() => onSnapToGridChange(!snapToGrid)}
                             aria-pressed={Boolean(snapToGrid)}
                             aria-label={t("canvas.snapShort")}
                         >
                             <Grid3X3 className="size-4" />
                         </button>
-                    </Tooltip>
+                    </div>
                 ) : null}
 
                 {/* 5. 适合屏幕 */}
-                <Tooltip title={t("canvas.fitScreen")}>
+                <div className="relative" onPointerEnter={() => setHoveredDockIndex(4)}>
+                    {renderDockTip(4, t("canvas.fitScreen"))}
                     <button
                         type="button"
-                        className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-transparent hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
-                        style={{ color: theme.toolbar.item }}
+                        className="focus-ring grid size-8 shrink-0 origin-bottom cursor-pointer place-items-center rounded-xl border border-transparent motion-safe:transition-[transform,background-color,border-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out motion-safe:active:scale-95"
+                        style={dockItemStyle(4, { color: theme.toolbar.item })}
                         onClick={onFitCanvas ?? onReset}
                         aria-label={t("canvas.fitScreen")}
                     >
                         <Focus className="size-4" />
                     </button>
-                </Tooltip>
+                </div>
 
                 {/* 6. 自动整理节点 */}
-                <Tooltip title={t("canvas.autoArrangeShort")}>
+                <div className="relative" onPointerEnter={() => setHoveredDockIndex(5)}>
+                    {renderDockTip(5, t("canvas.autoArrangeShort"))}
                     <button
                         type="button"
-                        className="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-transparent hover:bg-[var(--surface-card-hover)] motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95"
-                        style={{ color: theme.toolbar.item }}
+                        className="focus-ring grid size-8 shrink-0 origin-bottom cursor-pointer place-items-center rounded-xl border border-transparent motion-safe:transition-[transform,background-color,border-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out motion-safe:active:scale-95"
+                        style={dockItemStyle(5, { color: theme.toolbar.item })}
                         onClick={onAutoArrange ?? requestCanvasAutoArrange}
                         aria-label={t("canvas.autoArrangeShort")}
                     >
                         <LayoutGrid className="size-4" />
                     </button>
-                </Tooltip>
+                </div>
 
                 {/* 7. 缩放百分比 + 固定锚点竖排缩放菜单（零抖动） */}
                 <div ref={zoomRootRef} className="relative">
@@ -465,11 +498,12 @@ export function CanvasZoomControls({
                         </div>
                     ) : null}
 
-                    <Tooltip title={t("canvas.zoomCanvas")} open={zoomMenuOpen ? false : undefined}>
+                    <div className="relative" onPointerEnter={() => setHoveredDockIndex(6)}>
+                        {renderDockTip(6, t("canvas.zoomCanvas"), zoomMenuOpen)}
                         <button
                             type="button"
-                            className="focus-ring ml-0.5 inline-flex h-8 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-transparent px-2 text-xs font-semibold tabular-nums hover:bg-[var(--surface-card-hover)] motion-safe:transition-colors motion-safe:duration-150"
-                            style={zoomMenuOpen ? activeStyle : { color: theme.node.text }}
+                            className="focus-ring ml-0.5 inline-flex h-8 min-w-11 origin-bottom cursor-pointer items-center justify-center rounded-xl border border-transparent px-2 text-xs font-semibold tabular-nums motion-safe:transition-[transform,background-color,border-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out motion-safe:active:scale-95"
+                            style={dockItemStyle(6, zoomMenuOpen ? activeStyle : { color: theme.node.text }, zoomMenuOpen)}
                             onClick={() => setZoomMenuOpen((prev) => !prev)}
                             aria-expanded={zoomMenuOpen}
                             aria-label={t("canvas.zoomCanvas")}
@@ -477,7 +511,7 @@ export function CanvasZoomControls({
                             <span>{percent}</span>
                             <span className="ml-0.5 text-[length:var(--fs-label)] opacity-60">%</span>
                         </button>
-                    </Tooltip>
+                    </div>
                 </div>
             </div>
         </div>
