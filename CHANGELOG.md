@@ -66,6 +66,10 @@
 - [修复] BeefTV 画布面部润色：空文本节点隐藏内容操作按钮，减少设计令牌违规（130→106）、结构预算（6442→6372），清理已废弃的 WebDAV i18n 文案，同步 `features.mdx` / `todo.mdx` 的存储描述为本地文件夹备份与 `.intx.zip` 工作区整包。
 - [功能] 画布节点进度/错误状态卡片：新增 `canvas-node-status-cards.tsx`，在节点上直接展示生成进度与失败原因；增强视频预览、活动任务可停止、项目页文件夹卡片；`canvas-node.tsx` 相关逻辑外移以收敛结构预算。
 
+## v0.2.4-beta.17（测试版）
+
+- [发版] INTX v0.2.4-beta.17 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.4-beta.17，推送 `v0.2.4-beta.17` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版以原生 Canvas Agent Harness 全面替换旧 OpenCode 面板：新增应用内原生 Agent 面板、多模态画布视觉（剪贴板/本地图片上传、画布引用自动聚焦）、按项目会话历史与创意技能模板、外部 Agent/MCP 桥解耦为全局 headless hook + 弹层；画布侧修复提示输入滚动高度、新增连线 3D 方向倾斜反馈、光标聚光揭示、参考图可用模型选择器（T2I 回退）等。
+
 ## v0.2.4-beta.16（测试版）
 
 - [发版] INTX v0.2.4-beta.16 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.4-beta.16，推送 `v0.2.4-beta.16` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版修复官方插件清单被 jsDelivr 7 天强缓存导致新插件（如 PoseAtlas）不可见的问题（前端 `fetch` 加 `no-store` + 时间戳绕过、发版时主动 purge CDN），彻底清理退役的本地 ComfyUI 8190 网关（含 workflow 与 Rust 残留），并为 Windows NSIS 安装包设置 INTX 图标；新增 ComfyUI 工作流参数预设与 PoseAtlas 资产/收藏、双引擎 AI 超分、候选采纳与版本对比折叠、剪刀断线手柄、生成动效、Agent 指数退避重连/20 步撤销、剪辑台 OpenCut 中文本地化等大量画布与体验改进。
