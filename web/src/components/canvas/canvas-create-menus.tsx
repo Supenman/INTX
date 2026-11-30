@@ -208,7 +208,7 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
     };
     const items = nodeCommands.flatMap((cmd) => {
         const type = cmd.payload?.kind;
-        if (!type) return [];
+        if (!type || type === CanvasNodeType.Group) return [];
         const rawIcon = definitions.find((def) => def.type === type)?.icon;
         return [{ id: cmd.id, label: cmd.label, icon: resolveMonochromeIcon(type, cmd.label, rawIcon), shortcut: cmd.shortcut, run: () => onCreate(type) }];
     });
