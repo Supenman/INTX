@@ -42,10 +42,14 @@ export type ModelChannel = {
     models: ChannelModel[];
 };
 
+export type ComfyAutoCleanupMode = "none" | "cache" | "unload";
+
 export type AiConfig = {
     workflowValues?: WorkflowValues;
     comfyBaseUrl?: string;
     comfyApiKey?: string;
+    /** ComfyUI 任务完成后的自动显存/缓存清理策略（默认 "cache"：仅清执行缓存保留大模型）。 */
+    comfyAutoCleanup?: ComfyAutoCleanupMode;
     channelMode: "remote" | "local";
     baseUrl: string;
     apiKey: string;

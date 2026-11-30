@@ -160,12 +160,54 @@ export async function fetchComfyObjectInfo(baseUrl: string, opts?: ComfyRequestO
     return (await response.json()) as Record<string, unknown>;
 }
 
-/** 上传参考图到 ComfyUI `input/` 目录，返回服务端文件名。 */
+export type ComfyCleanupMode = "none" | "cache" | "unload";
+
+const lastWorkflowByOrigin = new Map<string, string>();
+
+/** 测试辅助：重置同源最近一次执行的工作流记录。 */
+export function resetComfyWorkflowTrackerForTest(): void {
+    lastWorkflowByOrigin.clear();
+}
+
+export function isComfyOomError(error: unknown): boolean {
+    const msg = error instanceof Error ? error.message : String(error ?? "");
+    return /out of memory|cuda error|oom|cublas_status_alloc_failed|alloc_failed/i.test(msg);
+}
+
+/** 按文件内容生成稳定的短哈希文件名（`intx_ref_<12位哈希>.<ext>`），换图必换名防旧缓存、同图自动覆盖复用。 */
+export async function computeComfyReferenceFilename(file: File): Promise<string> {
+    const rawExt = (file.name || "").split(".").pop()?.toLowerCase() || "";
+    const ext = /^[a-z0-9]{2,5}$/.test(rawExt) ? rawExt : file.type === "image/jpeg" ? "jpg" : file.type === "image/webp" ? "webp" : "png";
+    let hex = "";
+    try {
+        const buffer = await file.arrayBuffer();
+        if (typeof crypto !== "undefined" && crypto.subtle?.digest) {
+            const digest = await crypto.subtle.digest("SHA-256", buffer);
+            hex = Array.from(new Uint8Array(digest).slice(0, 6))
+                .map((b) => b.toString(16).padStart(2, "0"))
+                .join("");
+        } else {
+            const bytes = new Uint8Array(buffer);
+            let h = 0x811c9dc5;
+            for (let i = 0; i < bytes.length; i += 1) {
+                h ^= bytes[i];
+                h = Math.imul(h, 0x01000193) >>> 0;
+            }
+            hex = `${h.toString(16).padStart(8, "0")}${bytes.length.toString(16).padStart(4, "0")}`.slice(0, 12);
+        }
+    } catch {
+        hex = `${file.size.toString(16)}${Math.abs(file.lastModified || 0).toString(16)}`.slice(0, 12) || Date.now().toString(16);
+    }
+    return `intx_ref_${hex}.${ext}`;
+}
+
+/** 上传参考图到 ComfyUI `input/` 目录，按内容哈希命名并返回服务端文件名。 */
 export async function uploadComfyImage(baseUrl: string, file: File, opts?: ComfyRequestOpts): Promise<string> {
     const origin = normalizeComfyBaseUrl(baseUrl);
     const transport = createProviderTransport(opts?.proxyMode ?? "direct");
+    const hashedName = await computeComfyReferenceFilename(file);
     const form = new FormData();
-    form.append("image", file, file.name || `ref-${Date.now()}.png`);
+    form.append("image", file, hashedName);
     form.append("overwrite", "true");
     form.append("type", "input");
     const response = await transport.request({
@@ -180,6 +222,64 @@ export async function uploadComfyImage(baseUrl: string, file: File, opts?: Comfy
     const payload = (await response.json()) as { name?: string; subfolder?: string };
     if (!payload.name) throw new Error("ComfyUI /upload/image returned no filename");
     return payload.subfolder ? `${payload.subfolder}/${payload.name}` : payload.name;
+}
+
+/** 调用 ComfyUI `POST /free` 清理执行缓存与/或卸载显存模型，静默容错。 */
+export async function freeComfyServer(
+    baseUrl: string,
+    opts?: ComfyRequestOpts & { unloadModels?: boolean; freeMemory?: boolean },
+): Promise<boolean> {
+    const origin = normalizeComfyBaseUrl(baseUrl);
+    const transport = createProviderTransport(opts?.proxyMode ?? "direct");
+    try {
+        const response = await transport.request({
+            method: "POST",
+            url: `${origin}/free`,
+            headers: authHeaders(opts?.apiKey, "application/json", origin),
+            body: JSON.stringify({
+                unload_models: Boolean(opts?.unloadModels),
+                free_memory: opts?.freeMemory ?? true,
+            }),
+            timeoutMs: opts?.timeoutMs ?? 6000,
+        });
+        return response.ok;
+    } catch {
+        return false;
+    }
+}
+
+/** 若切换到与上次不同的工作流，先卸载旧模型防止切换时直接 OOM。 */
+export async function prepareComfyWorkflowExecution(
+    baseUrl: string,
+    workflowId: string | undefined,
+    opts?: ComfyRequestOpts,
+): Promise<void> {
+    if (!workflowId) return;
+    const origin = normalizeComfyBaseUrl(baseUrl);
+    const prev = lastWorkflowByOrigin.get(origin);
+    lastWorkflowByOrigin.set(origin, workflowId);
+    if (prev && prev !== workflowId) {
+        await freeComfyServer(baseUrl, { ...opts, unloadModels: true, freeMemory: true });
+    }
+}
+
+/** 任务结束后按策略清理 ComfyUI 执行缓存或卸载显存模型（命中 OOM 时强制卸载）。 */
+export async function cleanupComfyAfterExecution(
+    baseUrl: string,
+    mode: ComfyCleanupMode | undefined,
+    opts?: ComfyRequestOpts & { error?: unknown },
+): Promise<void> {
+    const effectiveMode: ComfyCleanupMode = mode ?? "cache";
+    if (opts?.error && isComfyOomError(opts.error)) {
+        await freeComfyServer(baseUrl, { ...opts, unloadModels: true, freeMemory: true });
+        return;
+    }
+    if (effectiveMode === "none") return;
+    await freeComfyServer(baseUrl, {
+        ...opts,
+        unloadModels: effectiveMode === "unload",
+        freeMemory: true,
+    });
 }
 
 /** 中断 ComfyUI 当前正在执行的队列任务，释放显存。 */
@@ -486,6 +586,8 @@ export async function executeDirectComfyImageWorkflow(params: {
     apiKey?: string;
     proxyMode?: ProxyMode;
     contract: ComfyWorkflowContract;
+    workflowId?: string;
+    autoCleanup?: ComfyCleanupMode;
     prompt: string;
     width?: number;
     height?: number;
@@ -508,7 +610,10 @@ export async function executeDirectComfyImageWorkflow(params: {
         height: params.height,
         uploadedImages,
         values: params.values,
+        requireBoundImages: true,
     });
+
+    await prepareComfyWorkflowExecution(params.baseUrl, params.workflowId, { apiKey: params.apiKey, proxyMode: params.proxyMode });
 
     const clientId = makeClientId();
     const promptIdRef = { current: "" };
@@ -529,6 +634,7 @@ export async function executeDirectComfyImageWorkflow(params: {
         void interruptComfyServer(params.baseUrl, { apiKey: params.apiKey, proxyMode: params.proxyMode });
     };
     params.signal?.addEventListener("abort", onAbort, { once: true });
+    let runError: unknown;
 
     try {
         params.onProgress?.({ value: 0, max: 0, percent: 0, nodeTitle: "正在提交到 ComfyUI..." });
@@ -567,9 +673,17 @@ export async function executeDirectComfyImageWorkflow(params: {
             await sleep(wsSignaledDone ? 350 : 1200, params.signal);
         }
         throw new Error("ComfyUI 生成超时");
+    } catch (err) {
+        runError = err;
+        throw err;
     } finally {
         params.signal?.removeEventListener("abort", onAbort);
         closeWs();
+        void cleanupComfyAfterExecution(params.baseUrl, params.autoCleanup, {
+            apiKey: params.apiKey,
+            proxyMode: params.proxyMode,
+            error: runError,
+        });
     }
 }
 
@@ -585,6 +699,7 @@ export async function submitDirectComfyVideoWorkflow(params: {
     apiKey?: string;
     proxyMode?: ProxyMode;
     contract: ComfyWorkflowContract;
+    workflowId?: string;
     prompt: string;
     size?: string;
     referenceFiles?: File[];
@@ -604,7 +719,9 @@ export async function submitDirectComfyVideoWorkflow(params: {
         height,
         uploadedImages,
         values: params.values,
+        requireBoundImages: true,
     });
+    await prepareComfyWorkflowExecution(params.baseUrl, params.workflowId, { apiKey: params.apiKey, proxyMode: params.proxyMode });
     return submitDirectComfyPrompt(params.baseUrl, compiled, makeClientId(), reqOpts);
 }
 
@@ -614,15 +731,19 @@ export async function executeDirectComfyAudioWorkflow(params: {
     apiKey?: string;
     proxyMode?: ProxyMode;
     contract: ComfyWorkflowContract;
+    workflowId?: string;
+    autoCleanup?: ComfyCleanupMode;
     prompt: string;
     values?: Record<string, WorkflowValue>;
     signal?: AbortSignal;
 }): Promise<Blob> {
     const reqOpts: ComfyRequestOpts = { apiKey: params.apiKey, proxyMode: params.proxyMode, signal: params.signal };
     const compiled = compileComfyPromptGraph(params.contract, { prompt: params.prompt, values: params.values });
+    await prepareComfyWorkflowExecution(params.baseUrl, params.workflowId, { apiKey: params.apiKey, proxyMode: params.proxyMode });
     const clientId = makeClientId();
     const onAbort = () => { void interruptComfyServer(params.baseUrl, { apiKey: params.apiKey, proxyMode: params.proxyMode }); };
     params.signal?.addEventListener("abort", onAbort, { once: true });
+    let runError: unknown;
     try {
         const { promptId } = await submitDirectComfyPrompt(params.baseUrl, compiled, clientId, reqOpts);
         const deadline = Date.now() + 15 * 60_000;
@@ -649,8 +770,16 @@ export async function executeDirectComfyAudioWorkflow(params: {
             await sleep(1000, params.signal);
         }
         throw new Error("ComfyUI 音频生成超时");
+    } catch (err) {
+        runError = err;
+        throw err;
     } finally {
         params.signal?.removeEventListener("abort", onAbort);
+        void cleanupComfyAfterExecution(params.baseUrl, params.autoCleanup, {
+            apiKey: params.apiKey,
+            proxyMode: params.proxyMode,
+            error: runError,
+        });
     }
 }
 

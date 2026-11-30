@@ -202,4 +202,22 @@ describe("domain/comfyui", () => {
         expect(compiled["6"].inputs.seed).toBe(999888);
         expect(compiled["7"].inputs.filename_prefix).toBe("CustomPrefix");
     });
+
+    it("throws a clear error when requireBoundImages is enabled and a wired LoadImage slot has no uploaded image", () => {
+        const wiredGraph: ComfyPromptGraph = {
+            ...sampleImageGraph,
+            "6": {
+                ...sampleImageGraph["6"],
+                inputs: { ...sampleImageGraph["6"].inputs, latent_image: ["5", 0] },
+            },
+        };
+        const inspected = inspectComfyWorkflow(wiredGraph);
+        expect(() =>
+            compileComfyPromptGraph(inspected.contract, {
+                prompt: "portrait",
+                uploadedImages: [],
+                requireBoundImages: true,
+            }),
+        ).toThrow(/参考图/);
+    });
 });

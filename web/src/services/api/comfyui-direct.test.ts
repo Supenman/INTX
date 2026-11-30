@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+    cleanupComfyAfterExecution,
+    computeComfyReferenceFilename,
     executeDirectComfyAudioWorkflow,
+    freeComfyServer,
+    prepareComfyWorkflowExecution,
+    resetComfyWorkflowTrackerForTest,
     fetchComfyObjectInfo,
     interruptComfyServer,
     normalizeComfyBaseUrl,
@@ -116,7 +121,14 @@ describe("services/api/comfyui-direct", () => {
             await vi.runAllTimersAsync();
             const blob = await promise;
             expect(blob.size).toBe(3);
-            expect(requestMock).toHaveBeenCalledTimes(3);
+            expect(requestMock).toHaveBeenCalledTimes(4);
+            expect(requestMock).toHaveBeenLastCalledWith(
+                expect.objectContaining({
+                    method: "POST",
+                    url: "http://127.0.0.1:8188/free",
+                    body: JSON.stringify({ unload_models: false, free_memory: true }),
+                }),
+            );
         } finally {
             vi.useRealTimers();
         }
@@ -246,5 +258,64 @@ describe("formatComfyExecutionError", () => {
                 exception_message: "CUDA out of memory.",
             }),
         ).toContain("显存不足");
+    });
+});
+
+describe("ComfyUI resource cleanup and hashed reference upload", () => {
+    beforeEach(() => {
+        resetComfyWorkflowTrackerForTest();
+    });
+
+    it("hashes reference image content into deterministic filenames that differ when content changes", async () => {
+        const a1 = new File(["same-image-bytes"], "image.png", { type: "image/png" });
+        const a2 = new File(["same-image-bytes"], "paste.png", { type: "image/png" });
+        const b = new File(["different-image-bytes"], "image.png", { type: "image/png" });
+
+        const nameA1 = await computeComfyReferenceFilename(a1);
+        const nameA2 = await computeComfyReferenceFilename(a2);
+        const nameB = await computeComfyReferenceFilename(b);
+
+        expect(nameA1).toMatch(/^intx_ref_[0-9a-f]{12}\.png$/);
+        expect(nameA1).toBe(nameA2);
+        expect(nameA1).not.toBe(nameB);
+    });
+
+    it("calls POST /free with expected flags for cache, unload, none, OOM, and workflow switch", async () => {
+        requestMock.mockResolvedValue(new Response("{}", { status: 200 }));
+
+        const ok = await freeComfyServer("http://127.0.0.1:8188", { freeMemory: true, unloadModels: false });
+        expect(ok).toBe(true);
+        expect(requestMock).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                method: "POST",
+                url: "http://127.0.0.1:8188/free",
+                body: JSON.stringify({ unload_models: false, free_memory: true }),
+            }),
+        );
+
+        requestMock.mockClear();
+        await cleanupComfyAfterExecution("http://127.0.0.1:8188", "none");
+        expect(requestMock).not.toHaveBeenCalled();
+
+        await cleanupComfyAfterExecution("http://127.0.0.1:8188", "none", { error: new Error("CUDA out of memory") });
+        expect(requestMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+                url: "http://127.0.0.1:8188/free",
+                body: JSON.stringify({ unload_models: true, free_memory: true }),
+            }),
+        );
+
+        requestMock.mockClear();
+        await prepareComfyWorkflowExecution("http://127.0.0.1:8188", "wf-a");
+        expect(requestMock).not.toHaveBeenCalled();
+        await prepareComfyWorkflowExecution("http://127.0.0.1:8188", "wf-a");
+        expect(requestMock).not.toHaveBeenCalled();
+        await prepareComfyWorkflowExecution("http://127.0.0.1:8188", "wf-b");
+        expect(requestMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+                url: "http://127.0.0.1:8188/free",
+                body: JSON.stringify({ unload_models: true, free_memory: true }),
+            }),
+        );
     });
 });

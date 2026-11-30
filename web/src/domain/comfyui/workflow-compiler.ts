@@ -12,7 +12,21 @@ export type ComfyCompileInput = {
     values?: Record<string, WorkflowValue>;
     /** 可注入随机数生成器，便于单测确定性校验。 */
     randomSeed?: () => number;
+    /** 当已接入下游的参考图槽位缺少实际参考图时报错，防止静默回退读取模板残留文件名。 */
+    requireBoundImages?: boolean;
 };
+
+function isNodeReferencedInGraph(graph: ComfyPromptGraph, targetNodeId: string): boolean {
+    for (const [id, node] of Object.entries(graph)) {
+        if (id === targetNodeId) continue;
+        for (const value of Object.values(node.inputs || {})) {
+            if (Array.isArray(value) && value.length >= 2 && String(value[0]) === targetNodeId) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 
 function defaultRandomSeed() {
     return Math.floor(Math.random() * 900719925474099) + 1;
@@ -64,7 +78,12 @@ export function compileComfyPromptGraph(
         if (field?.media === "image") {
             const idx = field.imageIndex ?? 0;
             const filename = uploadedImages[idx];
-            if (filename) targetNode.inputs[binding.inputKey] = filename;
+            if (filename) {
+                targetNode.inputs[binding.inputKey] = filename;
+            } else if ((input.requireBoundImages || field.required) && isNodeReferencedInGraph(graph, binding.nodeId)) {
+                const slotLabel = binding.label || field.label || `参考图 #${idx + 1}`;
+                throw new Error(`工作流「${slotLabel}」需要输入参考图，请先连接或上传参考图后再生成`);
+            }
             continue;
         }
 

@@ -30,7 +30,7 @@ export async function requestAudioGeneration(config: AiConfig, prompt: string, o
     const requestConfig = resolveModelRequestConfig(config, selectedModel);
     const directContract = modelWorkflowOf(config, selectedModel);
     if (directContract?.direct && directContract.promptGraph) {
-        return executeDirectComfyAudioWorkflow({ baseUrl: requestConfig.baseUrl, apiKey: requestConfig.apiKey, proxyMode: requestConfig.proxyMode, contract: directContract, prompt, values: config.workflowValues?.[selectedModel], signal: options?.signal });
+        return executeDirectComfyAudioWorkflow({ baseUrl: requestConfig.baseUrl, apiKey: requestConfig.apiKey, proxyMode: requestConfig.proxyMode, contract: directContract, workflowId: selectedModel, autoCleanup: config.comfyAutoCleanup, prompt, values: config.workflowValues?.[selectedModel], signal: options?.signal });
     }
     const model = requestConfig.model.trim();
     const format = normalizeAudioFormatValue(config.audioFormat);

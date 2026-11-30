@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, App, Button, Checkbox, Input, Modal, Popconfirm, Select } from "antd";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, ChevronDown, ChevronRight, Cpu, ExternalLink, FileUp, KeyRound, Pencil, PlugZap, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight, Cpu, Eraser, ExternalLink, FileUp, KeyRound, Pencil, PlugZap, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 
 import { extractComfyWorkflowFromPng, parseComfyWorkflowJson } from "@/domain/comfyui/png-workflow";
 import { openNativeComfyWindow } from "@/lib/comfyui/native-window";
@@ -9,12 +9,13 @@ import { useComfySyncStore } from "@/stores/use-comfy-sync-store";
 import { extractComfyGraphParamGroups, inspectComfyWorkflow, type ComfyCapability, type ComfyGraphParamGroup, type ComfyInspectionResult } from "@/domain/comfyui/workflow-inspector";
 import {
     DEFAULT_COMFYUI_BASE_URL,
+    freeComfyServer,
     normalizeComfyBaseUrl,
     probeComfyServer,
     type ComfyServerProbeResult,
 } from "@/services/api/comfyui-direct";
 import { getCachedComfyObjectInfo } from "@/services/api/comfyui-object-info-cache";
-import { LOCAL_COMFY_CHANNEL_ID, useConfigStore, type ChannelModel, type ModelCapability } from "@/stores/use-config-store";
+import { LOCAL_COMFY_CHANNEL_ID, useConfigStore, type ChannelModel, type ComfyAutoCleanupMode, type ModelCapability } from "@/stores/use-config-store";
 import type { ComfyFieldBinding, ComfyWorkflowContract, ComfyWorkflowField } from "@/types/comfy-workflow";
 
 type PendingImport = {
@@ -112,6 +113,25 @@ export function ConfigComfyUI() {
     const [showAdvancedAuth, setShowAdvancedAuth] = useState(() => Boolean((config.comfyApiKey || "").trim()));
     const [expanded, setExpanded] = useState(() => savedModels.length > 0);
     const [probing, setProbing] = useState(false);
+    const [freeingVram, setFreeingVram] = useState(false);
+    const cleanupMode: ComfyAutoCleanupMode = config.comfyAutoCleanup ?? "cache";
+
+    const handleManualFreeVram = useCallback(async () => {
+        if (freeingVram) return;
+        setFreeingVram(true);
+        try {
+            const ok = await freeComfyServer(baseUrlInput, {
+                apiKey: apiKeyInput.trim() || undefined,
+                proxyMode: "direct",
+                unloadModels: true,
+                freeMemory: true,
+            });
+            if (ok) message.success(t("config.comfyuiDirect.vramFreed"));
+            else message.error(t("config.comfyuiDirect.vramFreeFailed"));
+        } finally {
+            setFreeingVram(false);
+        }
+    }, [apiKeyInput, baseUrlInput, freeingVram, message, t]);
     const [probeResult, setProbeResult] = useState<ComfyServerProbeResult | null>(null);
     const [objectInfo, setObjectInfo] = useState<Record<string, unknown> | undefined>(undefined);
     const [draggingFile, setDraggingFile] = useState(false);
@@ -383,6 +403,33 @@ export function ConfigComfyUI() {
                     <p className="text-[length:var(--fs-label)] text-muted-foreground">{t("config.comfyuiDirect.authPollingHint")}</p>
                 </div>
             ) : null}
+
+            {/* 显存与执行缓存清理策略 + 手动一键释放 */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-[var(--surface-sunken)]/40 px-3 py-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                    <span className="font-medium text-foreground">{t("config.comfyuiDirect.cleanupLabel")}</span>
+                    <Select
+                        size="small"
+                        className="min-w-44"
+                        value={cleanupMode}
+                        onChange={(val: ComfyAutoCleanupMode) => updateConfig("comfyAutoCleanup", val)}
+                        options={[
+                            { value: "cache", label: t("config.comfyuiDirect.cleanupCache") },
+                            { value: "unload", label: t("config.comfyuiDirect.cleanupUnload") },
+                            { value: "none", label: t("config.comfyuiDirect.cleanupNone") },
+                        ]}
+                    />
+                    <span className="text-[length:var(--fs-label)] text-muted-foreground">{t("config.comfyuiDirect.cleanupHint")}</span>
+                </div>
+                <Button
+                    size="small"
+                    icon={<Eraser className="size-3.5" />}
+                    loading={freeingVram}
+                    onClick={() => void handleManualFreeVram()}
+                >
+                    {t("config.comfyuiDirect.freeVramNow")}
+                </Button>
+            </div>
 
             {/* PNG 原图 / API JSON 批量拖入导入区 */}
             <div

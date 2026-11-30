@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Input, InputNumber, Select, Tooltip } from "antd";
-import { BookmarkPlus, Check, ChevronDown, ChevronRight, Dices, ExternalLink, Pin, RefreshCw, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
+import { BookmarkPlus, Check, ChevronDown, ChevronRight, Dices, ExternalLink, Lock, Pin, RefreshCw, RotateCcw, Search, Settings2, Trash2, Unlock, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { extractComfyGraphParamGroups, type ComfyGraphParamItem } from "@/domain/comfyui/workflow-inspector";
@@ -241,6 +241,8 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
             );
         }
         if (spec.type === "number" || spec.type === "integer") {
+            const lockedSeed = isSeedField && typeof values[spec.key] === "number" && (values[spec.key] as number) > 0;
+            const effectivePlaceholder = isSeedField ? t("settingsPanels.workflow.seedRandomPlaceholder") : placeholder;
             return (
                 <div className="flex items-center gap-1.5">
                     <InputNumber
@@ -250,19 +252,45 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                         step={spec.step}
                         precision={spec.type === "integer" ? 0 : undefined}
                         value={typeof values[spec.key] === "number" ? (values[spec.key] as number) : null}
-                        placeholder={placeholder}
+                        placeholder={effectivePlaceholder}
                         onChange={(value) => update(spec.key, value)}
                     />
                     {isSeedField ? (
-                        <button
-                            type="button"
-                            onClick={() => update(spec.key, Math.floor(Math.random() * 1_000_000_000_000))}
-                            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border transition hover:bg-[var(--surface-card-hover)]"
-                            style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
-                            aria-label="Randomize seed"
-                        >
-                            <Dices className="size-3.5" />
-                        </button>
+                        <>
+                            <Tooltip title={t(lockedSeed ? "settingsPanels.workflow.seedUnlockTitle" : "settingsPanels.workflow.seedLockTitle")}>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (lockedSeed) {
+                                            update(spec.key, undefined);
+                                        } else {
+                                            const fallback = typeof spec.default === "number" && spec.default > 0 ? spec.default : Math.floor(Math.random() * 1_000_000_000_000) + 1;
+                                            update(spec.key, fallback);
+                                        }
+                                    }}
+                                    className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border transition hover:bg-[var(--surface-card-hover)]"
+                                    style={{
+                                        borderColor: lockedSeed ? theme.node.activeStroke : theme.toolbar.border,
+                                        background: lockedSeed ? theme.toolbar.activeBg : theme.node.fill,
+                                        color: lockedSeed ? theme.node.activeStroke : theme.node.muted,
+                                    }}
+                                    aria-label={t(lockedSeed ? "settingsPanels.workflow.seedUnlockTitle" : "settingsPanels.workflow.seedLockTitle")}
+                                >
+                                    {lockedSeed ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
+                                </button>
+                            </Tooltip>
+                            <Tooltip title={t("settingsPanels.workflow.seedRollTitle")}>
+                                <button
+                                    type="button"
+                                    onClick={() => update(spec.key, Math.floor(Math.random() * 1_000_000_000_000) + 1)}
+                                    className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border transition hover:bg-[var(--surface-card-hover)]"
+                                    style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
+                                    aria-label={t("settingsPanels.workflow.seedRollTitle")}
+                                >
+                                    <Dices className="size-3.5" />
+                                </button>
+                            </Tooltip>
+                        </>
                     ) : null}
                 </div>
             );
@@ -417,9 +445,11 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                                     type="button"
                                     onClick={resetAllFields}
                                     aria-label={t("settingsPanels.workflow.presets.resetTitle")}
-                                    className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md opacity-70 transition hover:bg-[var(--surface-card-hover)] hover:opacity-100"
+                                    className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-1.5 text-[length:var(--fs-label)] font-medium transition hover:bg-[var(--surface-card-hover)]"
+                                    style={{ borderColor: theme.toolbar.border, color: theme.node.text }}
                                 >
-                                    <RotateCcw className="size-3.5" />
+                                    <RotateCcw className="size-3" />
+                                    <span>{t("settingsPanels.workflow.presets.resetButton", { count: activeValueCount })}</span>
                                 </button>
                             </Tooltip>
                         ) : null}
