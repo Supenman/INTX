@@ -2,7 +2,6 @@ import { invoke } from "@tauri-apps/api/core";
 
 import i18n from "@/i18n";
 import type { CanvasAgentSnapshot } from "@/lib/canvas/canvas-agent-ops";
-import type { AgentChatItem, AgentReasoningEffort, AgentThreadSummary } from "@/stores/use-agent-store";
 
 const AGENT_MESSAGE_ASSET_PATTERN = /^agent-asset:([a-f0-9]{64})\/([a-f0-9]{64}\.(?:gif|jpe?g|png|webp))$/;
 
@@ -38,10 +37,8 @@ export type AgentSkillDetail = {
 };
 export type AgentSkillInput = { name?: string; description: string; instructions: string; interface?: AgentSkillInterface | null; expectedRevision?: string };
 export type AgentSkillDraft = { name: string; displayName: string; description: string; instructions: string; shortDescription: string; defaultPrompt: string };
-export type AgentSkillDraftInput = { source: "conversation" | "canvas"; threadId: string; clientId: string; model?: string; effort?: AgentReasoningEffort };
 export type AgentSkillsResponse = { ok?: boolean; data?: AgentSkillSummary[]; errors?: unknown[] };
 export type AgentSkillResponse = { ok?: boolean; data?: AgentSkillDetail };
-export type AgentSkillDraftResponse = { ok?: boolean; data?: AgentSkillDraft };
 
 export async function postState(endpoint: string, token: string, clientId: string, snapshot: CanvasAgentSnapshot | null) {
     try {
@@ -66,78 +63,25 @@ export async function postToolResult(endpoint: string, token: string, clientId: 
     await fetchAgentJson(endpoint, token, `/canvas/result?clientId=${encodeURIComponent(clientId)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 }
 
-export async function revealAgentLocalFile(endpoint: string, token: string, path: string) {
-    await fetchAgentJson(endpoint, token, "/agent/local-file/reveal", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path }) });
-}
-
-export type OpencodeThreadsResponse = { ok?: boolean; workspace?: { workspacePath?: string }; data?: AgentThreadSummary[] };
-export type OpencodeThreadResponse = { ok?: boolean; thread?: AgentThreadSummary; messages?: AgentChatItem[] };
-export type OpencodeModelOption = { id: string; providerID: string; modelID: string; label: string };
-export type OpencodeModelsResponse = { ok?: boolean; models?: OpencodeModelOption[]; defaultId?: string; error?: string };
-export type SyncedOpencodeProviderPayload = {
-    id: string;
-    name: string;
-    baseUrl: string;
-    apiKey: string;
-    apiFormat?: string;
-    protocolId?: string;
-    models: Array<{ id: string; name?: string }>;
-};
-
-export function syncOpencodeProviders(endpoint: string, token: string, body: { providers: SyncedOpencodeProviderPayload[]; proxyUrl?: string }) {
-    return fetchAgentJson<{ ok?: boolean; count?: number; restarted?: boolean }>(endpoint, token, "/agent/opencode/providers", jsonPost(body));
-}
-
-export function fetchOpencodeModels(endpoint: string, token: string) {
-    return fetchAgentJson<OpencodeModelsResponse>(endpoint, token, "/agent/opencode/models");
-}
-
-export function fetchOpencodeSkills(endpoint: string, token: string) {
+// Skill center endpoints remain path-compatible with `@supenman/canvas-agent`.
+export function fetchAgentSkills(endpoint: string, token: string) {
     return fetchAgentJson<AgentSkillsResponse>(endpoint, token, "/agent/opencode/skills");
 }
 
-export function fetchOpencodeSkill(endpoint: string, token: string, name: string) {
+export function fetchAgentSkill(endpoint: string, token: string, name: string) {
     return fetchAgentJson<AgentSkillResponse>(endpoint, token, `/agent/opencode/skills/${encodeURIComponent(name)}`);
 }
 
-export function createOpencodeSkill(endpoint: string, token: string, input: AgentSkillInput) {
+export function createAgentSkill(endpoint: string, token: string, input: AgentSkillInput) {
     return fetchAgentJson<AgentSkillResponse>(endpoint, token, "/agent/opencode/skills", jsonPost(input));
 }
 
-export function updateOpencodeSkill(endpoint: string, token: string, name: string, input: AgentSkillInput) {
+export function updateAgentSkill(endpoint: string, token: string, name: string, input: AgentSkillInput) {
     return fetchAgentJson<AgentSkillResponse>(endpoint, token, `/agent/opencode/skills/${encodeURIComponent(name)}/update`, jsonPost(input));
 }
 
-export function deleteOpencodeSkill(endpoint: string, token: string, name: string, expectedRevision: string) {
+export function deleteAgentSkill(endpoint: string, token: string, name: string, expectedRevision: string) {
     return fetchAgentJson<{ ok?: boolean }>(endpoint, token, `/agent/opencode/skills/${encodeURIComponent(name)}/delete`, jsonPost({ expectedRevision }));
-}
-
-export function fetchOpencodeThreads(endpoint: string, token: string) {
-    return fetchAgentJson<OpencodeThreadsResponse>(endpoint, token, "/agent/opencode/threads");
-}
-
-export function createOpencodeThread(endpoint: string, token: string) {
-    return fetchAgentJson<{ ok?: boolean; threadId?: string }>(endpoint, token, "/agent/opencode/threads/new", jsonPost({}));
-}
-
-export function fetchOpencodeThread(endpoint: string, token: string, threadId: string) {
-    return fetchAgentJson<OpencodeThreadResponse>(endpoint, token, `/agent/opencode/threads/${encodeURIComponent(threadId)}`);
-}
-
-export function deleteOpencodeThread(endpoint: string, token: string, threadId: string) {
-    return fetchAgentJson<{ ok?: boolean }>(endpoint, token, `/agent/opencode/threads/${encodeURIComponent(threadId)}/delete`, jsonPost({}));
-}
-
-export function renameOpencodeThread(endpoint: string, token: string, threadId: string, title: string) {
-    return fetchAgentJson<{ ok?: boolean; threadId?: string; title?: string }>(endpoint, token, `/agent/opencode/threads/${encodeURIComponent(threadId)}/rename`, jsonPost({ title }));
-}
-
-export function sendOpencodeTurn(endpoint: string, token: string, body: { threadId: string; prompt: string; clientId: string; model?: string }) {
-    return fetchAgentJson<{ ok?: boolean; threadId?: string }>(endpoint, token, "/agent/opencode/turn", jsonPost(body));
-}
-
-export function interruptOpencodeTurn(endpoint: string, token: string) {
-    return fetchAgentJson<{ ok?: boolean }>(endpoint, token, "/agent/opencode/interrupt", jsonPost({}));
 }
 
 export function resolveAgentMessageAssetUrl(endpoint: string, token: string, value: string) {
@@ -148,18 +92,17 @@ export function resolveAgentMessageAssetUrl(endpoint: string, token: string, val
 }
 
 export async function fetchAgentJson<T>(endpoint: string, token: string, path: string, init?: RequestInit) {
-    const url = `${endpoint}${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
-    const res = await fetch(url, init);
-    const data = (await res.json().catch(() => ({}))) as T & { error?: string; msg?: string };
-    if (!res.ok) throw new AgentApiError(res.status, data);
+    const response = await fetch(`${endpoint}${path}`, { ...init, headers: { ...(init?.headers || {}), "x-canvas-agent-token": token } });
+    const data = (await response.json().catch(() => ({}))) as T & { code?: string; error?: string; msg?: string };
+    if (!response.ok) throw new AgentApiError(response.status, data);
     return data;
 }
 
-/** 读取桌面壳拿到的本地 Agent 配置；浏览器里没有 Tauri 命令，返回 null。 */
+/** 桌面版直接从 Tauri 命令读 `~/.infinite-canvas-agent/config.json`，省掉手动复制 token。 */
 export async function readLocalAgentConfig() {
     try {
-        const config = await invoke<{ url: string; token: string } | null>("read_agent_config");
-        return config?.url && config.token ? config : null;
+        const config = await invoke<{ url: string; token: string } | null>("read_local_agent_config");
+        return config?.url && config?.token ? config : null;
     } catch {
         return null;
     }

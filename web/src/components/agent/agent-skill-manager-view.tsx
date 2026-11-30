@@ -7,7 +7,7 @@ import { useShallow } from "zustand/react/shallow";
 
 import { BUILTIN_SKILL_TEMPLATES, type BuiltinSkillTemplate } from "@/lib/agent/skill-templates";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { AgentApiError, createOpencodeSkill, deleteOpencodeSkill, fetchOpencodeSkill, updateOpencodeSkill, type AgentSkillDetail, type AgentSkillInput } from "@/services/api/canvas-agent";
+import { AgentApiError, createAgentSkill, deleteAgentSkill, fetchAgentSkill, updateAgentSkill, type AgentSkillDetail, type AgentSkillInput } from "@/services/api/canvas-agent";
 import { useAgentSkillStore } from "@/stores/use-agent-skill-store";
 
 type SkillDraft = { name: string; description: string; instructions: string; displayName: string; shortDescription: string; defaultPrompt: string; revision: string };
@@ -62,7 +62,7 @@ export function AgentSkillManagerView({ theme, endpoint, token, connected, fullP
     const openSkill = async (name: string) => {
         setOpening(name);
         try {
-            const result = await fetchOpencodeSkill(endpoint, token, name);
+            const result = await fetchAgentSkill(endpoint, token, name);
             if (!result.data) throw new Error(t("agent.skillManager.loadFailed"));
             setEditing(toDraft(result.data));
             setRevisionConflict(false);
@@ -88,8 +88,8 @@ export function AgentSkillManagerView({ theme, endpoint, token, connected, fullP
         setSaving(true);
         try {
             const result = editing.revision
-                ? await updateOpencodeSkill(endpoint, token, editing.name, input)
-                : await createOpencodeSkill(endpoint, token, input);
+                ? await updateAgentSkill(endpoint, token, editing.name, input)
+                : await createAgentSkill(endpoint, token, input);
             await loadSkills(endpoint, token, true);
             setEditing(result.data ? toDraft(result.data) : null);
             message.success(t("agent.skillManager.saved"));
@@ -108,7 +108,7 @@ export function AgentSkillManagerView({ theme, endpoint, token, connected, fullP
         cancelText: t("common.cancel"),
         onOk: async () => {
             try {
-                await deleteOpencodeSkill(endpoint, token, name, revision);
+                await deleteAgentSkill(endpoint, token, name, revision);
                 if (editing?.name === name) setEditing(null);
                 await loadSkills(endpoint, token, true);
                 message.success(t("agent.skillManager.deleted"));

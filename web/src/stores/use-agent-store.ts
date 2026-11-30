@@ -6,72 +6,16 @@ import { isAgentPermissionMode } from "@/lib/canvas/agent-permissions";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { readLocalAgentConfig } from "@/services/api/canvas-agent";
 
-export type AgentChatRole = "user" | "assistant" | "system" | "tool" | "error";
-export type AgentAttachment = { id: string; name: string; type: string; size: number; width: number; height: number; url: string; dataUrl: string };
-export type AgentMessageAttachment = Pick<AgentAttachment, "id" | "name" | "url"> & Partial<Pick<AgentAttachment, "type" | "size" | "width" | "height" | "dataUrl">>;
 export type AgentCanvasReference = Pick<CanvasResourceReference, "nodeId" | "label" | "title" | "kind" | "previewUrl" | "text">;
-export type AgentSkillReference = { name: string; path: string; displayName?: string };
-export type AgentChatItem = {
-    id: string;
-    itemId?: string;
-    clientMessageId?: string;
-    threadId?: string;
-    turnId?: string;
-    role: AgentChatRole;
-    title?: string;
-    text: string;
-    meta?: string;
-    detail?: unknown;
-    attachments?: AgentMessageAttachment[];
-    canvasReferences?: AgentCanvasReference[];
-    skill?: AgentSkillReference;
-    streamId?: string;
-    activityItems?: Record<string, string>;
-};
 export type AgentEventLog = { id: string; time: string; title: string; text: string; raw?: unknown };
 export type AgentPermissionMode = "request" | "automatic" | "full";
-export type AgentReasoningEffort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
-export type AgentModel = {
-    id: string;
-    model: string;
-    displayName: string;
-    defaultReasoningEffort: AgentReasoningEffort;
-    supportedReasoningEfforts: Array<{ reasoningEffort: AgentReasoningEffort; description?: string }>;
-    isDefault?: boolean;
-};
-export type AgentApprovalDecision = "accept" | "acceptForSession" | "decline";
-export type AgentPendingApproval = {
-    requestId: string;
-    method: string;
-    threadId?: string;
-    turnId?: string;
-    itemId?: string;
-    reason?: string;
-    command?: unknown;
-    cwd?: string;
-    grantRoot?: string;
-    networkApprovalContext?: unknown;
-    permissions?: unknown;
-    deciding?: AgentApprovalDecision;
-};
-export type AgentCanvasContext = { snapshot: CanvasAgentSnapshot; applyOps: (ops?: CanvasAgentOp[]) => CanvasAgentSnapshot; undoOps: () => CanvasAgentSnapshot | null; canUndo: boolean };
-export type AgentThreadSummary = { id: string; preview: string; name?: string | null; cwd?: string; status?: string; source?: unknown; createdAt?: number; updatedAt?: number };
-export type AgentTokenUsage = { input: number; cached: number; output: number };
-export type AgentBootstrapStatus = { key: string; text: string; detail: string; status: "running" | "ready" | "error" };
-export type AgentConversationState = {
-    revision: number;
-    conversationId: string;
-    threadId: string;
-    status: "idle" | "preparing" | "ready" | "warning" | "running" | "failed";
-    mcpStatuses: Record<string, { status: "starting" | "ready" | "failed" | "cancelled"; error?: string | null; failureReason?: string | null }>;
-    sourceClientId?: string;
-    error?: string;
+export type AgentCanvasContext = {
+    snapshot: CanvasAgentSnapshot;
+    applyOps: (ops?: CanvasAgentOp[]) => CanvasAgentSnapshot;
+    undoOps: () => CanvasAgentSnapshot | null;
+    canUndo: boolean;
 };
 export type AgentPanelTab = "chat" | "setup" | "history" | "skills" | "log";
-
-const CONNECT_TIMEOUT_MS = 6000;
-let agentSource: EventSource | null = null;
-let connectTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const AGENT_PERMISSION_KEY = "infinite-canvas:agent-permission";
 
@@ -98,29 +42,31 @@ type AgentStore = {
     silentConnect: boolean;
     fragmentBootstrap: boolean;
     prompt: string;
-    attachments: AgentAttachment[];
     canvasReferences: CanvasResourceReference[];
-    sending: boolean;
-    waiting: boolean;
-    messages: AgentChatItem[];
-    tokenUsage: AgentTokenUsage | null;
     eventLogs: AgentEventLog[];
-    threads: AgentThreadSummary[];
-    activeThreadId: string;
-    activeTurnId: string;
-    workspacePath: string;
-    loadingThreads: boolean;
     activeTab: AgentPanelTab;
     activity: string;
-    conversation: AgentConversationState;
-    bootstrapStatus: AgentBootstrapStatus | null;
-    mcpStartupStatuses: Record<string, AgentBootstrapStatus>;
     connectError: string;
     /** Agent 三档权限；默认 automatic（花钱与删除仍需确认）。 */
     permission: AgentPermissionMode;
     setPermission: (permission: AgentPermissionMode) => void;
     setAgentState: (
-        patch: Partial<Omit<AgentStore, "setAgentState" | "setPermission" | "connectAgent" | "connectLocalAgent" | "disconnectAgent" | "addMessage" | "addEventLog" | "clearEventLogs" | "openPanel" | "closePanel" | "togglePanel" | "setCanvasContext">>,
+        patch: Partial<
+            Omit<
+                AgentStore,
+                | "setAgentState"
+                | "setPermission"
+                | "connectAgent"
+                | "connectLocalAgent"
+                | "disconnectAgent"
+                | "addEventLog"
+                | "clearEventLogs"
+                | "openPanel"
+                | "closePanel"
+                | "togglePanel"
+                | "setCanvasContext"
+            >
+        >,
     ) => void;
     openPanel: () => void;
     closePanel: () => void;
@@ -129,9 +75,23 @@ type AgentStore = {
     connectAgent: (options?: { silent?: boolean }) => void;
     connectLocalAgent: (options?: { silent?: boolean }) => Promise<void>;
     disconnectAgent: (
-        patch?: Partial<Omit<AgentStore, "setAgentState" | "setPermission" | "connectAgent" | "connectLocalAgent" | "disconnectAgent" | "addMessage" | "addEventLog" | "clearEventLogs" | "openPanel" | "closePanel" | "togglePanel" | "setCanvasContext">>,
+        patch?: Partial<
+            Omit<
+                AgentStore,
+                | "setAgentState"
+                | "setPermission"
+                | "connectAgent"
+                | "connectLocalAgent"
+                | "disconnectAgent"
+                | "addEventLog"
+                | "clearEventLogs"
+                | "openPanel"
+                | "closePanel"
+                | "togglePanel"
+                | "setCanvasContext"
+            >
+        >,
     ) => void;
-    addMessage: (item: AgentChatItem) => void;
     addEventLog: (item: AgentEventLog) => void;
     clearEventLogs: () => void;
 };
@@ -152,23 +112,10 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     silentConnect: false,
     fragmentBootstrap: false,
     prompt: "",
-    attachments: [],
     canvasReferences: [],
-    sending: false,
-    waiting: false,
-    messages: [],
-    tokenUsage: null,
     eventLogs: [],
-    threads: [],
-    activeThreadId: "",
-    activeTurnId: "",
-    workspacePath: "",
-    loadingThreads: false,
-    activeTab: "setup",
+    activeTab: "chat",
     activity: i18n.t("agent.state.ready"),
-    conversation: { revision: 0, conversationId: "", threadId: "", status: "idle", mcpStatuses: {} },
-    bootstrapStatus: null,
-    mcpStartupStatuses: {},
     connectError: "",
     permission: readStoredPermission(),
     setPermission: (permission) => {
@@ -204,10 +151,10 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         // 仅浏览器兜底会走到这里：记住手动填过的地址和 token。桌面版由本地配置直接覆盖。
         localStorage.setItem("canvas-agent-url", endpoint);
         localStorage.setItem("canvas-agent-token", token);
-        // Only set enabled here; OpencodeAgentPanel's effect owns SSE initialization.
+        // Only set enabled here; useExternalAgentBridge owns SSE initialization.
         set({ url: endpoint, token, enabled: true, silentConnect: silent, fragmentBootstrap: false, activity: i18n.t("agent.status.connecting"), connectError: "" });
     },
-    // 桌面版直接读本地 Agent 自己写的配置，用户不需要知道地址和 token。
+    // 桌面版直接读本地桥接服务自己写的配置，用户不需要知道地址和 token。
     connectLocalAgent: async (options) => {
         const config = await readLocalAgentConfig();
         if (!config) {
@@ -218,23 +165,15 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         get().connectAgent({ silent: true });
     },
     disconnectAgent: (patch = {}) => {
-        agentSource?.close();
-        agentSource = null;
-        if (connectTimer) clearTimeout(connectTimer);
-        connectTimer = null;
         set({
             enabled: false,
             connected: false,
             silentConnect: false,
             fragmentBootstrap: false,
             activity: i18n.t("agent.state.offline"),
-            conversation: { revision: 0, conversationId: "", threadId: "", status: "idle", mcpStatuses: {} },
-            bootstrapStatus: null,
-            mcpStartupStatuses: {},
             ...patch,
         });
     },
-    addMessage: (item) => set((state) => ({ messages: [...state.messages, item] })),
     addEventLog: (item) => set((state) => ({ eventLogs: [...state.eventLogs.slice(-160), item] })),
     clearEventLogs: () => set({ eventLogs: [] }),
 }));

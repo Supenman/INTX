@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import { fetchOpencodeSkills, type AgentSkillDraft, type AgentSkillSummary } from "@/services/api/canvas-agent";
+import { fetchAgentSkills, type AgentSkillDraft, type AgentSkillSummary } from "@/services/api/canvas-agent";
 import { useAgentStore } from "@/stores/use-agent-store";
 
 /** Skill 列表来自本地 Agent 读取的站点工作空间 `.agents/skills`，只服务输入框 `/` 提及。 */
@@ -38,7 +38,7 @@ export const useAgentSkillStore = create<AgentSkillStore>((set, get) => ({
         if (get().loading || (get().loaded && !forceReload)) return;
         set({ loading: true });
         try {
-            const data = await fetchOpencodeSkills(endpoint, token);
+            const data = await fetchAgentSkills(endpoint, token);
             const skills = Array.isArray(data.data) ? data.data : [];
             const selected = get().selectedSkill;
             set({
