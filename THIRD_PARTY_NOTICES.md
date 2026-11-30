@@ -68,3 +68,14 @@
 - 从 infinite-canvas 后续版本同步代码时，更新本文件的版本记录
 - 新增第三方依赖时在此追加条目
 - 任何「参考后独立实现」的模块，在本文件记录参考来源与实现差异说明，不以自述代替可核查依据
+
+## 3DStudio（MIT，可复制修改）
+
+- 来源：`htc911ok/3DStudio`（https://github.com/htc911ok/3DStudio）
+- 许可：MIT，原许可文本保存于 `web/public/3d-director/LICENSE`，其上游第三方组件许可（Three.js r186 MIT、mp4-muxer MIT、earcut ISC）保存于 `web/public/3d-director/THIRD_PARTY_NOTICES.md` 与 `web/public/3d-director/vendor/three/LICENSE`
+- 移植与精简部分：
+  - `web/public/3d-director/`：仅保留 3DStudio 浏览器端 WebGL 渲染器、人偶 IK/摆姿、多机位/时间轴、白模道具库、`mp4-muxer` 及实际引用的 14 个 Three.js `examples/jsm` 扩展模块（总计 ~3.6 MB）。
+  - `plugins/canvas/3d-director/`：基于 `@infinite-canvas/plugin-sdk` 编写的 INTX 官方画布插件节点封装，负责预览态零 WebGL 渲染、全屏导演台隔离模态层、`postMessage` 场景持久化、纯净机位帧 PNG 定格输出、上游参考图叠层与下游生图节点连线。
+- 修改说明：
+  - 移除了 Electron 桌面壳、测试脚本及 37 MB `onnxruntime-web` 与单目深度 ONNX 模型权重，并为深度导入提供明确降级提示。
+  - 将 `js/fsapi.js` 替换为浏览器 IndexedDB 离线虚拟文件系统，新增 `js/intx-bridge.js` 实现与 INTX 画布插件节点的双向同步。
