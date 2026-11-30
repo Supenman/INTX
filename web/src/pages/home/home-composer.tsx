@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Dropdown, Select, Tooltip, type MenuProps } from "antd";
-import { ArrowUp, BookOpen, ChevronDown, FolderKanban, Image as ImageIcon, ImagePlus, Sparkles, Video, X } from "lucide-react";
+import { Dropdown, Tooltip, type MenuProps } from "antd";
+import { ArrowUp, Box, ChevronDown, Image as ImageIcon, Plus, Puzzle, Sparkles, Video, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { loadAllNativeSkills, type NativeAgentSkill } from "@/lib/agent/harness/native-skill-store";
@@ -55,6 +55,11 @@ function readFileAsDataUrl(file: File): Promise<string> {
         reader.onerror = () => reject(new Error("read failed"));
         reader.readAsDataURL(file);
     });
+}
+
+function compactModelName(label: string): string {
+    const cleaned = label.replace(/\s*[（(][^）)]*[）)]\s*$/, "").trim();
+    return cleaned.length > 18 ? `${cleaned.slice(0, 17)}…` : cleaned;
 }
 
 const HOME_AGENT_PRESETS = [
@@ -131,6 +136,72 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
         });
     };
 
+    const applySkill = (skill: NativeAgentSkill) => {
+        const next = prompt.trim() ? `${prompt.trim()}\n\n${skill.prompt}` : skill.prompt;
+        onPromptChange(next);
+        textareaRef.current?.focus();
+    };
+
+    const slashQuery = useMemo(() => {
+        const trimmed = prompt.trimStart();
+        if (!trimmed.startsWith("/") || trimmed.includes("\n") || trimmed.includes(" ")) return null;
+        return trimmed.slice(1).toLowerCase();
+    }, [prompt]);
+
+    const slashMatches = useMemo(() => {
+        if (slashQuery === null) return [];
+        return skills.filter(
+            (s) =>
+                !slashQuery ||
+                s.name.toLowerCase().includes(slashQuery) ||
+                s.description.toLowerCase().includes(slashQuery),
+        );
+    }, [skills, slashQuery]);
+
+    const selectedModelEntry = textModels.find((m) => m.value === selectedModel);
+    const modelButtonLabel = selectedModelEntry ? compactModelName(selectedModelEntry.label) : "模型";
+
+    const modelMenuItems: NonNullable<MenuProps["items"]> = textModels.length
+        ? textModels.map((item) => ({
+              key: item.value,
+              label: (
+                  <span className={cn("text-xs", item.value === selectedModel ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                      {item.label}
+                  </span>
+              ),
+              onClick: () => {
+                  setSelectedModel(item.value);
+                  writeSavedModel(item.value);
+              },
+          }))
+        : [{ key: "empty", disabled: true, label: "请先在模型配置中添加文本模型" }];
+
+    const skillMenuItems: NonNullable<MenuProps["items"]> = skills.map((skill) => ({
+        key: skill.id,
+        label: (
+            <div className="max-w-64 py-0.5">
+                <div className="text-xs font-medium text-foreground">{skill.name}</div>
+                <div className="truncate text-xs text-muted-foreground">{skill.description}</div>
+            </div>
+        ),
+        onClick: () => applySkill(skill),
+    }));
+
+    const modeOptions: Array<{ key: HomeComposerMode; label: string; icon: typeof Sparkles }> = [
+        { key: "agent", label: t("home.composer.modeAgent"), icon: Sparkles },
+        { key: "image", label: t("home.composer.modeImage"), icon: ImageIcon },
+        { key: "video", label: t("home.composer.modeVideo"), icon: Video },
+    ];
+    const activeModeMeta = modeOptions.find((item) => item.key === mode) || modeOptions[0];
+    const ActiveModeIcon = activeModeMeta.icon;
+
+    const modeMenuItems: NonNullable<MenuProps["items"]> = modeOptions.map(({ key, label, icon: Icon }) => ({
+        key,
+        icon: <Icon className="size-3.5" />,
+        label,
+        onClick: () => setMode(key),
+    }));
+
     const projectMenuItems: NonNullable<MenuProps["items"]> = [
         {
             key: "",
@@ -148,19 +219,6 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
               ]
             : []),
     ];
-
-    const modeOptions: Array<{ key: HomeComposerMode; label: string; icon: typeof Sparkles }> = [
-        { key: "agent", label: t("home.composer.modeAgent"), icon: Sparkles },
-        { key: "image", label: t("home.composer.modeImage"), icon: ImageIcon },
-        { key: "video", label: t("home.composer.modeVideo"), icon: Video },
-    ];
-
-    const placeholder =
-        mode === "image"
-            ? t("home.composer.placeholderImage")
-            : mode === "video"
-              ? t("home.composer.placeholderVideo")
-              : "描述你想创作的画面、分镜或角色，按 Enter 直接进入画布并由 INTX Agent 自动执行…";
 
     return (
         <form
@@ -182,14 +240,35 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                     if (event.dataTransfer.files?.length) void addImageFiles(event.dataTransfer.files);
                 }}
                 className={cn(
-                    "rounded-2xl border bg-[var(--surface-card)] px-4 pt-3.5 pb-3 shadow-[var(--shadow-lg)] transition-all duration-150 focus-within:border-foreground/35",
+                    "relative rounded-3xl border bg-[var(--surface-card)] px-5 pt-4 pb-3.5 shadow-[var(--shadow-lg)] transition-all duration-150 focus-within:border-foreground/35",
                     dragging ? "border-foreground/50 bg-[var(--surface-card-hover)]" : "border-border/80",
                 )}
             >
+                {/* 斜杠技能快速弹窗 */}
+                {slashMatches.length > 0 ? (
+                    <div className="mb-2.5 max-h-44 overflow-y-auto rounded-xl border border-border/80 bg-[var(--surface-sunken)] p-1.5">
+                        {slashMatches.map((skill) => (
+                            <button
+                                key={skill.id}
+                                type="button"
+                                onClick={() => {
+                                    onPromptChange(skill.prompt);
+                                    textareaRef.current?.focus();
+                                }}
+                                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-[var(--surface-card-hover)]"
+                            >
+                                <span className="text-xs font-medium text-foreground">/{skill.name}</span>
+                                <span className="truncate text-xs text-muted-foreground">{skill.description}</span>
+                            </button>
+                        ))}
+                    </div>
+                ) : null}
+
+                {/* 附带参考图预览 */}
                 {images.length > 0 ? (
                     <div className="mb-2.5 flex flex-wrap items-center gap-2">
                         {images.map((item) => (
-                            <div key={item.id} className="group relative size-13 overflow-hidden rounded-lg border border-border/70 bg-[var(--surface-sunken)]">
+                            <div key={item.id} className="group relative size-13 overflow-hidden rounded-xl border border-border/70 bg-[var(--surface-sunken)]">
                                 <img src={item.dataUrl} alt={item.name} className="size-full object-cover" />
                                 <button
                                     type="button"
@@ -204,165 +283,166 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                     </div>
                 ) : null}
 
-                <textarea
-                    ref={textareaRef}
-                    aria-labelledby="home-hero-title"
-                    className="block max-h-42 min-h-16 w-full resize-none border-0 bg-transparent p-0 text-sm leading-relaxed text-foreground shadow-none outline-none placeholder:text-muted-foreground focus:border-0 focus:outline-none focus:ring-0"
-                    rows={2}
-                    value={prompt}
-                    placeholder={placeholder}
-                    onChange={(event) => onPromptChange(event.target.value)}
-                    onPaste={(event) => {
-                        const files = Array.from(event.clipboardData.files || []).filter((f) => f.type.startsWith("image/"));
-                        if (files.length) void addImageFiles(files);
-                    }}
-                    onKeyDown={(event) => {
-                        if (isImeComposing(event)) return;
-                        if (event.key === "Enter" && !event.shiftKey) {
-                            event.preventDefault();
-                            triggerSubmit();
-                        }
-                    }}
-                />
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <div className="inline-flex items-center gap-0.5 rounded-full border border-border/60 bg-[var(--surface-sunken)] p-0.5" role="group">
-                            {modeOptions.map(({ key, label, icon: Icon }) => {
-                                const active = mode === key;
-                                return (
-                                    <button
-                                        key={key}
-                                        type="button"
-                                        aria-pressed={active}
-                                        onClick={() => setMode(key)}
-                                        className={cn(
-                                            "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95",
-                                            active
-                                                ? "bg-[var(--btn-solid-bg)] !text-[var(--btn-solid-fg)] shadow-sm"
-                                                : "text-muted-foreground hover:bg-[var(--surface-card-hover)] hover:text-foreground",
-                                        )}
-                                    >
-                                        <Icon aria-hidden className="size-3.5" />
-                                        <span>{label}</span>
-                                    </button>
-                                );
-                            })}
+                {/* 宽敞输入区 + 带 @ / 键帽徽标的极简占位引导 */}
+                <div className="relative">
+                    {!prompt ? (
+                        <div
+                            aria-hidden
+                            className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-1.5 text-sm leading-relaxed text-muted-foreground/75 select-none"
+                        >
+                            <span>
+                                {mode === "image"
+                                    ? t("home.composer.placeholderImage")
+                                    : mode === "video"
+                                      ? t("home.composer.placeholderVideo")
+                                      : "输入想创作的内容。"}
+                            </span>
+                            {mode === "agent" ? (
+                                <>
+                                    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-border/80 bg-[var(--surface-sunken)] px-1 font-mono text-xs text-muted-foreground">
+                                        @
+                                    </kbd>
+                                    <span>附带参考素材</span>
+                                    <span className="opacity-40">·</span>
+                                    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-border/80 bg-[var(--surface-sunken)] px-1 font-mono text-xs text-muted-foreground">
+                                        /
+                                    </kbd>
+                                    <span>使用技能</span>
+                                </>
+                            ) : null}
                         </div>
+                    ) : null}
 
+                    <textarea
+                        ref={textareaRef}
+                        aria-labelledby="home-hero-title"
+                        className="block max-h-42 min-h-20 w-full resize-none border-0 bg-transparent p-0 text-sm leading-relaxed text-foreground shadow-none outline-none focus:border-0 focus:outline-none focus:ring-0"
+                        rows={3}
+                        value={prompt}
+                        onChange={(event) => onPromptChange(event.target.value)}
+                        onPaste={(event) => {
+                            const files = Array.from(event.clipboardData.files || []).filter((f) => f.type.startsWith("image/"));
+                            if (files.length) void addImageFiles(files);
+                        }}
+                        onKeyDown={(event) => {
+                            if (isImeComposing(event)) return;
+                            if (event.key === "Enter" && !event.shiftKey) {
+                                event.preventDefault();
+                                if (slashMatches.length > 0) {
+                                    onPromptChange(slashMatches[0].prompt);
+                                    return;
+                                }
+                                triggerSubmit();
+                            }
+                        }}
+                    />
+                </div>
+
+                {/* 单行极简底栏：左（+ | 模型 | 技能 | 模式） · 右（目标画布 ∨ + 圆形发送） */}
+                <div className="mt-3 flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1">
                         <Tooltip title={t("home.composer.attachImage")} mouseEnterDelay={0.2}>
                             <button
                                 type="button"
                                 disabled={images.length >= MAX_ATTACHMENTS}
                                 onClick={() => fileInputRef.current?.click()}
                                 aria-label={t("home.composer.attachImage")}
-                                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-transparent text-muted-foreground hover:border-border/70 hover:bg-[var(--surface-card-hover)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+                                className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--surface-sunken)] text-foreground/85 transition hover:bg-[var(--surface-card-hover)] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 motion-safe:active:scale-95"
                             >
-                                <ImagePlus aria-hidden className="size-4" />
+                                <Plus aria-hidden className="size-4" />
                             </button>
                         </Tooltip>
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            className="hidden"
+                            onChange={(event) => {
+                                if (event.target.files?.length) void addImageFiles(event.target.files);
+                                event.target.value = "";
+                            }}
+                        />
 
                         {mode === "agent" ? (
-                            <Dropdown
-                                trigger={["click"]}
-                                placement="bottomLeft"
-                                menu={{
-                                    items: skills.map((skill) => ({
-                                        key: skill.id,
-                                        label: skill.name,
-                                        onClick: () => {
-                                            onPromptChange(skill.prompt);
-                                            setTimeout(() => textareaRef.current?.focus(), 20);
-                                        },
-                                    })),
-                                }}
-                            >
-                                <Tooltip title="套用创作技能模板" mouseEnterDelay={0.2}>
+                            <>
+                                <Dropdown trigger={["click"]} menu={{ items: modelMenuItems }}>
                                     <button
                                         type="button"
-                                        aria-label="套用创作技能模板"
-                                        className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-transparent text-muted-foreground hover:border-border/70 hover:bg-[var(--surface-card-hover)] hover:text-foreground motion-safe:transition-all motion-safe:duration-150"
+                                        className="inline-flex h-8 max-w-44 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-muted-foreground transition hover:bg-[var(--surface-card-hover)] hover:text-foreground"
                                     >
-                                        <BookOpen aria-hidden className="size-4" />
+                                        <Box aria-hidden className="size-3.5 shrink-0 opacity-80" />
+                                        <span className="truncate">{modelButtonLabel}</span>
                                     </button>
-                                </Tooltip>
-                            </Dropdown>
+                                </Dropdown>
+                                <span aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 bg-border/80" />
+                                <Dropdown trigger={["click"]} menu={{ items: skillMenuItems }}>
+                                    <button
+                                        type="button"
+                                        className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-muted-foreground transition hover:bg-[var(--surface-card-hover)] hover:text-foreground"
+                                    >
+                                        <Puzzle aria-hidden className="size-3.5 shrink-0 opacity-80" />
+                                        <span>技能</span>
+                                    </button>
+                                </Dropdown>
+                                <span aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 bg-border/80" />
+                            </>
                         ) : null}
 
-                        <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: projectMenuItems }}>
+                        <Dropdown trigger={["click"]} menu={{ items: modeMenuItems }}>
                             <button
                                 type="button"
-                                disabled={!hydrated}
-                                className="inline-flex h-8 max-w-40 cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-[var(--surface-sunken)]/80 px-3 text-xs text-muted-foreground hover:border-border hover:bg-[var(--surface-card-hover)] hover:text-foreground motion-safe:transition-colors motion-safe:duration-150"
+                                className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-muted-foreground transition hover:bg-[var(--surface-card-hover)] hover:text-foreground"
                             >
-                                <FolderKanban aria-hidden className="size-3.5 shrink-0" />
-                                <span className="truncate">{targetProject?.title || t("home.newCanvasShort")}</span>
-                                <ChevronDown aria-hidden className="size-3 shrink-0 opacity-70" />
+                                <ActiveModeIcon aria-hidden className="size-3.5 shrink-0 opacity-80" />
+                                <span>{activeModeMeta.label}</span>
+                                <ChevronDown aria-hidden className="size-3 opacity-60" />
                             </button>
                         </Dropdown>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        {mode === "agent" && textModels.length > 0 ? (
-                            <Select
-                                size="small"
-                                className="w-40"
-                                value={selectedModel || undefined}
-                                options={textModels}
-                                showSearch
-                                optionFilterProp="label"
-                                onChange={(val) => {
-                                    setSelectedModel(val);
-                                    writeSavedModel(val);
-                                }}
-                            />
-                        ) : null}
-
-                        <Tooltip title={t("home.composer.enterToSend")} mouseEnterDelay={0.3}>
+                    <div className="flex shrink-0 items-center gap-2">
+                        <Dropdown trigger={["click"]} menu={{ items: projectMenuItems }}>
                             <button
-                                type="submit"
-                                disabled={!canSubmit}
-                                aria-label={t("home.continueWithAgent")}
-                                className={cn(
-                                    "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full motion-safe:transition-all motion-safe:duration-150 motion-safe:enabled:hover:scale-105 motion-safe:enabled:active:scale-95",
-                                    canSubmit
-                                        ? "bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)] hover:opacity-90"
-                                        : "cursor-not-allowed bg-[var(--surface-sunken)] text-muted-foreground",
-                                )}
+                                type="button"
+                                className="inline-flex h-8 max-w-40 cursor-pointer items-center gap-1 rounded-xl px-2.5 text-xs font-medium text-muted-foreground transition hover:bg-[var(--surface-card-hover)] hover:text-foreground"
                             >
-                                <ArrowUp aria-hidden className="size-4" strokeWidth={2.2} />
+                                <span className="truncate">{targetProject ? targetProject.title : t("home.newCanvasShort")}</span>
+                                <ChevronDown aria-hidden className="size-3.5 shrink-0 opacity-65" />
                             </button>
-                        </Tooltip>
+                        </Dropdown>
+
+                        <button
+                            type="submit"
+                            disabled={!canSubmit}
+                            aria-label={t("home.composer.submit")}
+                            className={cn(
+                                "inline-flex size-9 shrink-0 items-center justify-center rounded-full motion-safe:transition-all motion-safe:duration-150",
+                                canSubmit
+                                    ? "cursor-pointer bg-[var(--btn-solid-bg)] text-[var(--btn-solid-fg)] shadow-sm hover:opacity-90 motion-safe:active:scale-95"
+                                    : "cursor-not-allowed bg-foreground/20 text-background/70",
+                            )}
+                        >
+                            <ArrowUp aria-hidden className="size-4" />
+                        </button>
                     </div>
                 </div>
             </div>
 
-            {mode === "agent" ? (
+            {mode === "agent" && !prompt.trim() ? (
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
                     {HOME_AGENT_PRESETS.map((preset) => (
                         <button
                             key={preset.label}
                             type="button"
                             onClick={() => triggerSubmit(preset.prompt)}
-                            className="cursor-pointer rounded-full border border-border/60 bg-[var(--surface-card)]/80 px-3 py-1 text-xs text-muted-foreground transition hover:border-border hover:bg-[var(--surface-card-hover)] hover:text-foreground"
+                            className="cursor-pointer rounded-full border border-border/60 bg-[var(--surface-card)]/70 px-3 py-1 text-xs text-muted-foreground transition hover:border-foreground/30 hover:bg-[var(--surface-card)] hover:text-foreground"
                         >
                             {preset.label}
                         </button>
                     ))}
                 </div>
             ) : null}
-
-            <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={(event) => {
-                    if (event.target.files?.length) void addImageFiles(event.target.files);
-                    if (fileInputRef.current) fileInputRef.current.value = "";
-                }}
-            />
         </form>
     );
 }
