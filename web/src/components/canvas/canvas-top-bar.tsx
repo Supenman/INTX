@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { Archive, Clapperboard, FolderKanban, Download, Images, Menu, Plus, Puzzle, Redo2, Settings2, Trash2, Undo2, Upload, GitBranch, Workflow } from "lucide-react";
-import { Dropdown, Tooltip } from "antd";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { Check, ChevronDown, Clapperboard, Download, FolderKanban, Home, Plus, Puzzle, Settings2, Trash2, Upload, Workflow } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { canvasThemes } from "@/lib/canvas-theme";
+import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useConfigStore } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { SnapshotStorageStatus } from "@/components/layout/snapshot-storage-status";
@@ -17,25 +18,17 @@ export function CanvasTopBar({
     onStartTitleEditing,
     onFinishTitleEditing,
     onCancelTitleEditing,
-    canUndo,
-    canRedo,
     onHome,
     onProjects,
     onCreateProject,
     onDeleteProject,
     onExportProject,
     onImportImage,
-    onOpenAssetPicker,
     canSaveWorkflow,
     onSaveWorkflow,
     onInsertWorkflow,
-    canPreviewChain,
-    onPreviewChain,
     onOpenEditingStudio,
-    onArchiveToAssets,
     onOpenPlugins,
-    onUndo,
-    onRedo,
     agentOpen,
     compactAgentStatus,
     onToggleAgent,
@@ -74,23 +67,29 @@ export function CanvasTopBar({
 }) {
     const colorTheme = useThemeStore((state) => state.theme);
     const { t } = useTranslation();
-    const isApplePlatform = /Mac|iPhone|iPad/.test(navigator.platform);
+    const navigate = useNavigate();
+    const { projectId } = useParams<{ projectId: string }>();
     const theme = canvasThemes[colorTheme];
-    const titleRef = useRef<HTMLDivElement>(null);
-    const menuTriggerRef = useRef<HTMLButtonElement>(null);
-    const [menuOpen, setMenuOpen] = useState(false);
+    const projects = useCanvasStore((state) => state.projects);
     const openConfigDialog = useConfigStore((state) => state.openConfigDialog);
 
+    const capsuleRef = useRef<HTMLDivElement>(null);
+    const titleRef = useRef<HTMLDivElement>(null);
+    const [activePopover, setActivePopover] = useState<"menu" | "switcher" | null>(null);
+
+    const sortedProjects = useMemo(
+        () => [...projects].sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()),
+        [projects],
+    );
+    const currentIndex = Math.max(0, sortedProjects.findIndex((p) => p.id === projectId));
+
     useEffect(() => {
-        if (!menuOpen) return;
+        if (!activePopover) return;
         const onPointerDown = (event: PointerEvent) => {
-            const target = event.target instanceof Element ? event.target : null;
-            if (!menuTriggerRef.current?.contains(target) && !target?.closest(".ant-dropdown,.ant-dropdown-menu-submenu-popup")) {
-                setMenuOpen(false);
-            }
+            if (!capsuleRef.current?.contains(event.target as Node)) setActivePopover(null);
         };
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === "Escape") setMenuOpen(false);
+            if (event.key === "Escape") setActivePopover(null);
         };
         document.addEventListener("pointerdown", onPointerDown, true);
         window.addEventListener("keydown", onKeyDown, true);
@@ -98,12 +97,7 @@ export function CanvasTopBar({
             document.removeEventListener("pointerdown", onPointerDown, true);
             window.removeEventListener("keydown", onKeyDown, true);
         };
-    }, [menuOpen]);
-    const workflowItems = [
-        { key: "save-workflow", icon: <Download className="size-4" />, label: t("canvas.workflow.save"), disabled: !canSaveWorkflow, onClick: onSaveWorkflow },
-        { key: "insert-workflow", icon: <Upload className="size-4" />, label: t("canvas.workflow.insert"), onClick: onInsertWorkflow },
-        { key: "preview-chain", icon: <GitBranch className="size-4" />, label: t("canvas.chain.preview"), disabled: !canPreviewChain, onClick: onPreviewChain },
-    ];
+    }, [activePopover]);
 
     useEffect(() => {
         if (!isTitleEditing) return;
@@ -114,123 +108,188 @@ export function CanvasTopBar({
         return () => document.removeEventListener("pointerdown", close, true);
     }, [isTitleEditing, onFinishTitleEditing]);
 
+    const popoverStyle: React.CSSProperties = {
+        background: `color-mix(in srgb, ${theme.toolbar.panel} 96%, transparent)`,
+        borderColor: theme.toolbar.border,
+        color: theme.node.text,
+    };
+
+    const runAction = (fn: () => void) => {
+        setActivePopover(null);
+        fn();
+    };
+
     return (
         <>
             <div className="pointer-events-none absolute left-0 right-0 top-0 z-50 flex items-start justify-between gap-3 px-4 pt-3.5">
-                <div
-                    className="pointer-events-auto flex h-11 min-w-0 items-center gap-1.5 rounded-2xl border px-2 shadow-[var(--shadow-lg)] backdrop-blur-xl motion-safe:transition-shadow"
-                    style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
-                >
-                    <Tooltip title={t("navigation.home")}>
-                        <button type="button" onClick={onHome} aria-label={t("navigation.home")} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-xl transition duration-150 hover:bg-black/5 dark:hover:bg-white/10 motion-safe:active:scale-95" style={{ color: theme.node.text }}>
-                            <span className="size-4 bg-current" style={{ mask: "url(/logo.svg) center / contain no-repeat", WebkitMask: "url(/logo.svg) center / contain no-repeat" }} />
-                        </button>
-                    </Tooltip>
-                    <Dropdown
-                        trigger={["click"]}
-                        open={menuOpen}
-                        onOpenChange={setMenuOpen}
-                        menu={{
-                            onClick: () => setMenuOpen(false),
-                            items: [
-                                // 分组标题让用户能按用途定位，而不是在一长列里逐条读。
-                                {
-                                    type: "group",
-                                    label: t("canvas.menuGroup.project"),
-                                    children: [
-                                        { key: "projects", icon: <FolderKanban className="size-4" />, label: t("canvas.projects"), onClick: onProjects },
-                                        { key: "new", icon: <Plus className="size-4" />, label: t("canvas.create"), onClick: onCreateProject },
-                                        { key: "delete", danger: true, icon: <Trash2 className="size-4" />, label: t("canvas.deleteCurrent"), onClick: onDeleteProject },
-                                    ],
-                                },
-                                {
-                                    type: "group",
-                                    label: t("canvas.menuGroup.file"),
-                                    children: [
-                                        { key: "import", icon: <Upload className="size-4" />, label: t("canvas.importMedia"), onClick: onImportImage },
-                                        { key: "insert-assets", icon: <Images className="size-4" />, label: t("canvas.assetPicker.open"), onClick: onOpenAssetPicker },
-                                        { key: "export", icon: <Download className="size-4" />, label: t("canvas.exportCurrent"), onClick: onExportProject },
-                                        { key: "workflow-sub", icon: <Workflow className="size-4" />, label: t("canvas.workflow.entry"), children: workflowItems },
-                                    ],
-                                },
-                                {
-                                    type: "group",
-                                    label: t("canvas.menuGroup.produce"),
-                                    children: [
-                                        { key: "archive-assets", icon: <Archive className="size-4" />, label: t("canvas.projectPage.archiveToAssets"), onClick: onArchiveToAssets },
-                                        { key: "editing-studio", icon: <Clapperboard className="size-4" />, label: t("editingStudio.title"), onClick: onOpenEditingStudio },
-                                    ],
-                                },
-                                {
-                                    type: "group",
-                                    label: t("canvas.menuGroup.edit"),
-                                    // 撤销/重做保留在此：主工具栏对应按钮可被偏好隐藏，这里是没有可见按钮时的兜底入口。
-                                    children: [
-                                        { key: "undo", disabled: !canUndo, icon: <Undo2 className="size-4" />, label: <MenuLabel text={t("canvas.undo")} shortcut={isApplePlatform ? "⌘ Z" : "Ctrl+Z"} />, onClick: onUndo },
-                                        { key: "redo", disabled: !canRedo, icon: <Redo2 className="size-4" />, label: <MenuLabel text={t("canvas.redo")} shortcut={isApplePlatform ? "⌘ ⇧ Z / ⌘ Y" : "Ctrl+Shift+Z / Ctrl+Y"} />, onClick: onRedo },
-                                    ],
-                                },
-                                { type: "divider" },
-                                {
-                                    type: "group",
-                                    label: t("canvas.menuGroup.system"),
-                                    children: [
-                                        { key: "plugins", icon: <Puzzle className="size-4" />, label: t("topNav.plugins"), onClick: onOpenPlugins },
-                                        { key: "config", icon: <Settings2 className="size-4" />, label: t("navigation.config"), onClick: () => openConfigDialog(false) },
-                                    ],
-                                },
-                            ],
-                        }}
+                <div ref={capsuleRef} className="pointer-events-auto relative" data-canvas-no-zoom>
+                    <div
+                        className="flex h-11 min-w-0 items-center gap-1 rounded-2xl border px-2 shadow-[var(--shadow-lg)] backdrop-blur-xl motion-safe:transition-shadow"
+                        style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
                     >
-                        <button ref={menuTriggerRef} type="button" className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg transition hover:bg-black/5 dark:hover:bg-white/10" style={{ color: theme.node.text }} aria-label={t("canvas.openMenu")}>
-                            <Menu className="size-4" />
-                        </button>
-                    </Dropdown>
-
-                    <div ref={titleRef} className="flex min-w-0 items-center gap-2">
-                        {isTitleEditing ? (
-                            <input
-                                autoFocus
-                                maxLength={64}
-                                value={titleDraft}
-                                onFocus={(event) => event.currentTarget.select()}
-                                onChange={(event) => onTitleDraftChange(event.target.value)}
-                                onBlur={onFinishTitleEditing}
-                                onKeyDown={(event) => {
-                                    if (event.key === "Enter") { event.stopPropagation(); onFinishTitleEditing(); }
-                                    if (event.key === "Escape") { event.stopPropagation(); onCancelTitleEditing(); }
-                                }}
-                                className="w-full min-w-0 max-w-[280px] bg-transparent p-0 text-left text-base font-semibold outline-none"
-                                style={{ color: theme.node.text }}
+                        {/* 1. INTX Logo + 下拉主菜单 */}
+                        <button
+                            type="button"
+                            onClick={() => setActivePopover((prev) => (prev === "menu" ? null : "menu"))}
+                            aria-expanded={activePopover === "menu"}
+                            aria-label={t("canvas.openMenu")}
+                            className="flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-xl px-2 transition duration-150 hover:bg-[var(--surface-card-hover)] motion-safe:active:scale-95"
+                            style={{ color: theme.node.text }}
+                        >
+                            <span
+                                className="size-4 bg-current"
+                                style={{ mask: "url(/logo.svg) center / contain no-repeat", WebkitMask: "url(/logo.svg) center / contain no-repeat" }}
                             />
-                        ) : (
-                            <button
-                                type="button"
-                                className="min-w-0 max-w-[280px] truncate text-left text-sm font-semibold transition-opacity hover:opacity-75"
-                                onClick={onStartTitleEditing}
-                                title={t("canvas.renameHint")}
-                            >
-                                {title}
-                            </button>
-                        )}
-                    </div>
-                    <div className="hidden shrink-0 items-center gap-2 @min-[760px]:flex">
-                        <SnapshotStorageStatus kind="projects" compact />
-                    </div>
-                </div>
+                            <ChevronDown className={`size-3.5 opacity-60 transition-transform duration-150 ${activePopover === "menu" ? "rotate-180" : ""}`} />
+                        </button>
 
+                        {/* 2. 当前项目名称（单击内联编辑） */}
+                        <div ref={titleRef} className="flex min-w-0 items-center">
+                            {isTitleEditing ? (
+                                <input
+                                    autoFocus
+                                    maxLength={64}
+                                    value={titleDraft}
+                                    onFocus={(event) => event.currentTarget.select()}
+                                    onChange={(event) => onTitleDraftChange(event.target.value)}
+                                    onBlur={onFinishTitleEditing}
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Enter") { event.stopPropagation(); onFinishTitleEditing(); }
+                                        if (event.key === "Escape") { event.stopPropagation(); onCancelTitleEditing(); }
+                                    }}
+                                    className="h-7 w-40 min-w-0 max-w-[240px] rounded-lg border bg-transparent px-1.5 text-left text-sm font-semibold outline-none"
+                                    style={{ color: theme.node.text, borderColor: theme.toolbar.border }}
+                                />
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="h-8 max-w-[200px] cursor-pointer truncate rounded-xl px-2 text-left text-sm font-semibold transition hover:bg-[var(--surface-card-hover)]"
+                                    onClick={() => {
+                                        setActivePopover(null);
+                                        onStartTitleEditing();
+                                    }}
+                                    title={t("canvas.renameHint")}
+                                >
+                                    {title}
+                                </button>
+                            )}
+                        </div>
+
+                        {/* 3. 快速画布切换器 */}
+                        <button
+                            type="button"
+                            onClick={() => setActivePopover((prev) => (prev === "switcher" ? null : "switcher"))}
+                            aria-expanded={activePopover === "switcher"}
+                            className="flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-xl px-2 text-xs font-medium transition hover:bg-[var(--surface-card-hover)]"
+                            style={{ color: theme.node.muted }}
+                        >
+                            <span>{t("navigation.canvas")} {currentIndex + 1}</span>
+                            <ChevronDown className={`size-3.5 opacity-65 transition-transform duration-150 ${activePopover === "switcher" ? "rotate-180" : ""}`} />
+                        </button>
+
+                        {/* 4. 极简保存状态图标 */}
+                        <div className="flex shrink-0 items-center pl-0.5 pr-1">
+                            <SnapshotStorageStatus kind="projects" compact />
+                        </div>
+                    </div>
+
+                    {/* 主菜单暗色毛玻璃浮层 */}
+                    {activePopover === "menu" ? (
+                        <div
+                            role="menu"
+                            className="absolute left-0 top-13 z-[80] flex w-52 flex-col gap-0.5 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl"
+                            style={popoverStyle}
+                        >
+                            <MenuItem icon={<Home className="size-3.5" />} label={t("navigation.home")} onClick={() => runAction(onHome)} />
+                            <MenuItem icon={<FolderKanban className="size-3.5" />} label={t("canvas.projects")} onClick={() => runAction(onProjects)} />
+                            <div className="my-1 border-t" style={{ borderColor: theme.toolbar.border }} />
+                            <MenuItem icon={<Plus className="size-3.5" />} label={t("canvas.create")} onClick={() => runAction(onCreateProject)} />
+                            <MenuItem icon={<Upload className="size-3.5" />} label={t("canvas.importMedia")} onClick={() => runAction(onImportImage)} />
+                            <MenuItem icon={<Download className="size-3.5" />} label={t("canvas.exportCurrent")} onClick={() => runAction(onExportProject)} />
+                            <MenuItem icon={<Trash2 className="size-3.5" />} label={t("canvas.deleteCurrent")} danger onClick={() => runAction(onDeleteProject)} />
+                            <div className="my-1 border-t" style={{ borderColor: theme.toolbar.border }} />
+                            {canSaveWorkflow ? <MenuItem icon={<Workflow className="size-3.5" />} label={t("canvas.workflow.save")} onClick={() => runAction(onSaveWorkflow)} /> : null}
+                            <MenuItem icon={<Workflow className="size-3.5" />} label={t("canvas.workflow.insert")} onClick={() => runAction(onInsertWorkflow)} />
+                            <MenuItem icon={<Clapperboard className="size-3.5" />} label={t("editingStudio.title")} onClick={() => runAction(onOpenEditingStudio)} />
+                            <MenuItem icon={<Puzzle className="size-3.5" />} label={t("topNav.plugins")} onClick={() => runAction(onOpenPlugins)} />
+                            <MenuItem icon={<Settings2 className="size-3.5" />} label={t("navigation.config")} onClick={() => runAction(() => openConfigDialog(false))} />
+                        </div>
+                    ) : null}
+
+                    {/* 画布/项目快速切换浮层 */}
+                    {activePopover === "switcher" ? (
+                        <div
+                            role="menu"
+                            className="absolute right-0 top-13 z-[80] flex w-60 flex-col rounded-2xl border p-2 shadow-2xl backdrop-blur-xl"
+                            style={popoverStyle}
+                        >
+                            <div className="mb-1.5 flex items-center justify-between px-2 py-1">
+                                <span className="text-xs font-semibold" style={{ color: theme.node.text }}>
+                                    {t("navigation.canvas")}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => runAction(onCreateProject)}
+                                    aria-label={t("canvas.create")}
+                                    title={t("canvas.create")}
+                                    className="grid size-6 cursor-pointer place-items-center rounded-lg transition hover:bg-[var(--surface-card-hover)]"
+                                    style={{ color: theme.node.text }}
+                                >
+                                    <Plus className="size-4" />
+                                </button>
+                            </div>
+                            <div className="thin-scrollbar flex max-h-64 flex-col gap-0.5 overflow-y-auto">
+                                {sortedProjects.map((proj, idx) => {
+                                    const active = proj.id === projectId;
+                                    return (
+                                        <button
+                                            key={proj.id}
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                                setActivePopover(null);
+                                                if (!active) navigate(`/canvas/${proj.id}`);
+                                            }}
+                                            className="flex h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 text-left text-xs transition hover:bg-[var(--surface-card-hover)]"
+                                            style={active ? { background: theme.toolbar.activeBg, color: theme.node.text, fontWeight: 600 } : { color: theme.node.muted }}
+                                        >
+                                            <span className="min-w-0 flex-1 truncate">
+                                                {proj.title || `${t("navigation.canvas")} ${idx + 1}`}
+                                            </span>
+                                            {active ? <Check className="size-3.5 shrink-0" /> : null}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ) : null}
+                </div>
             </div>
             <CanvasAgentCompanion agentOpen={agentOpen} status={compactAgentStatus} onToggle={onToggleAgent} />
         </>
     );
 }
 
-function MenuLabel({ text, shortcut }: { text: string; shortcut: string }) {
+function MenuItem({
+    icon,
+    label,
+    danger,
+    onClick,
+}: {
+    icon: React.ReactNode;
+    label: string;
+    danger?: boolean;
+    onClick: () => void;
+}) {
     return (
-        <span className="flex min-w-36 items-center justify-between gap-8">
-            <span>{text}</span>
-            <span className="text-xs opacity-45">{shortcut}</span>
-        </span>
+        <button
+            type="button"
+            role="menuitem"
+            onClick={onClick}
+            className={`flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium transition hover:bg-[var(--surface-card-hover)] ${danger ? "text-destructive" : ""}`}
+        >
+            <span className="shrink-0 opacity-75">{icon}</span>
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+        </button>
     );
 }
-
