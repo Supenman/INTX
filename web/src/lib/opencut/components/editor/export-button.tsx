@@ -97,6 +97,7 @@ function ExportPopover({
 	const [shouldIncludeAudio, setShouldIncludeAudio] = useState<boolean>(
 		DEFAULT_EXPORT_OPTIONS.includeAudio ?? true,
 	);
+	const [shouldSaveToAssets, setShouldSaveToAssets] = useState<boolean>(true);
 	const [rendered, setRendered] = useState<{ blob: Blob; filename: string; width: number; height: number } | null>(null);
 	const [saveError, setSaveError] = useState("");
 	const saveInFlight = useRef(false);
@@ -110,22 +111,26 @@ function ExportPopover({
 			const outcome = await saveFile(blob, filename);
 			if (outcome.status === "canceled") return;
 			if (outcome.status === "failed") throw new Error("文件保存失败，请重新选择保存位置。");
-			try {
-				const assets = useAssetStore.getState();
-				if (!assets.hydrated) await assets.load();
-				const media = await uploadMediaFile(blob);
-				assets.addAsset({
-					kind: "video",
-					title: filename,
-					coverUrl: "",
-					tags: [],
-					source: "OpenCut 剪辑台",
-					data: { url: media.url, storageKey: media.storageKey, width, height, bytes: media.bytes, mimeType: media.mimeType },
-				});
-				await assets.confirmSave();
-				message.success(`导出完成\n文件：${outcome.path || filename}\n已加入「我的资产」：${filename}`, 12);
-			} catch (error) {
-				message.error(`文件已保存到：${outcome.path || filename}\n但未能加入「我的资产」：${error instanceof Error ? error.message : "请重试"}`, 12);
+			if (shouldSaveToAssets) {
+				try {
+					const assets = useAssetStore.getState();
+					if (!assets.hydrated) await assets.load();
+					const media = await uploadMediaFile(blob);
+					assets.addAsset({
+						kind: "video",
+						title: filename,
+						coverUrl: "",
+						tags: [],
+						source: "OpenCut 剪辑台",
+						data: { url: media.url, storageKey: media.storageKey, width, height, bytes: media.bytes, mimeType: media.mimeType },
+					});
+					await assets.confirmSave();
+					message.success(`导出完成\n文件：${outcome.path || filename}\n已加入「我的资产」：${filename}`, 12);
+				} catch (error) {
+					message.error(`文件已保存到：${outcome.path || filename}\n但未能加入「我的资产」：${error instanceof Error ? error.message : "请重试"}`, 12);
+				}
+			} else {
+				message.success(`导出完成\n文件：${outcome.path || filename}`, 8);
 			}
 
 			onOpenChange(false);
@@ -266,17 +271,31 @@ function ExportPopover({
 											<SectionTitle>音频</SectionTitle>
 										</SectionHeader>
 										<SectionContent>
-											<div className="flex items-center space-x-2">
-												<Checkbox
-													id="include-audio"
-													checked={shouldIncludeAudio}
-													onCheckedChange={(checked) =>
-														setShouldIncludeAudio(!!checked)
-													}
-												/>
-												<Label htmlFor="include-audio">
-													导出时包含音频
-												</Label>
+											<div className="space-y-2.5">
+												<div className="flex items-center space-x-2">
+													<Checkbox
+														id="include-audio"
+														checked={shouldIncludeAudio}
+														onCheckedChange={(checked) =>
+															setShouldIncludeAudio(!!checked)
+														}
+													/>
+													<Label htmlFor="include-audio">
+														导出时包含音频
+													</Label>
+												</div>
+												<div className="flex items-center space-x-2">
+													<Checkbox
+														id="save-to-assets"
+														checked={shouldSaveToAssets}
+														onCheckedChange={(checked) =>
+															setShouldSaveToAssets(!!checked)
+														}
+													/>
+													<Label htmlFor="save-to-assets">
+														导出后同步保存到「我的资产」
+													</Label>
+												</div>
 											</div>
 										</SectionContent>
 									</Section>

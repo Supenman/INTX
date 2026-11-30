@@ -1,4 +1,5 @@
 "use client";
+import { translateOpencutText } from "@/lib/opencut/i18n";
 
 import { useState } from "react";
 import type { ParamValues } from "@/lib/opencut/params";
@@ -142,7 +143,7 @@ export function ClipEffectsTab({
 	return (
 		<div className="flex flex-col h-full">
 			<div className="border-b px-3.5 h-11 shrink-0 flex items-center">
-				<SectionTitle>Effects</SectionTitle>
+				<SectionTitle>{translateOpencutText("Effects")}</SectionTitle>
 			</div>
 			{effects.length === 0 ? (
 				<EmptyView />
@@ -211,9 +212,9 @@ function EmptyView() {
 				strokeWidth={1}
 			/>
 			<div className="flex flex-col gap-2">
-				<h3 className="font-medium text-foreground">No effects</h3>
+				<h3 className="font-medium text-foreground">{translateOpencutText("No effects")}</h3>
 				<p className="text-muted-foreground text-sm text-balance max-w-44">
-					Add effects to this layer from the Assets panel.
+					{translateOpencutText("Add effects to this layer from the Assets panel.")}
 				</p>
 			</div>
 		</div>

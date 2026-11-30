@@ -1,4 +1,5 @@
 "use client";
+import { translateOpencutText } from "@/lib/opencut/i18n";
 
 import { useRef } from "react";
 import { useElementPlayhead } from "@/lib/opencut/components/editor/panels/properties/hooks/use-element-playhead";
@@ -166,7 +167,7 @@ function StrokeSection({
 					</Button>
 				}
 			>
-				<SectionTitle>Stroke</SectionTitle>
+				<SectionTitle>{translateOpencutText("Stroke")}</SectionTitle>
 			</SectionHeader>
 			<SectionContent
 				className={cn(!isStrokeEnabled && "pointer-events-none opacity-50")}

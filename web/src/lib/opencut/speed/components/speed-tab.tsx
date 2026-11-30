@@ -1,3 +1,4 @@
+import { translateOpencutText } from "@/lib/opencut/i18n";
 import { useRef } from "react";
 import { useEditor } from "@/lib/opencut/editor/use-editor";
 import { NumberField } from "@/lib/opencut/components/ui/number-field";
@@ -111,7 +112,7 @@ export function SpeedTab({
 	return (
 		<Section collapsible sectionKey={`${element.id}:speed`}>
 			<SectionHeader>
-				<SectionTitle>Speed</SectionTitle>
+				<SectionTitle>{translateOpencutText("Speed")}</SectionTitle>
 			</SectionHeader>
 			<SectionContent>
 				<SectionFields>
@@ -140,7 +141,7 @@ export function SpeedTab({
 						/>
 					</SectionField>
 					<div className="flex items-center justify-between">
-						<span className="text-sm">Change pitch</span>
+						<span className="text-sm">{translateOpencutText("Change pitch")}</span>
 						<Switch
 							checked={!maintainPitch}
 							disabled={!isPitchPreserveAvailable}

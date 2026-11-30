@@ -1,4 +1,5 @@
 "use client";
+import { translateOpencutText } from "@/lib/opencut/i18n";
 
 import {
 	ContextMenuCheckboxItem,
@@ -57,13 +58,13 @@ export function PreviewContextMenu({
 			</ContextMenuItem>
 			<ContextMenuSeparator />
 			<ContextMenuItem onClick={onToggleFullscreen} inset>
-				Full screen
+				{translateOpencutText("Full screen")}
 			</ContextMenuItem>
 			<ContextMenuItem onClick={handleSaveSnapshot} inset>
 				保存预览截图
 			</ContextMenuItem>
 			<ContextMenuItem onClick={handleCopySnapshot} inset>
-				Copy snapshot
+				{translateOpencutText("Copy snapshot")}
 			</ContextMenuItem>
 			{overlayControls.length > 0 ? <ContextMenuSeparator /> : null}
 			{overlayControls.map((overlayControl) => (

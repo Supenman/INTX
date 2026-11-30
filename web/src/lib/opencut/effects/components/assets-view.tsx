@@ -1,4 +1,5 @@
 "use client";
+import { translateOpencutText } from "@/lib/opencut/i18n";
 
 import { useEffect, useRef, useCallback } from "react";
 import { PanelView } from "@/lib/opencut/components/editor/panels/assets/views/base-panel";
@@ -13,7 +14,7 @@ export function EffectsView() {
 	const effects = effectsRegistry.getAll();
 
 	return (
-		<PanelView title="Effects">
+		<PanelView title={translateOpencutText("Effects")}>
 			<EffectsGrid effects={effects} />
 		</PanelView>
 	);

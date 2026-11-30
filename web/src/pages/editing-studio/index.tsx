@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import localforage from "localforage";
 import { App, Button, Checkbox, Dropdown, Input, Modal, Segmented, Spin, type InputRef } from "antd";
-import { ArrowLeft, Check, ChevronDown, Clapperboard, Import, Image as ImageIcon, Pencil, Plus, Search, Trash2, Video, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Clapperboard, Import, Image as ImageIcon, Keyboard, Music2, Pencil, Plus, RotateCcw, Search, Trash2, Video, X } from "lucide-react";
 import { Toaster } from "sonner";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -40,7 +40,7 @@ const projectStore = localforage.createInstance({ name: "intx-editing-studio", s
 type LocalMediaAsset = Exclude<Asset, { kind: "text" }>;
 type ImportableMediaItem = {
     id: string;
-    kind: "image" | "video";
+    kind: "image" | "video" | "audio";
     title: string;
     cover: string;
     url: string;
@@ -50,10 +50,10 @@ type ImportableMediaItem = {
     fromCanvas: boolean;
     directCanvasNode?: boolean;
 };
-const libraryKinds = ["all", "image", "video"] as const;
+const libraryKinds = ["all", "image", "video", "audio"] as const;
 
 export default function EditingStudioPage() {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const [projectId, setProjectId] = useState("");
     const [projectList, setProjectList] = useState<TProjectMetadata[]>([]);
     const [loadError, setLoadError] = useState("");
@@ -134,7 +134,9 @@ function EditorWorkspace({
     onDeleteProject: (id: string) => Promise<void>;
     onProjectsChanged: () => Promise<TProjectMetadata[]>;
 }) {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const [shortcutsOpen, setShortcutsOpen] = useState(false);
+    const [layoutResetKey, setLayoutResetKey] = useState(0);
     const { message, modal } = App.useApp();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -173,13 +175,13 @@ function EditorWorkspace({
             const sourceProject = canvasProjects.find((project) => project.id === fromCanvasId);
             for (const node of sourceProject?.nodes || []) {
                 if (archivedNodeIds.has(node.id)) continue;
-                if (node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video) continue;
+                if (node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video && node.type !== CanvasNodeType.Audio) continue;
                 const url = node.metadata?.content || "";
                 const storageKey = node.metadata?.storageKey;
                 if (!url && !storageKey) continue;
                 directCanvasItems.push({
                     id: `canvas-node:${fromCanvasId}:${node.id}`,
-                    kind: node.type === CanvasNodeType.Image ? "image" : "video",
+                    kind: node.type === CanvasNodeType.Image ? "image" : node.type === CanvasNodeType.Audio ? "audio" : "video",
                     title: node.title || node.metadata?.prompt?.slice(0, 32) || t("canvas.node.untitled"),
                     cover: node.type === CanvasNodeType.Image ? url : "",
                     url,
@@ -224,6 +226,17 @@ function EditorWorkspace({
         ));
     }, [canvasOnly, libraryKind, libraryQuery, orderedAssets]);
     const chosenAssets = orderedAssets.filter((asset) => selectedIds.includes(asset.id) && !importedSourceIds.has(asset.id));
+    const selectableCanvasIds = useMemo(() => orderedAssets.filter((asset) => asset.fromCanvas && !importedSourceIds.has(asset.id)).map((asset) => asset.id), [importedSourceIds, orderedAssets]);
+    const allCanvasSelected = selectableCanvasIds.length > 0 && selectableCanvasIds.every((id) => selectedIds.includes(id));
+    const toggleSelectAllCanvas = () => {
+        if (!selectableCanvasIds.length) return;
+        setSelectedIds((prev) => allCanvasSelected ? prev.filter((id) => !selectableCanvasIds.includes(id)) : Array.from(new Set([...prev, ...selectableCanvasIds])));
+    };
+    const handleResetLayout = () => {
+        usePanelStore.getState().resetPanels();
+        setLayoutResetKey((key) => key + 1);
+        message.success(t("editingStudio.layoutReset"));
+    };
 
     const closeLibrary = () => {
         if (importInFlight.current) return;
@@ -276,8 +289,8 @@ function EditorWorkspace({
             for (const asset of chosenAssets) {
                 const blob = asset.storageKey ? await (asset.kind === "image" ? getImageBlob(asset.storageKey) : getMediaBlob(asset.storageKey)) : await readLibraryBlob(asset.url);
                 if (!blob) throw new Error(t("editingStudio.assetMissing", { name: asset.title }));
-                const mimeType = blob.type || asset.mimeType || (asset.kind === "image" ? "image/png" : "video/mp4");
-                const extension = mimeType.split("/")[1]?.split(";")[0] || (asset.kind === "image" ? "png" : "mp4");
+                const mimeType = blob.type || asset.mimeType || (asset.kind === "image" ? "image/png" : asset.kind === "audio" ? "audio/mpeg" : "video/mp4");
+                const extension = mimeType.split("/")[1]?.split(";")[0] || (asset.kind === "image" ? "png" : asset.kind === "audio" ? "mp3" : "mp4");
                 const file = new File([blob], `${asset.title}.${extension}`, { type: mimeType });
                 const [processed] = await processMediaAssets({ files: [file] });
                 if (!processed) throw new Error(t("editingStudio.assetImportFailed", { name: asset.title }));
@@ -368,7 +381,9 @@ function EditorWorkspace({
                         )}
                     </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
+                    <Button type="text" aria-label={t("editingStudio.resetLayout")} title={t("editingStudio.resetLayout")} icon={<RotateCcw className="size-4" />} onClick={handleResetLayout} />
+                    <Button type="text" aria-label={t("editingStudio.shortcutsButton")} title={t("editingStudio.shortcutsButton")} icon={<Keyboard className="size-4" />} onClick={() => setShortcutsOpen(true)} />
                     <Button aria-label={t("editingStudio.importFromLibrary")} title={t("editingStudio.importFromLibrary")} icon={<Import className="size-4" />} onClick={() => setLibraryOpen(true)}>
                         <span className="hidden @min-[640px]:inline">{t("editingStudio.importFromLibrary")}</span>
                     </Button>
@@ -376,7 +391,7 @@ function EditorWorkspace({
                 </div>
             </header>
             <div className="min-h-0 flex-1">
-                <EditorLayout />
+                <EditorLayout key={`${layoutResetKey}:${i18n.language}`} />
             </div>
             <Modal title={t("editingStudio.libraryTitle")} width={660} open={libraryOpen} afterOpenChange={afterLibraryOpenChange} onCancel={closeLibrary} onOk={() => void importSelected()} okText={`${t("editingStudio.importSelected")} (${chosenAssets.length})`} cancelText={t("common.cancel")} confirmLoading={importing} okButtonProps={{ disabled: !chosenAssets.length }} cancelButtonProps={{ disabled: importing }} closable={!importing} keyboard={!importing} mask={{ closable: !importing }}>
                 <p className="mb-3 text-sm text-muted-foreground">{t("editingStudio.libraryHint")}</p>
@@ -390,12 +405,17 @@ function EditorWorkspace({
                     <Input ref={librarySearchRef} className="!w-auto min-w-40 flex-1" disabled={importing} allowClear value={libraryQuery} aria-label={t("assets.search")} placeholder={t("assets.search")} prefix={<Search className="size-4 text-muted-foreground" />} onChange={(event) => setLibraryQuery(event.target.value)} />
                     <Segmented<(typeof libraryKinds)[number]> disabled={importing} value={libraryKind} onChange={setLibraryKind} options={libraryKinds.map((value) => ({ value, label: t(value === "all" ? "common.all" : `assets.kinds.${value}`) }))} />
                     {fromCanvasCount > 0 && <Checkbox disabled={importing} checked={canvasOnly} onChange={(event) => setCanvasOnly(event.target.checked)}>{t("editingStudio.thisCanvasOnly")}</Checkbox>}
+                    {selectableCanvasIds.length > 0 && (
+                        <Button size="small" disabled={importing} onClick={toggleSelectAllCanvas}>
+                            {allCanvasSelected ? t("editingStudio.deselectCanvasSelection") : t("editingStudio.selectAllFromCanvas", { count: selectableCanvasIds.length })}
+                        </Button>
+                    )}
                     <Checkbox disabled={importing} checked={addToTimeline} onChange={(event) => setAddToTimeline(event.target.checked)}>{t("editingStudio.addToTimelineOnImport")}</Checkbox>
                 </div>
                 <div aria-busy={importing} className="max-h-[48vh] divide-y divide-border overflow-y-auto overscroll-contain">
                     {visibleLibraryAssets.map((asset) => {
                         const alreadyImported = importedSourceIds.has(asset.id);
-                        const Icon = asset.kind === "image" ? ImageIcon : Video;
+                        const Icon = asset.kind === "image" ? ImageIcon : asset.kind === "audio" ? Music2 : Video;
                         return (
                             <Checkbox key={asset.id} className="!m-0 flex w-full items-center gap-2 rounded-md px-2 py-2 has-checked:bg-accent has-checked:text-accent-foreground focus-within:bg-[var(--surface-card-hover)] hover:bg-[var(--surface-card-hover)] motion-safe:transition-colors [&>span:last-child]:min-w-0 [&>span:last-child]:flex-1" disabled={importing || alreadyImported} checked={alreadyImported || selectedIds.includes(asset.id)} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, asset.id] : ids.filter((id) => id !== asset.id))}>
                                 <span className="flex min-w-0 items-center gap-3">
@@ -415,6 +435,26 @@ function EditorWorkspace({
                         );
                     })}
                     {!visibleLibraryAssets.length && <p className="py-8 text-center text-sm text-muted-foreground">{t(orderedAssets.length ? "assets.empty" : "editingStudio.emptyLibrary")}</p>}
+                </div>
+            </Modal>
+            <Modal title={t("editingStudio.shortcutsTitle")} width={460} open={shortcutsOpen} footer={null} onCancel={() => setShortcutsOpen(false)}>
+                <div className="divide-y divide-border text-sm">
+                    {[
+                        ["Space", t("editingStudio.shortcutList.playPause")],
+                        ["J / K / L", t("editingStudio.shortcutList.shuttle")],
+                        ["S", t("editingStudio.shortcutList.split")],
+                        ["Delete / Backspace", t("editingStudio.shortcutList.delete")],
+                        ["Ctrl / Cmd + Z", t("editingStudio.shortcutList.undo")],
+                        ["Ctrl / Cmd + Shift + Z", t("editingStudio.shortcutList.redo")],
+                        ["Ctrl / Cmd + C / V", t("editingStudio.shortcutList.copyPaste")],
+                        ["Ctrl / Cmd + D", t("editingStudio.shortcutList.duplicate")],
+                        ["Ctrl / Cmd + Wheel", t("editingStudio.shortcutList.zoom")],
+                    ].map(([keys, desc]) => (
+                        <div key={keys} className="flex items-center justify-between gap-4 py-2">
+                            <span className="text-muted-foreground">{desc}</span>
+                            <kbd className="rounded border border-border bg-[var(--surface-sunken)] px-2 py-0.5 font-mono text-xs">{keys}</kbd>
+                        </div>
+                    ))}
                 </div>
             </Modal>
             <Toaster position="bottom-right" />

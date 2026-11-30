@@ -1,5 +1,5 @@
 "use client";
-
+import { translateOpencutText } from "@/lib/opencut/i18n";
 import { ScrollArea } from "@/lib/opencut/components/ui/scroll-area";
 import {
 	Delete02Icon,
@@ -437,7 +437,7 @@ export function Timeline() {
 				"panel bg-background relative flex h-full flex-col overflow-hidden rounded-sm border"
 			}
 			{...dragProps}
-			aria-label="Timeline"
+			aria-label={translateOpencutText("Timeline")}
 		>
 			<TimelineToolbar
 				zoomLevel={zoomLevel}
@@ -851,7 +851,7 @@ function TimelineTrackRows({
 								invokeAction("paste-copied");
 							}}
 						>
-							Paste elements
+							{translateOpencutText("Paste elements")}
 						</ContextMenuItem>
 						<ContextMenuItem
 							icon={<HugeiconsIcon icon={VolumeHighIcon} />}
@@ -884,7 +884,7 @@ function TimelineTrackRows({
 								}}
 								variant="destructive"
 							>
-								Delete track
+								{translateOpencutText("Delete track")}
 							</ContextMenuItem>
 						)}
 					</ContextMenuContent>

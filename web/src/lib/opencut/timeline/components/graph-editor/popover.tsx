@@ -1,4 +1,5 @@
 "use client";
+import { translateOpencutText } from "@/lib/opencut/i18n";
 
 import { useState } from "react";
 import { Popover, PopoverContent } from "@/lib/opencut/components/ui/popover";
@@ -178,7 +179,7 @@ export function GraphEditorPopover({
 										className="size-3.5 opacity-40"
 									/>
 								</div>
-								<span className="text-xs leading-tight">Save</span>
+								<span className="text-xs leading-tight">{translateOpencutText("Save")}</span>
 							</button>
 						</div>
 					</TabsContent>

@@ -1,4 +1,5 @@
 "use client";
+import { translateOpencutText, useOpencutT } from "@/lib/opencut/i18n";
 
 import type {
 	ParamDefinition,
@@ -42,15 +43,16 @@ export function PropertyParamField({
 		onToggle: () => void;
 	};
 }) {
+	const ocT = useOpencutT();
 	return (
 		<SectionField
-			label={param.label}
+			label={ocT(param.label)}
 			beforeLabel={
 				keyframe && param.keyframable !== false ? (
 					<KeyframeToggle
 						isActive={keyframe.isActive}
 						isDisabled={keyframe.isDisabled}
-						title={`Toggle ${param.label.toLowerCase()} keyframe`}
+						title={ocT("Toggle {{label}} keyframe", { label: ocT(param.label) })}
 						onToggle={keyframe.onToggle}
 					/>
 				) : undefined
@@ -115,7 +117,7 @@ function ParamInput({
 				<SelectContent>
 					{param.options.map((option) => (
 						<SelectItem key={option.value} value={option.value}>
-							{option.label}
+							{translateOpencutText(option.label)}
 						</SelectItem>
 					))}
 				</SelectContent>

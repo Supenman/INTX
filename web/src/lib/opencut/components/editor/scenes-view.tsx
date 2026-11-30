@@ -1,4 +1,5 @@
 "use client";
+import { translateOpencutText } from "@/lib/opencut/i18n";
 
 import {
 	Sheet,
@@ -136,7 +137,7 @@ export function ScenesView({ children }: { children: React.ReactNode }) {
 					</div>
 					{scenes.length === 0 ? (
 						<div className="text-muted-foreground text-sm">
-							No scenes available
+							{translateOpencutText("No scenes available")}
 						</div>
 					) : (
 						<div className="space-y-2">
@@ -195,7 +196,7 @@ function DeleteDialog({
 			<DialogTrigger asChild>{trigger}</DialogTrigger>
 			<DialogContent>
 				<DialogHeader>
-					<DialogTitle>Delete Scenes</DialogTitle>
+					<DialogTitle>{translateOpencutText("Delete Scenes")}</DialogTitle>
 					<DialogDescription>
 						Are you sure you want to delete {count} scene
 						{count === 1 ? "" : "s"}? This action cannot be undone.

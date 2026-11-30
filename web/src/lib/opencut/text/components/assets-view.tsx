@@ -1,3 +1,4 @@
+import { translateOpencutText } from "@/lib/opencut/i18n";
 import { DraggableItem } from "@/lib/opencut/components/editor/panels/assets/draggable-item";
 import { PanelView } from "@/lib/opencut/components/editor/panels/assets/views/base-panel";
 import { useEditor } from "@/lib/opencut/editor/use-editor";
@@ -24,12 +25,12 @@ export function TextView() {
 	};
 
 	return (
-		<PanelView title="Text">
+		<PanelView title={translateOpencutText("Text")}>
 			<DraggableItem
-				name="Default text"
+				name={translateOpencutText("Default text")}
 				preview={
 					<div className="bg-accent flex size-full items-center justify-center rounded">
-						<span className="text-xs select-none">Default text</span>
+						<span className="text-xs select-none">{translateOpencutText("Default text")}</span>
 					</div>
 				}
 				dragData={{

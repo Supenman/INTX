@@ -1,4 +1,5 @@
 "use client";
+import { translateOpencutText } from "@/lib/opencut/i18n";
 
 import { useEffect, useState } from "react";
 import { Button } from "@/lib/opencut/components/ui/button";
@@ -227,7 +228,7 @@ function SoundEffectsView() {
 		<div className="mt-1 flex h-full flex-col gap-5">
 			<div className="flex items-center gap-3">
 				<Input
-					placeholder="Search sound effects"
+					placeholder={translateOpencutText("Search sound effects")}
 					className="w-full"
 					containerClassName="w-full"
 					value={searchQuery}
@@ -252,12 +253,12 @@ function SoundEffectsView() {
 							checked={showCommercialOnly}
 							onCheckedChange={() => toggleCommercialFilter()}
 						>
-							Show only commercially licensed
+							{translateOpencutText("Show only commercially licensed")}
 						</DropdownMenuCheckboxItem>
 						<div className="text-muted-foreground px-2 py-1.5 text-xs">
 							{showCommercialOnly
-								? "Only showing sounds licensed for commercial use"
-								: "Showing all sounds regardless of license"}
+								? translateOpencutText("Only showing sounds licensed for commercial use")
+								: translateOpencutText("Showing all sounds regardless of license")}
 						</div>
 					</DropdownMenuContent>
 				</DropdownMenu>
@@ -272,11 +273,11 @@ function SoundEffectsView() {
 					<div className="flex flex-col gap-4">
 						{isLoading && !searchQuery && (
 							<div className="text-muted-foreground text-sm">
-								Loading sounds...
+								{translateOpencutText("Loading sounds...")}
 							</div>
 						)}
 						{isSearching && searchQuery && (
-							<div className="text-muted-foreground text-sm">Searching...</div>
+							<div className="text-muted-foreground text-sm">{translateOpencutText("Searching...")}</div>
 						)}
 						{displayedSounds.map((sound) => (
 							<AudioItem
@@ -288,12 +289,12 @@ function SoundEffectsView() {
 						))}
 						{!isLoading && !isSearching && displayedSounds.length === 0 && (
 							<div className="text-muted-foreground text-sm">
-								{searchQuery ? "No sounds found" : "No sounds available"}
+								{searchQuery ? translateOpencutText("No sounds found") : translateOpencutText("No sounds available")}
 							</div>
 						)}
 						{isLoadingMore && (
 							<div className="text-muted-foreground py-4 text-center text-sm">
-								Loading more sounds...
+								{translateOpencutText("Loading more sounds...")}
 							</div>
 						)}
 					</div>
@@ -381,7 +382,7 @@ function SavedSoundsView() {
 		return (
 			<div className="flex h-full items-center justify-center">
 				<div className="text-muted-foreground text-sm">
-					Loading saved sounds...
+					{translateOpencutText("Loading saved sounds...")}
 				</div>
 			</div>
 		);
@@ -405,9 +406,9 @@ function SavedSoundsView() {
 					className="text-muted-foreground size-10"
 				/>
 				<div className="flex flex-col gap-2 text-center">
-					<p className="text-lg font-medium">No saved sounds</p>
+					<p className="text-lg font-medium">{translateOpencutText("No saved sounds")}</p>
 					<p className="text-muted-foreground text-sm text-balance">
-						Click the heart icon on any sound to save it here
+						{translateOpencutText("Click the heart icon on any sound to save it here")}
 					</p>
 				</div>
 			</div>
@@ -433,7 +434,7 @@ function SavedSoundsView() {
 					</DialogTrigger>
 					<DialogContent>
 						<DialogHeader>
-							<DialogTitle>Clear all saved sounds?</DialogTitle>
+							<DialogTitle>{translateOpencutText("Clear all saved sounds?")}</DialogTitle>
 							<DialogDescription>
 								This will permanently remove all {savedSounds.length} saved
 								sounds from your collection. This action cannot be undone.
@@ -453,7 +454,7 @@ function SavedSoundsView() {
 									setShowClearDialog(false);
 								}}
 							>
-								Clear all sounds
+								{translateOpencutText("Clear all sounds")}
 							</Button>
 						</DialogFooter>
 					</DialogContent>
@@ -537,7 +538,7 @@ function AudioItem({ sound, isPlaying, onPlay }: AudioItemProps) {
 					size="icon"
 					className="text-muted-foreground hover:text-foreground w-auto !opacity-100"
 					onClick={handleAddToTimeline}
-					title="Add to timeline"
+					title={translateOpencutText("Add to timeline")}
 				>
 					<HugeiconsIcon icon={PlusSignIcon} />
 				</Button>

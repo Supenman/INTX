@@ -1,3 +1,4 @@
+import { translateOpencutText } from "@/lib/opencut/i18n";
 import { Button } from "@/lib/opencut/components/ui/button";
 import { PanelView } from "@/lib/opencut/components/editor/panels/assets/views/base-panel";
 import {
@@ -239,7 +240,7 @@ export function Captions() {
 
 	return (
 		<PanelView
-			title="Captions"
+			title={translateOpencutText("Captions")}
 			contentClassName="px-0 flex flex-col h-full"
 			actions={
 				<TooltipProvider>
@@ -289,16 +290,16 @@ export function Captions() {
 			>
 				<SectionContent className="flex flex-col gap-4 h-full pt-1">
 					<SectionFields>
-						<SectionField label="Language">
+						<SectionField label={translateOpencutText("Language")}>
 							<Select
 								value={selectedLanguage}
 								onValueChange={(value) => handleLanguageChange({ value })}
 							>
 								<SelectTrigger>
-									<SelectValue placeholder="Select a language" />
+									<SelectValue placeholder={translateOpencutText("Select a language")} />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="auto">Auto detect</SelectItem>
+									<SelectItem value="auto">{translateOpencutText("Auto detect")}</SelectItem>
 									{TRANSCRIPTION_LANGUAGES.map((language) => (
 										<SelectItem key={language.code} value={language.code}>
 											{language.name}

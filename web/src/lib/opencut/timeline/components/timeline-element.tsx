@@ -1,5 +1,5 @@
 "use client";
-
+import { translateOpencutText } from "@/lib/opencut/i18n";
 import { createContext, useContext } from "react";
 import { useEditor } from "@/lib/opencut/editor/use-editor";
 import { useAssetsPanelStore } from "@/lib/opencut/components/editor/panels/assets/assets-panel-store";
@@ -435,7 +435,7 @@ export function TimelineElement({
 							action="duplicate-selected"
 							icon={<HugeiconsIcon icon={Copy01Icon} />}
 						>
-							Duplicate
+							{translateOpencutText("Duplicate")}
 						</ActionMenuItem>
 					)}
 					{canElementHaveAudio(element) && hasAudio && (
@@ -488,13 +488,13 @@ export function TimelineElement({
 									handleRevealInMedia({ event })
 								}
 							>
-								Reveal media
+								{translateOpencutText("Reveal media")}
 							</ContextMenuItem>
 							<ContextMenuItem
 								icon={<HugeiconsIcon icon={Exchange01Icon} />}
 								disabled
 							>
-								Replace media
+								{translateOpencutText("Replace media")}
 							</ContextMenuItem>
 						</>
 					)}
@@ -722,7 +722,7 @@ function KeyframeIndicators({
 						indicatorTime: indicator.time,
 					})
 				}
-				aria-label="Select keyframe"
+				aria-label={translateOpencutText("Select keyframe")}
 			>
 				<HugeiconsIcon
 					icon={KeyframeIcon}
@@ -875,7 +875,7 @@ function ExpandedKeyframeLanes({
 											indicatorTime: kf.time,
 										});
 									}}
-									aria-label="Select keyframe"
+									aria-label={translateOpencutText("Select keyframe")}
 								>
 									<HugeiconsIcon
 										icon={KeyframeIcon}
@@ -1187,7 +1187,7 @@ function CopyMenuItem() {
 			action="copy-selected"
 			icon={<HugeiconsIcon icon={Copy01Icon} />}
 		>
-			Copy
+			{translateOpencutText("Copy")}
 		</ActionMenuItem>
 	);
 }
