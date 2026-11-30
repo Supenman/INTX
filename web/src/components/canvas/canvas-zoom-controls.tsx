@@ -140,7 +140,7 @@ export function CanvasZoomControls({
                 <div ref={drawerRootRef} className="relative">
                     {assetsOpen ? (
                         <div
-                            className="absolute bottom-12 left-0 z-[70] flex h-[min(58dvh,470px)] w-[min(296px,calc(100vw-32px))] flex-col rounded-2xl border p-3 shadow-2xl backdrop-blur-xl"
+                            className="absolute bottom-14 left-0 z-[70] flex h-[min(58dvh,470px)] w-[min(304px,calc(100vw-32px))] flex-col rounded-2xl border p-3.5 shadow-2xl backdrop-blur-xl"
                             style={{
                                 background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`,
                                 borderColor: theme.toolbar.border,
@@ -197,10 +197,10 @@ export function CanvasZoomControls({
                                                 className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
                                             />
                                         </label>
-                                        <div className="thin-scrollbar min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+                                        <div className="thin-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
                                             {canvasImages
                                                 .filter((node) => !canvasKeyword.trim() || (node.title || "").toLowerCase().includes(canvasKeyword.trim().toLowerCase()))
-                                                .map((node) => {
+                                                .map((node, index) => {
                                                     const thumb = previewUrlFor(node.metadata?.storageKey) || (node.metadata?.content && !node.metadata.content.startsWith("image:") ? node.metadata.content : undefined);
                                                     return (
                                                         <button
@@ -216,8 +216,13 @@ export function CanvasZoomControls({
                                                             <div className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg border" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}>
                                                                 {thumb ? <img src={thumb} alt="" className="size-full object-cover" /> : <Images className="size-4 opacity-55" />}
                                                             </div>
-                                                            <span className="min-w-0 flex-1 truncate text-xs font-semibold" style={{ color: theme.node.text }}>
-                                                                {node.title || t("canvas.node.untitled")}
+                                                            <span className="min-w-0 flex-1">
+                                                                <span className="block truncate text-xs font-semibold" style={{ color: theme.node.text }}>
+                                                                    {node.title || t("canvas.node.untitled")}
+                                                                </span>
+                                                                <span className="block truncate text-xs opacity-55" style={{ color: theme.node.muted }}>
+                                                                    #{index + 1}{node.metadata?.naturalWidth && node.metadata?.naturalHeight ? ` · ${node.metadata.naturalWidth}×${node.metadata.naturalHeight}` : ""}
+                                                                </span>
                                                             </span>
                                                             <Focus aria-hidden className="size-3.5 shrink-0 opacity-60" />
                                                         </button>
@@ -333,7 +338,7 @@ export function CanvasZoomControls({
                 <div ref={zoomRootRef} className="relative">
                     {zoomMenuOpen ? (
                         <div
-                            className="absolute bottom-11 left-0 z-[70] flex w-48 flex-col gap-1 rounded-2xl border p-2 shadow-2xl backdrop-blur-xl"
+                            className="absolute bottom-14 left-0 z-[70] flex w-48 flex-col gap-1 rounded-2xl border p-2 shadow-2xl backdrop-blur-xl"
                             data-canvas-no-zoom
                             style={{
                                 background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`,

@@ -474,6 +474,11 @@ function CanvasGrid({ containerRef, viewport, mode, spotlight }: { containerRef:
 
         const handlePointerMove = (event: PointerEvent) => {
             if (event.pointerType === "touch") return;
+            const target = event.target instanceof Element ? event.target : null;
+            if (target?.closest("[data-canvas-no-zoom]")) {
+                hideSpotlight();
+                return;
+            }
             pendingClientX = event.clientX;
             pendingClientY = event.clientY;
             if (rafId === null) rafId = window.requestAnimationFrame(flush);

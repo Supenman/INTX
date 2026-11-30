@@ -306,7 +306,7 @@ export function CanvasToolbar({
             {/* Tool Mode Popover (Move V / Hand H) */}
             {toolMenuOpen ? (
                 <div
-                    className="pointer-events-auto absolute bottom-[62px] z-30 w-44 -translate-x-1/2 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl"
+                    className="pointer-events-auto absolute bottom-18 z-30 w-44 -translate-x-1/2 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl"
                     style={{ left: toolMenuX || "50%", background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`, borderColor: theme.toolbar.border, color: theme.toolbar.item }}
                     role="dialog"
                     aria-label={t("canvas.toolbar.toolMode")}
@@ -343,7 +343,7 @@ export function CanvasToolbar({
             {/* Canvas Appearance Popover */}
             {appearanceOpen ? (
                 <div
-                    className="pointer-events-auto absolute bottom-[62px] z-30 w-72 -translate-x-1/2 rounded-2xl border p-3.5 shadow-2xl backdrop-blur-xl"
+                    className="pointer-events-auto absolute bottom-18 z-30 w-72 -translate-x-1/2 rounded-2xl border p-3.5 shadow-2xl backdrop-blur-xl"
                     style={{ left: panelX || "50%", background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`, borderColor: theme.toolbar.border, color: theme.node.text }}
                     onKeyDown={(event) => {
                         if (event.key !== "Escape") return;
@@ -449,7 +449,7 @@ export function CanvasToolbar({
             {/* Extensions Popover */}
             {extensionsOpen && extensionDefs.length ? (
                 <div
-                    className="thin-scrollbar pointer-events-auto absolute bottom-[62px] z-30 max-h-[50vh] w-56 -translate-x-1/2 overflow-y-auto rounded-2xl border p-2 shadow-2xl backdrop-blur-xl"
+                    className="thin-scrollbar pointer-events-auto absolute bottom-18 z-30 max-h-[50vh] w-56 -translate-x-1/2 overflow-y-auto rounded-2xl border p-2 shadow-2xl backdrop-blur-xl"
                     style={{ left: extPanelX || "50%", background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`, borderColor: theme.toolbar.border, color: theme.toolbar.item }}
                 >
                     <div className="px-2 pb-1.5 text-[length:var(--fs-label)] font-medium opacity-55">{t("canvas.toolbar.extensions")}</div>

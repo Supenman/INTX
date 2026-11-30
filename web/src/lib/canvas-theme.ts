@@ -32,7 +32,7 @@ export const canvasThemes = {
         },
         toolbar: {
             panel: "rgba(255,255,255,.94)",
-            border: "rgba(17,24,39,.10)",
+            border: "rgba(17,24,39,.13)",
             item: "#4b5563",
             itemHover: "rgba(17,24,39,.06)",
             activeBg: "rgba(17,24,39,.10)",
@@ -63,8 +63,8 @@ export const canvasThemes = {
             hoverShadow: "0 10px 26px rgba(0,0,0,.46)",
         },
         toolbar: {
-            panel: "rgba(20,20,20,.97)",
-            border: "rgba(255,255,255,.10)",
+            panel: "rgba(28,28,31,.96)",
+            border: "rgba(255,255,255,.14)",
             item: "#d4d4d4",
             itemHover: "rgba(255,255,255,.07)",
             activeBg: "rgba(255,255,255,.10)",

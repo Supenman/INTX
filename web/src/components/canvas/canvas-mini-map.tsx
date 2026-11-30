@@ -96,7 +96,7 @@ export function Minimap({ nodes, selectedNodeIds, viewport, viewportSize, onView
     };
 
     return (
-        <div className="absolute bottom-16 left-4 z-50 overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl" style={{ width, height, background: `color-mix(in srgb, ${theme.toolbar.panel} 90%, transparent)`, borderColor: theme.toolbar.border }} data-canvas-no-zoom onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+        <div className="absolute bottom-18 left-4 z-50 overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl" style={{ width, height, background: `color-mix(in srgb, ${theme.toolbar.panel} 90%, transparent)`, borderColor: theme.toolbar.border }} data-canvas-no-zoom onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
             <div
                 ref={containerRef}
                 className="relative h-full w-full touch-none cursor-crosshair"
