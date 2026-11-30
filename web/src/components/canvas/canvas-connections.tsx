@@ -192,7 +192,28 @@ export function ActiveConnectionPath({ node, handle, mouseWorld, target }: { nod
 
     const snapPortX = handle.handleType === "source" ? snappedEndX : snappedStartX;
     const snapPortY = handle.handleType === "source" ? snappedEndY : snappedStartY;
-    return <g style={{ pointerEvents: "none" }}>{target ? <path d={pathD} stroke={theme.node.activeStroke} strokeWidth={7} vectorEffect="non-scaling-stroke" strokeOpacity={0.18} fill="none" strokeLinecap="round" /> : null}<path d={pathD} stroke={theme.node.activeStroke} strokeWidth={target ? 2.8 : 1.8} vectorEffect="non-scaling-stroke" fill="none" strokeDasharray={target ? undefined : "6 6"} className={target ? "motion-safe:transition-[stroke-width] motion-safe:duration-150" : "canvas-connection-flow motion-safe:transition-[stroke-width] motion-safe:duration-150"} />{target ? <circle cx={snapPortX} cy={snapPortY} r={6} fill={theme.node.activeStroke} fillOpacity={0.22} stroke={theme.node.activeStroke} strokeWidth={2} vectorEffect="non-scaling-stroke" /> : null}</g>;
+    const beamGradId = "canvas-connect-beam-grad";
+    return (
+        <g style={{ pointerEvents: "none" }}>
+            {target ? (
+                <>
+                    <defs>
+                        <linearGradient id={beamGradId} gradientUnits="userSpaceOnUse" x1={snappedStartX} y1={snappedStartY} x2={snappedEndX} y2={snappedEndY}>
+                            <stop offset="0%" stopColor="var(--canvas-connect-beam)" stopOpacity={0.5} />
+                            <stop offset="50%" stopColor="var(--canvas-connect-beam-core)" stopOpacity={1} />
+                            <stop offset="100%" stopColor="var(--canvas-connect-beam)" stopOpacity={0.9} />
+                        </linearGradient>
+                    </defs>
+                    <path d={pathD} stroke="var(--canvas-connect-beam)" strokeWidth={12} vectorEffect="non-scaling-stroke" strokeOpacity={0.18} fill="none" strokeLinecap="round" />
+                    <path d={pathD} stroke="var(--canvas-connect-beam)" strokeWidth={5.5} vectorEffect="non-scaling-stroke" strokeOpacity={0.42} fill="none" strokeLinecap="round" />
+                    <path d={pathD} stroke={`url(#${beamGradId})`} strokeWidth={2.2} vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round" />
+                    <circle cx={snapPortX} cy={snapPortY} r={6.5} fill="var(--canvas-connect-beam)" fillOpacity={0.24} stroke="var(--canvas-connect-beam-core)" strokeWidth={1.75} vectorEffect="non-scaling-stroke" />
+                </>
+            ) : (
+                <path d={pathD} stroke={theme.node.activeStroke} strokeWidth={1.8} vectorEffect="non-scaling-stroke" fill="none" strokeDasharray="6 6" className="canvas-connection-flow motion-safe:transition-[stroke-width] motion-safe:duration-150" />
+            )}
+        </g>
+    );
 }
 
 /** 拖动吸附引导线。X、Y 同时吸附时补一个实心点，比两条虚线交叉更明确地表示「已经对上了」。 */

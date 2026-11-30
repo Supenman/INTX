@@ -24,6 +24,7 @@ type CanvasNodeProps = {
     scale: number;
     isSelected: boolean;
     isDragging?: boolean;
+    suppressDecorations?: boolean;
     isRelated: boolean;
     isFocusRelated: boolean;
     isConnectionTarget: boolean;
@@ -72,6 +73,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     scale,
     isSelected,
     isDragging = false,
+    suppressDecorations = false,
     isRelated,
     isFocusRelated,
     isConnectionTarget,
@@ -369,7 +371,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                             {TitleIcon ? <TitleIcon aria-hidden className="size-3.5 shrink-0" /> : null}
                             {!TitleIcon && definition?.icon ? <span aria-hidden className="grid size-3.5 shrink-0 place-items-center [&_svg]:size-3.5">{definition.icon}</span> : null}
                             <span className={expandedTitle ? "min-w-0 flex-1 whitespace-normal wrap-break-word" : "min-w-0 flex-1 truncate"}>{data.title || t("canvas.node.untitled")}</span>
-                            <Pencil aria-hidden className={`canvas-node-title-edit-icon size-3 shrink-0 group-focus-visible/title:opacity-100 group-hover/title:opacity-100 ${isSelected ? "opacity-60" : "opacity-0"}`} />
+                            <Pencil aria-hidden className={`canvas-node-title-edit-icon size-3 shrink-0 ${suppressDecorations ? "opacity-0" : `group-focus-visible/title:opacity-100 group-hover/title:opacity-100 ${isSelected ? "opacity-60" : "opacity-0"}`}`} />
                         </button>
                     )}
                 </div>

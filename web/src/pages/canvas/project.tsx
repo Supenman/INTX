@@ -2460,6 +2460,7 @@ function InfiniteCanvasPage() {
                     viewport={viewport}
                     tool={canvasTool}
                     backgroundMode={backgroundMode}
+                    gridSpotlight={gridSpotlight && !selectionBox}
                     onViewportChange={(next) => {
                         if (focusAnimRef.current) {
                             cancelAnimationFrame(focusAnimRef.current);
@@ -2490,7 +2491,7 @@ function InfiniteCanvasPage() {
                                 connection={connection}
                                 from={from}
                                 to={to}
-                                active={selectedConnectionId === connection.id || relatedHighlight.connectionIds.has(connection.id)}
+                                active={selectedConnectionId === connection.id || (!selectionBox && relatedHighlight.connectionIds.has(connection.id))}
                                 flowing={to.metadata?.status === "loading"}
                                 scale={viewport.k}
                                 screenToCanvas={screenToCanvas}
@@ -2515,7 +2516,8 @@ function InfiniteCanvasPage() {
                             scale={viewport.k}
                             isSelected={selectedNodeIds.has(node.id)}
                             isDragging={isNodeDragging && dragRef.current.movedIds.has(node.id)}
-                            isRelated={relatedHighlight.nodeIds.has(node.id)}
+                            isRelated={!selectionBox && relatedHighlight.nodeIds.has(node.id)}
+                            suppressDecorations={Boolean(selectionBox)}
                             isFocusRelated={activeNodeId === node.id}
                             isConnectionTarget={connectionTargetNodeId === node.id}
                             justConnectedSide={recentConnection?.nodeId === node.id ? recentConnection.side : undefined}
@@ -2566,7 +2568,7 @@ function InfiniteCanvasPage() {
                                 height: Math.abs(selectionBox.currentWorldY - selectionBox.startWorldY),
                             }}
                         >
-                            <rect width="100%" height="100%" fill={theme.canvas.selectionFill} stroke={theme.canvas.selectionStroke} strokeOpacity={0.55} strokeWidth={1 / viewport.k} strokeDasharray={`${6 / viewport.k} ${4 / viewport.k}`} />
+                            <rect width="100%" height="100%" fill="transparent" stroke={theme.canvas.selectionStroke} strokeOpacity={0.65} strokeWidth={1 / viewport.k} strokeDasharray={`${4 / viewport.k} ${3 / viewport.k}`} />
                         </svg>
                     ) : null}
                 </InfiniteCanvas>
