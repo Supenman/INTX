@@ -5,7 +5,7 @@ import type { CanvasNodeData } from "@/types/canvas";
 import i18n from "@/i18n";
 
 export type ImageNodeActionToolId = "copyPrompt" | "reversePrompt" | "replace" | "resize" | "maskEdit" | "crop" | "split" | "upscale" | "superResolve" | "angle" | "preset" | "view";
-export type ImageQuickToolId = "info" | "duplicate" | "delete" | "saveAsset" | "download" | ImageNodeActionToolId;
+export type ImageQuickToolId = "saveAsset" | "download" | ImageNodeActionToolId;
 
 export type ImageToolHandlers = {
     onUpload: (node: CanvasNodeData) => void;
@@ -39,12 +39,9 @@ export type ImageQuickToolsConfig = {
 
 export const IMAGE_QUICK_TOOLS_STORAGE_KEY = "canvas-image-quick-tools-v8";
 
-const defaultBaseToolIds: ImageQuickToolId[] = ["info", "duplicate", "delete", "saveAsset", "download"];
+const defaultBaseToolIds: ImageQuickToolId[] = ["saveAsset", "download"];
 
 export function toImageQuickToolId(id: string): ImageQuickToolId {
-    if (id === "node-info") return "info";
-    if (id === "node-duplicate") return "duplicate";
-    if (id === "node-delete") return "delete";
     return id as ImageQuickToolId;
 }
 

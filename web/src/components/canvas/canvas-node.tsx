@@ -360,9 +360,9 @@ export const CanvasNode = React.memo(function CanvasNode({
             )}
 
             <div
-                className="canvas-node-frame relative h-full w-full overflow-visible rounded-[var(--r-lg)] border motion-safe:transition-[border-color,box-shadow] motion-safe:duration-150"
+                className={`canvas-node-frame relative h-full w-full overflow-visible rounded-[var(--r-lg)] border motion-safe:transition-[border-color,box-shadow] motion-safe:duration-150 ${isGroup ? "backdrop-blur-md" : ""}`}
                 style={{
-                    background: isGroup ? "transparent" : hasImageContent || hasVideoContent || transparentBg ? "transparent" : theme.node.fill,
+                    background: isGroup ? `color-mix(in srgb, ${theme.node.panel} 44%, transparent)` : hasImageContent || hasVideoContent || transparentBg ? "transparent" : theme.node.fill,
                     // 静止/媒体节点用透明描边占位：选中时只换颜色不换宽度，避免边界跳动。
                     borderColor: isGroup ? (isGroupDropTarget ? selectionBlue : isActive ? theme.node.activeStroke : theme.node.stroke) : hasImageContent ? imageBorderColor : isActive ? theme.node.activeStroke : isRelated ? theme.node.muted : transparentBg || (hasTitleIcon && !hovered) ? "transparent" : theme.node.stroke,
                     borderStyle: isGroup ? "dashed" : "solid",

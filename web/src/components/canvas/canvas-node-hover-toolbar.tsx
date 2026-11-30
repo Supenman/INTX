@@ -280,17 +280,23 @@ export function CanvasNodeHoverToolbar({
         ...(isAudio ? [{ id: "uploadAudio", title: t(hasAudio ? "canvas.nodeToolbar.replaceAudio" : "canvas.nodeToolbar.uploadAudio"), label: t(hasAudio ? "canvas.nodeToolbar.replaceAudio" : "canvas.nodeToolbar.uploadAudio"), icon: <Music2 className="size-4" />, onClick: () => onUpload(node) }] : []),
         ...(hasImage ? imageTools.map((tool) => ({ id: tool.id, title: tool.title, label: tool.label, icon: tool.icon, active: tool.active, onClick: tool.onClick })) : []),
     ];
+    // 信息 / 复制 / 删除走右键菜单与快捷键（Ctrl+D / Delete），不占单节点悬浮栏黄金空间。
+    void baseToolbarTools;
     const toolbarTools = hasImage
-        ? [...baseToolbarTools, ...nodeToolbarTools].filter((tool) => quickImageToolIdSet.has(toImageQuickToolId(tool.id)))
-        : [...baseToolbarTools, ...nodeToolbarTools, ...extraTools];
-    const UTILITY_IDS = new Set(["saveAsset", "download", "node-info", "node-duplicate"]);
+        ? nodeToolbarTools.filter((tool) => quickImageToolIdSet.has(toImageQuickToolId(tool.id)))
+        : [...nodeToolbarTools, ...extraTools];
+    const UTILITY_IDS = new Set(["saveAsset", "download"]);
     const primaryToolbarTools = toolbarTools.filter((tool) => !tool.danger && !UTILITY_IDS.has(tool.id));
     const utilityToolbarTools = toolbarTools.filter((tool) => !tool.danger && UTILITY_IDS.has(tool.id));
     const dangerToolbarTools = toolbarTools.filter((tool) => Boolean(tool.danger));
+    const showNodeSettings = isBuiltinNodeType(node.type) && node.type !== CanvasNodeType.Group && !getNodeDefinition(node.type)?.hidePanel;
     const showVersionsButton = (hasImage || hasVideo || hasAudio) && hasCompareCandidates(node);
-    const selectableImageToolbarTools = [...baseToolbarTools, ...nodeToolbarTools]
+    const selectableImageToolbarTools = nodeToolbarTools
         .filter((tool) => tool.id !== "retry")
         .map((tool) => ({ ...tool, id: toImageQuickToolId(tool.id) })) as ImageToolbarSettingsTool[];
+    if (!showNodeSettings && primaryToolbarTools.length === 0 && utilityToolbarTools.length === 0 && dangerToolbarTools.length === 0 && !showVersionsButton && !hasImage) {
+        return null;
+    }
 
     const closeImageToolSettings = () => {
         setImageToolSettingsOpen(false);
@@ -335,7 +341,7 @@ export function CanvasNodeHoverToolbar({
                     if (!event.currentTarget.contains(event.relatedTarget)) onLeave(node.id);
                 }}
             >
-                {isBuiltinNodeType(node.type) && node.type !== CanvasNodeType.Group && !getNodeDefinition(node.type)?.hidePanel && (
+                {showNodeSettings && (
                     <ToolbarAction
                         id="node-settings"
                         title={t("canvas.promptPanel.nodeSettings")}
