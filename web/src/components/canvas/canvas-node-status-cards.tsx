@@ -60,6 +60,7 @@ export function CanvasNodeLoadingCard({ node, theme }: { node: CanvasNodeData; t
                     <div className="pointer-events-none absolute inset-0" style={{ background: `linear-gradient(to bottom, color-mix(in srgb, ${theme.canvas.background} 72%, transparent), color-mix(in srgb, ${theme.canvas.background} 28%, transparent) 48%, color-mix(in srgb, ${theme.canvas.background} 82%, transparent))` }} />
                 </>
             ) : null}
+            <div aria-hidden className="canvas-node-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2" />
             <div className="relative z-10 flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2 text-xs font-medium">
                     <LoaderCircle aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" style={{ color: theme.node.activeStroke }} />
@@ -85,9 +86,11 @@ export function CanvasNodeLoadingCard({ node, theme }: { node: CanvasNodeData; t
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: theme.node.stroke }}>
                     <div
-                        className="h-full rounded-full transition-[width] duration-700 ease-out"
+                        className="relative h-full overflow-hidden rounded-full transition-[width] duration-700 ease-out"
                         style={{ width: `${progress}%`, background: theme.node.activeStroke }}
-                    />
+                    >
+                        <div aria-hidden className="canvas-progress-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2" />
+                    </div>
                 </div>
             </div>
         </div>

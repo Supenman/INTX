@@ -67,7 +67,7 @@ export function ConnectionCreateMenu({
     return (
         <div
             ref={menuRef}
-            className="absolute z-[120] max-h-[calc(100%-16px)] w-60 max-w-[calc(100%-16px)] overflow-y-auto rounded-2xl border p-2 shadow-2xl backdrop-blur"
+            className="canvas-pop-in absolute z-[120] max-h-[calc(100%-16px)] w-60 max-w-[calc(100%-16px)] overflow-y-auto rounded-2xl border p-2 shadow-2xl backdrop-blur"
             data-connection-create-menu
             role="dialog"
             tabIndex={-1}
@@ -234,7 +234,7 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
             role="dialog"
             aria-label={t("canvas.toolbar.addNode")}
             tabIndex={-1}
-            className="thin-scrollbar absolute z-[90] w-60 max-w-[calc(100%-1rem)] overflow-y-auto rounded-2xl border p-2 shadow-2xl backdrop-blur-xl outline-none"
+            className="canvas-pop-in thin-scrollbar absolute z-[90] w-60 max-w-[calc(100%-1rem)] overflow-y-auto rounded-2xl border p-2 shadow-2xl backdrop-blur-xl outline-none"
             data-canvas-no-zoom
             style={{
                 left: `clamp(8px, ${position.x}px, calc(100% - 248px))`,

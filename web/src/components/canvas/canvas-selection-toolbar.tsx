@@ -164,7 +164,7 @@ export function CanvasSelectionToolbar({
                 <div
                     ref={toolbarRef}
                     data-canvas-no-zoom
-                    className="absolute z-[70] flex h-11 -translate-x-1/2 -translate-y-full items-center overflow-visible rounded-2xl border px-1.5 text-sm shadow-lg backdrop-blur-md"
+                    className="canvas-pop-in absolute z-[70] flex h-11 -translate-x-1/2 -translate-y-full items-center overflow-visible rounded-2xl border px-1.5 text-sm shadow-lg backdrop-blur-md"
                     style={{ left: left + width / 2, top: top - 8, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text, "--selection-toolbar-hover": theme.toolbar.itemHover, "--selection-toolbar-active": theme.toolbar.activeBg } as CSSProperties}
                     onMouseDown={(event) => event.stopPropagation()}
                     onPointerDown={(event) => event.stopPropagation()}
@@ -194,7 +194,7 @@ export function CanvasSelectionToolbar({
                         {alignMenuOpen ? (
                             <div
                                 data-canvas-no-zoom
-                                className="absolute left-0 top-full z-[80] mt-2 w-[236px] space-y-2.5 rounded-2xl border p-2.5 shadow-xl backdrop-blur-xl"
+                                className="canvas-pop-in absolute left-0 top-full z-[80] mt-2 w-[236px] space-y-2.5 rounded-2xl border p-2.5 shadow-xl backdrop-blur-xl"
                                 style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
                                 onMouseDown={(event) => event.stopPropagation()}
                                 onPointerDown={(event) => event.stopPropagation()}

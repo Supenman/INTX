@@ -723,6 +723,22 @@ function InfiniteCanvasPage() {
         }
     }, []);
 
+    const [recentConnection, setRecentConnection] = useState<{ connectionId: string; fromNodeId: string; toNodeId: string } | null>(null);
+    const recentConnectionTimerRef = useRef<number | null>(null);
+
+    useEffect(() => () => {
+        if (recentConnectionTimerRef.current !== null) window.clearTimeout(recentConnectionTimerRef.current);
+    }, []);
+
+    const triggerConnectionFeedback = useCallback((connectionId: string, fromNodeId: string, toNodeId: string) => {
+        if (recentConnectionTimerRef.current !== null) window.clearTimeout(recentConnectionTimerRef.current);
+        setRecentConnection({ connectionId, fromNodeId, toNodeId });
+        recentConnectionTimerRef.current = window.setTimeout(() => {
+            recentConnectionTimerRef.current = null;
+            setRecentConnection(null);
+        }, 520);
+    }, []);
+
     const connectNodes = useCallback(
         (current: ConnectionHandle, targetNodeId: string) => {
             if (current.nodeId === targetNodeId) return;
@@ -731,11 +747,17 @@ function InfiniteCanvasPage() {
             if (!connection) return warnConnectionRejected(targetNodeId, nodesRef.current, message.warning);
             const { fromNodeId, toNodeId } = connection;
             const reconnectingId = reconnectingConnectionIdRef.current;
-            if (reconnectingId) { setConnections((prev) => reconnectCanvasConnection(prev, reconnectingId, fromNodeId, toNodeId)); }
-            else if (!connectionsRef.current.some((conn) => conn.fromNodeId === fromNodeId && conn.toNodeId === toNodeId)) { setConnections((prev) => [...prev, { id: `conn-${Date.now()}`, fromNodeId, toNodeId }]); }
+            if (reconnectingId) {
+                setConnections((prev) => reconnectCanvasConnection(prev, reconnectingId, fromNodeId, toNodeId));
+                triggerConnectionFeedback(reconnectingId, fromNodeId, toNodeId);
+            } else if (!connectionsRef.current.some((conn) => conn.fromNodeId === fromNodeId && conn.toNodeId === toNodeId)) {
+                const newConnectionId = `conn-${Date.now()}`;
+                setConnections((prev) => [...prev, { id: newConnectionId, fromNodeId, toNodeId }]);
+                triggerConnectionFeedback(newConnectionId, fromNodeId, toNodeId);
+            }
             setContextMenu(null);
         },
-        [message, t],
+        [message, t, triggerConnectionFeedback],
     );
 
     const createDraftNode = useCallback((type: CanvasNodeTypeId, position: Position) => {
@@ -2461,6 +2483,8 @@ function InfiniteCanvasPage() {
                                 from={from}
                                 to={to}
                                 active={selectedConnectionId === connection.id || relatedHighlight.connectionIds.has(connection.id)}
+                                flowing={to.metadata?.status === "loading"}
+                                justConnected={recentConnection?.connectionId === connection.id}
                                 scale={viewport.k}
                                 screenToCanvas={screenToCanvas}
                                 onReconnectStart={(event, endpoint) => { if (event.button !== 0) return; reconnectingConnectionIdRef.current = connection.id; setReconnectingConnectionId(connection.id); handleConnectStart(event, endpoint === "end" ? connection.fromNodeId : connection.toNodeId, endpoint === "end" ? "source" : "target"); }}
@@ -2487,6 +2511,7 @@ function InfiniteCanvasPage() {
                             isRelated={relatedHighlight.nodeIds.has(node.id)}
                             isFocusRelated={activeNodeId === node.id}
                             isConnectionTarget={connectionTargetNodeId === node.id}
+                            justConnected={recentConnection?.fromNodeId === node.id || recentConnection?.toNodeId === node.id}
                             isConnecting={connectingParams?.nodeId === node.id}
                             connectingHandleType={connectingParams?.handleType}
                             referenceSelectionState={!referencePickerNodeId ? undefined : node.id === referencePickerNodeId ? "target" : referenceConnectedNodeIds.has(node.id) || !isCanvasReferenceNode(node, nodes) ? "disabled" : "available"}

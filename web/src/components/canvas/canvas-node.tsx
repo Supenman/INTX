@@ -27,6 +27,7 @@ type CanvasNodeProps = {
     isRelated: boolean;
     isFocusRelated: boolean;
     isConnectionTarget: boolean;
+    justConnected?: boolean;
     isConnecting: boolean;
     connectingHandleType?: "source" | "target";
     referenceSelectionState?: "target" | "disabled" | "available";
@@ -74,6 +75,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     isRelated,
     isFocusRelated,
     isConnectionTarget,
+    justConnected = false,
     isConnecting,
     connectingHandleType,
     referenceSelectionState,
@@ -289,9 +291,23 @@ export const CanvasNode = React.memo(function CanvasNode({
 
     useEffect(() => () => handleResizeUp(), [handleResizeUp]);
 
+    const currentStatus = data.metadata?.status || "idle";
+    const prevStatusRef = useRef(currentStatus);
+    const [justCompleted, setJustCompleted] = useState(false);
+
+    useEffect(() => {
+        const prev = prevStatusRef.current;
+        prevStatusRef.current = currentStatus;
+        if (prev === "loading" && currentStatus !== "loading" && currentStatus !== "error") {
+            setJustCompleted(true);
+            const timer = window.setTimeout(() => setJustCompleted(false), 680);
+            return () => window.clearTimeout(timer);
+        }
+    }, [currentStatus]);
+
     return (
         <div
-            data-node-id={data.id} data-node-status={data.metadata?.status || "idle"} data-resizing={resizeRef.current.isResizing ? "true" : undefined} data-resize-label={`${Math.round(data.width)} × ${Math.round(data.height)}`} role="group" aria-label={data.title || t("canvas.node.untitled")} tabIndex={-1}
+            data-node-id={data.id} data-node-status={currentStatus} data-connection-target={isConnectionTarget ? "true" : undefined} data-just-connected={justConnected ? "true" : undefined} data-just-completed={justCompleted ? "true" : undefined} data-resizing={resizeRef.current.isResizing ? "true" : undefined} data-resize-label={`${Math.round(data.width)} × ${Math.round(data.height)}`} role="group" aria-label={data.title || t("canvas.node.untitled")} tabIndex={-1}
             className={`node-element group/node absolute flex select-none flex-col transition-shadow duration-200 ${isGroup ? "z-[5]" : isSelected ? "z-50" : "z-10"} ${isDragging ? "cursor-grabbing" : referenceSelectionState === "available" ? "cursor-pointer" : referenceSelectionState ? "cursor-not-allowed" : ""}`}
             style={{
                 transform: `translate3d(${data.position.x}px, ${data.position.y}px, 0)`,
@@ -360,7 +376,7 @@ export const CanvasNode = React.memo(function CanvasNode({
             )}
 
             <div
-                className={`canvas-node-frame relative h-full w-full overflow-visible rounded-[var(--r-lg)] border motion-safe:transition-[border-color,box-shadow] motion-safe:duration-150 ${isGroup ? "backdrop-blur-md" : ""}`}
+                className={`canvas-node-frame relative h-full w-full overflow-visible rounded-[var(--r-lg)] border motion-safe:transition-[border-color,box-shadow,transform] motion-safe:duration-150 ${isGroup ? "backdrop-blur-md" : ""}`}
                 style={{
                     background: isGroup ? `color-mix(in srgb, ${theme.node.panel} 44%, transparent)` : hasImageContent || hasVideoContent || transparentBg ? "transparent" : theme.node.fill,
                     // 静止/媒体节点用透明描边占位：选中时只换颜色不换宽度，避免边界跳动。

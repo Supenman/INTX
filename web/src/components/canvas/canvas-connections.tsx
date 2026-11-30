@@ -20,6 +20,8 @@ export const ConnectionPath = React.memo(function ConnectionPath({
     from,
     to,
     active,
+    flowing = false,
+    justConnected = false,
     scale = 1,
     screenToCanvas,
     onSelect,
@@ -31,6 +33,8 @@ export const ConnectionPath = React.memo(function ConnectionPath({
     from: CanvasNodeData;
     to: CanvasNodeData;
     active: boolean;
+    flowing?: boolean;
+    justConnected?: boolean;
     scale?: number;
     screenToCanvas?: (clientX: number, clientY: number) => Position;
     onSelect: () => void;
@@ -52,7 +56,7 @@ export const ConnectionPath = React.memo(function ConnectionPath({
     const curve = getConnectionCurve(startX, startY, endX, endY);
     const pathD = formatConnectionCurvePath(curve);
 
-    const highlighted = active || hovered;
+    const highlighted = active || hovered || flowing;
     const strokeColor = scissorsHovered ? CUT_DANGER_COLOR : highlighted ? theme.node.activeStroke : theme.node.muted;
     const safeScale = Math.max(scale, 0.15);
 
@@ -117,6 +121,7 @@ export const ConnectionPath = React.memo(function ConnectionPath({
                 style={{ pointerEvents: "none" }}
             />
             {highlighted ? <path className="canvas-connection-halo" d={pathD} stroke={scissorsHovered ? CUT_DANGER_COLOR : theme.node.activeStroke} strokeWidth={active ? 7 : 5} vectorEffect="non-scaling-stroke" strokeOpacity={active || scissorsHovered ? 0.18 : 0.12} fill="none" strokeLinecap="round" style={{ pointerEvents: "none" }} /> : null}
+            {justConnected ? <path className="canvas-connection-born" d={pathD} stroke={theme.node.activeStroke} vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round" style={{ pointerEvents: "none" }} /> : null}
             {highlighted ? <path className="canvas-connection-flow" d={pathD} stroke={scissorsHovered ? CUT_DANGER_COLOR : theme.node.activeStroke} strokeWidth={active ? 2.4 : 2} vectorEffect="non-scaling-stroke" strokeOpacity={active ? 0.92 : 0.72} strokeDasharray="10 18" fill="none" strokeLinecap="round" style={{ pointerEvents: "none" }} /> : null}
             <circle cx={startX} cy={startY} r={highlighted ? 3.5 : 2} fill={strokeColor} fillOpacity={highlighted ? 0.9 : 0.56} vectorEffect="non-scaling-stroke" style={{ pointerEvents: "none" }} />
             <circle cx={endX} cy={endY} r={highlighted ? 3.5 : 2} fill={strokeColor} fillOpacity={highlighted ? 0.9 : 0.56} vectorEffect="non-scaling-stroke" style={{ pointerEvents: "none" }} />
@@ -190,7 +195,7 @@ export function ActiveConnectionPath({ node, handle, mouseWorld, target }: { nod
 
     const snapPortX = handle.handleType === "source" ? snappedEndX : snappedStartX;
     const snapPortY = handle.handleType === "source" ? snappedEndY : snappedStartY;
-    return <g style={{ pointerEvents: "none" }}>{target ? <path d={pathD} stroke={theme.node.activeStroke} strokeWidth={7} vectorEffect="non-scaling-stroke" strokeOpacity={0.18} fill="none" strokeLinecap="round" /> : null}<path d={pathD} stroke={theme.node.activeStroke} strokeWidth={target ? 2.8 : 1.8} vectorEffect="non-scaling-stroke" fill="none" strokeDasharray={target ? undefined : "6 6"} className={target ? "motion-safe:transition-[stroke-width] motion-safe:duration-150" : "canvas-connection-flow motion-safe:transition-[stroke-width] motion-safe:duration-150"} />{target ? <circle cx={snapPortX} cy={snapPortY} r={6} fill={theme.node.activeStroke} fillOpacity={0.22} stroke={theme.node.activeStroke} strokeWidth={2} vectorEffect="non-scaling-stroke" /> : null}</g>;
+    return <g style={{ pointerEvents: "none" }}>{target ? <path d={pathD} stroke={theme.node.activeStroke} strokeWidth={7} vectorEffect="non-scaling-stroke" strokeOpacity={0.18} fill="none" strokeLinecap="round" /> : null}<path d={pathD} stroke={theme.node.activeStroke} strokeWidth={target ? 2.8 : 1.8} vectorEffect="non-scaling-stroke" fill="none" strokeDasharray={target ? undefined : "6 6"} className={target ? "motion-safe:transition-[stroke-width] motion-safe:duration-150" : "canvas-connection-flow motion-safe:transition-[stroke-width] motion-safe:duration-150"} />{target ? <><circle className="canvas-port-snap-ring" cx={snapPortX} cy={snapPortY} r={8} fill="none" stroke={theme.node.activeStroke} strokeWidth={1.75} vectorEffect="non-scaling-stroke" /><circle cx={snapPortX} cy={snapPortY} r={6} fill={theme.node.activeStroke} fillOpacity={0.22} stroke={theme.node.activeStroke} strokeWidth={2} vectorEffect="non-scaling-stroke" /></> : null}</g>;
 }
 
 /** 拖动吸附引导线。X、Y 同时吸附时补一个实心点，比两条虚线交叉更明确地表示「已经对上了」。 */

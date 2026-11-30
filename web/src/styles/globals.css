@@ -706,15 +706,149 @@
   animation: canvas-node-loading-pulse 1.8s ease-in-out infinite;
 }
 
+/* 生成中卡片内部的斜向微光扫过与进度条流光（纯 transform 合成层） */
+@keyframes canvas-node-shimmer {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  }
+  100% {
+    transform: translate3d(220%, 0, 0) skewX(-18deg);
+  }
+}
+
+.canvas-node-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--node-accent) 9%, transparent) 45%,
+    color-mix(in srgb, var(--node-accent) 16%, transparent) 50%,
+    color-mix(in srgb, var(--node-accent) 9%, transparent) 55%,
+    transparent 100%
+  );
+  animation: canvas-node-shimmer 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.canvas-progress-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--background) 38%, transparent) 50%,
+    transparent 100%
+  );
+  animation: canvas-node-shimmer 1.6s linear infinite;
+  will-change: transform;
+}
+
+/* 生成完成瞬间的微光定格提示 */
+@keyframes canvas-node-complete-flash {
+  0% {
+    transform: scale(1.014);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--node-accent) 92%, transparent), 0 0 28px color-mix(in srgb, var(--node-accent) 36%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.node-element[data-just-completed="true"] .canvas-node-frame {
+  animation: canvas-node-complete-flash 650ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+/* 拖线靠近目标节点时的磁吸承接感 */
+.node-element[data-connection-target="true"] .canvas-node-frame {
+  transform: scale(1.012);
+}
+
+/* 连线成功瞬间的接入轻弹反馈 */
+@keyframes canvas-node-connect-pop {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--node-accent) 70%, transparent);
+  }
+  40% {
+    transform: scale(1.016);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--node-accent) 42%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+.node-element[data-just-connected="true"] .canvas-node-frame {
+  animation: canvas-node-connect-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+/* 拖线磁吸目标端口时的呼吸扩散环 */
+@keyframes canvas-port-snap-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.canvas-port-snap-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: canvas-port-snap-ring 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* 新连线建立瞬间的闪光脉冲 */
+@keyframes canvas-connection-born {
+  0% {
+    stroke-opacity: 0.95;
+    stroke-width: 7;
+  }
+  100% {
+    stroke-opacity: 0;
+    stroke-width: 14;
+  }
+}
+
+.canvas-connection-born {
+  animation: canvas-connection-born 420ms cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+}
+
+/* 悬浮工具栏与菜单的轻弹入场（仅操作 opacity 与独立 scale，避免干扰 translate 居中定位） */
+@keyframes canvas-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.canvas-pop-in {
+  animation: canvas-pop-in 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .canvas-connection-flow,
-  .node-element[data-node-status="loading"] .canvas-node-frame {
+  .canvas-node-shimmer,
+  .canvas-progress-sheen,
+  .canvas-port-snap-ring,
+  .canvas-connection-born,
+  .canvas-pop-in,
+  .node-element[data-node-status="loading"] .canvas-node-frame,
+  .node-element[data-just-completed="true"] .canvas-node-frame,
+  .node-element[data-just-connected="true"] .canvas-node-frame {
     animation: none;
   }
 }
 
 [data-canvas-interacting="true"] .canvas-connection-flow,
-[data-canvas-interacting="true"] .canvas-connection-halo {
+[data-canvas-interacting="true"] .canvas-connection-halo,
+[data-canvas-interacting="true"] .canvas-node-shimmer,
+[data-canvas-interacting="true"] .canvas-progress-sheen {
   animation: none;
   opacity: 0;
 }
