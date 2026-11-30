@@ -45,6 +45,29 @@ export type CanvasNodeText = {
     content: string;
 };
 
+export type CanvasNodeVersion = {
+    id: string;
+    label: string;
+    createdAt: string;
+    content: string;
+    storageKey?: string;
+    naturalWidth?: number;
+    naturalHeight?: number;
+    bytes?: number;
+    mimeType?: string;
+    durationMs?: number;
+    images?: CanvasNodeImage[];
+    primaryImageId?: string;
+    texts?: CanvasNodeText[];
+    primaryTextId?: string;
+    prompt?: string;
+    inputPrompt?: string;
+    model?: string;
+    size?: string;
+    seed?: number | string;
+    workflowParams?: Record<string, string | number | boolean>;
+};
+
 export type CanvasNodeMetadata = {
     workflowValues?: import("./comfy-workflow").WorkflowValues;
     content?: string;
@@ -97,6 +120,10 @@ export type CanvasNodeMetadata = {
     versionLabel?: string;
     /** 当前版本族中被设为主版本的节点。 */
     versionPrimary?: boolean;
+    /** 节点内多版本栈（在同一节点再次生成时收成 v1/v2/v3，保持画布干净不断线）。 */
+    versions?: CanvasNodeVersion[];
+    /** 当前激活展示的版本 ID（同步到顶层 content / storageKey）。 */
+    activeVersionId?: string;
     timelineOrder?: number;
     timelineStartSeconds?: number;
     timelineTrimStartSeconds?: number;

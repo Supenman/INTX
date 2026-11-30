@@ -290,7 +290,7 @@ export function CanvasNodeHoverToolbar({
     const utilityToolbarTools = toolbarTools.filter((tool) => !tool.danger && UTILITY_IDS.has(tool.id));
     const dangerToolbarTools = toolbarTools.filter((tool) => Boolean(tool.danger));
     const showNodeSettings = isBuiltinNodeType(node.type) && node.type !== CanvasNodeType.Group && !getNodeDefinition(node.type)?.hidePanel;
-    const showVersionsButton = (hasImage || hasVideo || hasAudio) && hasCompareCandidates(node);
+    const showVersionsButton = (hasImage || hasVideo || hasAudio || hasText) && hasCompareCandidates(node);
     const selectableImageToolbarTools = nodeToolbarTools
         .filter((tool) => tool.id !== "retry")
         .map((tool) => ({ ...tool, id: toImageQuickToolId(tool.id) })) as ImageToolbarSettingsTool[];

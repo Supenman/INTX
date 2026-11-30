@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ChevronRight, FileText, Group, Image as ImageIcon, Lock, Music2, Pencil, Plus, Video } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, Group, Image as ImageIcon, Lock, Music2, Pencil, Plus, Video } from "lucide-react";
+import { getNodeVersionsInfo } from "@/domain/node/node-versions";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { isNativeMediaControlHit } from "@/lib/canvas/canvas-project-helpers";
@@ -45,6 +46,7 @@ type CanvasNodeProps = {
     /** 在时间线视频轨中的镜头序号（从 1 开始）；不在时间线上时为 undefined。 */
     /** 时间线播放头正命中该镜头时，画布上高亮显示。 */
     onOpenVersions?: (node: CanvasNodeData) => void;
+    onStepVersion?: (node: CanvasNodeData, delta: -1 | 1) => void;
     onPointerDown: (event: React.PointerEvent, nodeId: string) => void;
     onSelectCapture?: (event: React.PointerEvent, nodeId: string) => void;
     onHoverStart: (nodeId: string) => void;
@@ -91,6 +93,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     isGroupDropTarget = false,
     batchExpanded = false,
     onOpenVersions,
+    onStepVersion,
     onPointerDown,
     onSelectCapture,
     onHoverStart,
@@ -336,7 +339,67 @@ export const CanvasNode = React.memo(function CanvasNode({
                 else onContextMenu(event, data.id);
             }}
         >
-            {data.type !== CanvasNodeType.Image && data.metadata?.versionLabel && onOpenVersions ? <button type="button" data-version-badge={data.metadata.versionLabel} title={`${t("canvas.node.versionBadge", { label: data.metadata.versionLabel })}${data.metadata.versionPrimary ? ` · ${t("canvas.node.versionBadgePrimary")}` : ""} · ${t("canvas.node.openVersions")}`} className="absolute left-2 top-2 z-[66] rounded-full border px-2 py-1 text-xs font-medium shadow-sm" style={{ background: data.metadata.versionPrimary ? theme.toolbar.activeBg : theme.toolbar.panel, borderColor: data.metadata.versionPrimary ? theme.node.activeStroke : theme.toolbar.border, color: data.metadata.versionPrimary ? theme.node.activeStroke : theme.node.text }} onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onOpenVersions(data); }}>{data.metadata.versionLabel}</button> : null}
+            {(() => {
+                const versionInfo = getNodeVersionsInfo(data);
+                if (versionInfo.count > 1 && onOpenVersions) {
+                    return (
+                        <div
+                            data-inline-version-pill
+                            className="absolute left-2 top-2 z-[66] inline-flex items-center gap-0.5 rounded-full border px-1 py-0.5 text-xs font-medium shadow-sm backdrop-blur-md"
+                            style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onClick={(event) => event.stopPropagation()}
+                        >
+                            {onStepVersion ? (
+                                <button
+                                    type="button"
+                                    aria-label={t("canvas.versionCompare.prevVersion")}
+                                    className="grid size-5 cursor-pointer place-items-center rounded-full transition hover:bg-[var(--surface-card-hover)]"
+                                    onClick={() => onStepVersion(data, -1)}
+                                >
+                                    <ChevronLeft className="size-3.5" />
+                                </button>
+                            ) : null}
+                            <button
+                                type="button"
+                                title={t("canvas.node.openVersions")}
+                                className="cursor-pointer rounded-full px-1.5 py-0.5 text-xs font-semibold transition hover:bg-[var(--surface-card-hover)]"
+                                onClick={() => onOpenVersions(data)}
+                            >
+                                {versionInfo.activeVersion?.label || `v${versionInfo.activeIndex + 1}`}/{versionInfo.count}
+                            </button>
+                            {onStepVersion ? (
+                                <button
+                                    type="button"
+                                    aria-label={t("canvas.versionCompare.nextVersion")}
+                                    className="grid size-5 cursor-pointer place-items-center rounded-full transition hover:bg-[var(--surface-card-hover)]"
+                                    onClick={() => onStepVersion(data, 1)}
+                                >
+                                    <ChevronRight className="size-3.5" />
+                                </button>
+                            ) : null}
+                        </div>
+                    );
+                }
+                if (data.type !== CanvasNodeType.Image && data.metadata?.versionLabel && onOpenVersions) {
+                    return (
+                        <button
+                            type="button"
+                            data-version-badge={data.metadata.versionLabel}
+                            title={`${t("canvas.node.versionBadge", { label: data.metadata.versionLabel })}${data.metadata.versionPrimary ? ` · ${t("canvas.node.versionBadgePrimary")}` : ""} · ${t("canvas.node.openVersions")}`}
+                            className="absolute left-2 top-2 z-[66] rounded-full border px-2 py-1 text-xs font-medium shadow-sm"
+                            style={{ background: data.metadata.versionPrimary ? theme.toolbar.activeBg : theme.toolbar.panel, borderColor: data.metadata.versionPrimary ? theme.node.activeStroke : theme.toolbar.border, color: data.metadata.versionPrimary ? theme.node.activeStroke : theme.node.text }}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onClick={(event) => { event.stopPropagation(); onOpenVersions(data); }}
+                        >
+                            {data.metadata.versionLabel}
+                        </button>
+                    );
+                }
+                return null;
+            })()}
             {(!referenceSelectionState || referenceSelectionState === "target") && (hasTitleIcon || isSelected || hovered || isEditingTitle) && (
                 <div data-canvas-node-title data-canvas-node-control={isEditingTitle ? "true" : undefined} className={`absolute bottom-full left-1 z-[65] mb-1 ${isEditingTitle ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ width: titleHeaderWidth, transform: `scale(${1 / Math.max(scale, 0.05)})`, transformOrigin: "left bottom" }} onPointerDown={(event) => { if (isEditingTitle || (event.target instanceof Element && event.target.closest(".canvas-node-title-edit-icon"))) { event.stopPropagation(); return; } if (!referenceSelectionState) onPointerDown(event, data.id); }}>
                     {isEditingTitle ? (

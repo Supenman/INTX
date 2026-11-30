@@ -13,7 +13,7 @@ import { fitNodeSize, nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { buildNodeGenerationContext, buildNodeResponseMessages, hydrateNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
 import { CanvasNodePromptPanel, type CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
-import { clearVersionFields, listMediaVersions, prepareMediaGenerationVersion, setPrimaryMediaVersion, versionRootIdOf } from "@/domain/node/media-version";
+import { appendGeneratedNodeVersion, archiveNodeBeforeRegenerate } from "@/domain/node/node-versions";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { missingWorkflowFields, placeCanvasSubgraph, readCanvasWorkflow, selectWorkflow, type CanvasSubgraph } from "@/lib/canvas/canvas-workflow";
 import { applyNodeConfigPatch, audioMetadata, buildAudioGenerationMetadata, buildImageGenerationMetadata, createCanvasNode, imageMetadata, videoMetadata } from "@/lib/canvas/canvas-node-factory";
@@ -212,7 +212,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                     const isImageNode = sourceNode?.type === CanvasNodeType.Image;
                     const isEmptyImageNode = isImageNode && !sourceNode?.metadata?.content;
                     const reuseImageNode = isImageNode && (overwriteExisting || isEmptyImageNode);
-                    const versionPlan = reuseImageNode ? prepareMediaGenerationVersion(nodesRef.current, nodeId, nanoid()) : null;
+                    const imageArchive = reuseImageNode ? archiveNodeBeforeRegenerate(sourceNode, nanoid()) : null;
                     const preserveWorkflowReferences = Boolean(modelWorkflowOf(generationConfig, generationConfig.model) && generationContext.referenceImages.length);
                     const sourceReference =
                         isImageNode && sourceNode?.metadata?.content && !overwriteExisting && !preserveWorkflowReferences
@@ -238,7 +238,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                         width: reuseImageNode ? sourceNode?.width || imageConfig.width : imageConfig.width,
                         height: reuseImageNode ? sourceNode?.height || imageConfig.height : imageConfig.height,
                         metadata: {
-                            ...(versionPlan?.currentMetadata || {}),
+                            ...(imageArchive?.versions.length ? { versions: imageArchive.versions, activeVersionId: imageArchive.activeVersionId } : {}),
                             prompt: effectivePrompt,
                             status: NODE_STATUS_LOADING,
                             generationProgress: undefined,
@@ -254,7 +254,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                     };
 
                     const placeRoot = (prev: CanvasNodeData[]) => [
-                        ...(versionPlan ? versionPlan.nodes : prev).map((node) =>
+                        ...prev.map((node) =>
                             node.id === nodeId && reuseImageNode
                                 ? {
                                       ...node,
@@ -359,16 +359,18 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                     if (hasFailure) {
                         message.error(hasSuccess ? t("canvas.projectPage.partialFailed") : firstError || t("canvas.projectPage.generationFailed"));
                     }
-                    setNodes((prev) =>
-                        prev.map((node) => (node.id === rootId ? { ...node, metadata: { ...node.metadata, status: hasSuccess ? NODE_STATUS_SUCCESS : NODE_STATUS_ERROR, errorDetails: hasSuccess ? undefined : firstError || t("canvas.projectPage.allFailed"), retryBlocked: hasSuccess ? undefined : hasConfirm || undefined } } : node)), // 全部失败时写第一条真实原因，别只留「全部图片生成失败」
-                    );
+                    setNodes((prev) => prev.map((node) => {
+                        if (node.id !== rootId) return node;
+                        const updated: CanvasNodeData = { ...node, metadata: { ...node.metadata, status: hasSuccess ? NODE_STATUS_SUCCESS : NODE_STATUS_ERROR, errorDetails: hasSuccess ? undefined : firstError || t("canvas.projectPage.allFailed"), retryBlocked: hasSuccess ? undefined : hasConfirm || undefined } };
+                        return hasSuccess ? appendGeneratedNodeVersion(updated, nanoid()) : updated;
+                    }));
                     return;
                 }
 
                 if (mode === "video") {
                     const spec = nodeSizeFromRatio(generationConfig.size, NODE_DEFAULT_SIZE[CanvasNodeType.Video].width, NODE_DEFAULT_SIZE[CanvasNodeType.Video].height) || NODE_DEFAULT_SIZE[CanvasNodeType.Video];
                     const isEmptyVideoNode = sourceNode?.type === CanvasNodeType.Video && !sourceNode.metadata?.content;
-                    const reuseVideoNode = sourceNode?.type === CanvasNodeType.Video && (overwriteExisting || isEmptyVideoNode); const videoVersionPlan = reuseVideoNode ? prepareMediaGenerationVersion(nodesRef.current, nodeId, nanoid()) : null;
+                    const reuseVideoNode = sourceNode?.type === CanvasNodeType.Video && (overwriteExisting || isEmptyVideoNode); const videoArchive = reuseVideoNode ? archiveNodeBeforeRegenerate(sourceNode, nanoid()) : null;
                     const videoId = reuseVideoNode ? nodeId : nanoid();
                     const parent = sourceNode?.position || { x: 0, y: 0 };
                     const videoNode: CanvasNodeData = {
@@ -379,7 +381,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                         width: reuseVideoNode ? sourceNode.width : spec.width,
                         height: reuseVideoNode ? sourceNode.height : spec.height,
                         metadata: {
-                            ...(videoVersionPlan?.currentMetadata || {}),
+                            ...(videoArchive?.versions.length ? { versions: videoArchive.versions, activeVersionId: videoArchive.activeVersionId } : {}),
                             prompt: effectivePrompt,
                             status: NODE_STATUS_LOADING,
                             generationProgress: undefined,
@@ -397,7 +399,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                         },
                     };
                     pendingChildIds = [videoId];
-                    setNodes((prev) => reuseVideoNode ? (videoVersionPlan ? videoVersionPlan.nodes : prev).map((node) => (node.id === nodeId ? { ...node, ...videoNode } : node)) : [...prev, videoNode]);
+                    setNodes((prev) => reuseVideoNode ? prev.map((node) => (node.id === nodeId ? { ...node, ...videoNode } : node)) : [...prev, videoNode]);
                     if (!reuseVideoNode) setConnections((prev) => [...prev, { id: nanoid(), fromNodeId: nodeId, toNodeId: videoId }]);
                     const controller = startGenerationRequest(videoId, nodeId, nodeId, runController);
                     try {
@@ -419,7 +421,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                 if (mode === "audio") {
                     const spec = NODE_DEFAULT_SIZE[CanvasNodeType.Audio];
                     const isEmptyAudioNode = sourceNode?.type === CanvasNodeType.Audio && !sourceNode.metadata?.content;
-                    const reuseAudioNode = sourceNode?.type === CanvasNodeType.Audio && (overwriteExisting || isEmptyAudioNode); const audioVersionPlan = reuseAudioNode ? prepareMediaGenerationVersion(nodesRef.current, nodeId, nanoid()) : null;
+                    const reuseAudioNode = sourceNode?.type === CanvasNodeType.Audio && (overwriteExisting || isEmptyAudioNode); const audioArchive = reuseAudioNode ? archiveNodeBeforeRegenerate(sourceNode, nanoid()) : null;
                     const audioId = reuseAudioNode ? nodeId : nanoid();
                     const parent = sourceNode?.position || { x: 0, y: 0 };
                     const audioNode: CanvasNodeData = {
@@ -429,15 +431,15 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                         position: reuseAudioNode ? sourceNode.position : { x: parent.x + (sourceNode?.width || spec.width) + 96, y: parent.y + ((sourceNode?.height || spec.height) - spec.height) / 2 },
                         width: reuseAudioNode ? sourceNode.width : spec.width,
                         height: reuseAudioNode ? sourceNode.height : spec.height,
-                        metadata: { ...(audioVersionPlan?.currentMetadata || {}), prompt: effectivePrompt, status: NODE_STATUS_LOADING, errorDetails: undefined, retrySourceId: nodeId, inputPrompt: prompt, ...buildAudioGenerationMetadata(generationConfig) },
+                        metadata: { ...(audioArchive?.versions.length ? { versions: audioArchive.versions, activeVersionId: audioArchive.activeVersionId } : {}), prompt: effectivePrompt, status: NODE_STATUS_LOADING, errorDetails: undefined, retrySourceId: nodeId, inputPrompt: prompt, ...buildAudioGenerationMetadata(generationConfig) },
                     };
                     pendingChildIds = [audioId];
-                    setNodes((prev) => reuseAudioNode ? (audioVersionPlan ? audioVersionPlan.nodes : prev).map((node) => (node.id === nodeId ? { ...node, ...audioNode } : node)) : [...prev, audioNode]);
+                    setNodes((prev) => reuseAudioNode ? prev.map((node) => (node.id === nodeId ? { ...node, ...audioNode } : node)) : [...prev, audioNode]);
                     if (!reuseAudioNode) setConnections((prev) => [...prev, { id: nanoid(), fromNodeId: nodeId, toNodeId: audioId }]);
                     const controller = startGenerationRequest(audioId, nodeId, nodeId, runController);
                     try {
                         const audio = await storeGeneratedAudio(await requestAudioGeneration(generationConfig, effectivePrompt, { signal: controller.signal }), generationConfig.audioFormat);
-                        setNodes((prev) => prev.map((node) => (node.id === audioId ? { ...node, metadata: { ...node.metadata, ...audioMetadata(audio), prompt: effectivePrompt, ...buildAudioGenerationMetadata(generationConfig) } } : node)));
+                        setNodes((prev) => prev.map((node) => (node.id === audioId ? appendGeneratedNodeVersion({ ...node, metadata: { ...node.metadata, ...audioMetadata(audio), prompt: effectivePrompt, ...buildAudioGenerationMetadata(generationConfig) } }, nanoid()) : node)));
                     } finally {
                         finishGenerationRequest(audioId, controller);
                     }
@@ -450,6 +452,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                 const parentPosition = sourceNode?.position || { x: 0, y: 0 };
                 const isEmptyTextNode = sourceNode?.type === CanvasNodeType.Text && !sourceTextContent;
                 const reuseTextNode = sourceNode?.type === CanvasNodeType.Text && (overwriteExisting || isEmptyTextNode);
+                const textArchive = reuseTextNode ? archiveNodeBeforeRegenerate(sourceNode, nanoid()) : null;
                 const rootId = reuseTextNode ? nodeId : nanoid();
                 const textIds = Array.from({ length: textCount }, () => nanoid());
                 const rootNode: CanvasNodeData = {
@@ -460,6 +463,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                     width: reuseTextNode ? sourceNode.width : textConfig.width,
                     height: reuseTextNode ? sourceNode.height : textConfig.height,
                     metadata: {
+                        ...(textArchive?.versions.length ? { versions: textArchive.versions, activeVersionId: textArchive.activeVersionId } : {}),
                         prompt: effectivePrompt,
                         status: NODE_STATUS_LOADING,
                         retrySourceId: nodeId,
@@ -540,17 +544,8 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                     prev.map((node) => {
                         if (node.id === rootId) {
                             const primaryText = completedTexts.find((text) => text.id === node.metadata?.primaryTextId) || firstText;
-                            return {
-                                ...node,
-                                metadata: {
-                                    ...node.metadata,
-                                    content: primaryText?.content || "",
-                                    texts: completedTexts,
-                                    primaryTextId: primaryText?.id,
-                                    status: primaryText ? NODE_STATUS_SUCCESS : NODE_STATUS_ERROR,
-                                    errorDetails: primaryText ? undefined : failedTexts[0]?.errorDetails || t("canvas.projectPage.generationFailed"), // 节点级只写「生成失败」会把真正的原因（网关报错）吞掉，面板里标题和详情变成同一句话；失败详情来自子文本槽
-                                },
-                            };
+                            const updated: CanvasNodeData = { ...node, metadata: { ...node.metadata, content: primaryText?.content || "", texts: completedTexts, primaryTextId: primaryText?.id, status: primaryText ? NODE_STATUS_SUCCESS : NODE_STATUS_ERROR, errorDetails: primaryText ? undefined : failedTexts[0]?.errorDetails || t("canvas.projectPage.generationFailed") } };
+                            return primaryText ? appendGeneratedNodeVersion(updated, nanoid()) : updated;
                         }
                         return node;
                     }),

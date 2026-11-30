@@ -72,9 +72,14 @@ export type CanvasProjectModalsProps = {
     onInsertHistoryOutput: (node: CanvasNodeData, imageId?: string) => void;
     versionCompareRootId: string | null;
     versionCompareVersions: CanvasNodeData[];
+    versionCompareNode?: CanvasNodeData;
     onCloseVersionCompare: () => void;
     onSetPrimaryMediaVersion: (nodeId: string) => void;
     onAdoptPrimaryMediaVersion: (nodeId: string) => void;
+    onSelectNodeVersion: (nodeId: string, versionId: string) => void;
+    onDeleteNodeVersion: (nodeId: string, versionId: string) => void;
+    onKeepOnlyNodeVersion: (nodeId: string, versionId: string) => void;
+    onExtractNodeVersion: (nodeId: string, versionId: string) => void;
 };
 
 export function CanvasProjectModals(props: CanvasProjectModalsProps) {
@@ -130,9 +135,14 @@ export function CanvasProjectModals(props: CanvasProjectModalsProps) {
         onInsertHistoryOutput,
         versionCompareRootId,
         versionCompareVersions,
+        versionCompareNode,
         onCloseVersionCompare,
         onSetPrimaryMediaVersion,
         onAdoptPrimaryMediaVersion,
+        onSelectNodeVersion,
+        onDeleteNodeVersion,
+        onKeepOnlyNodeVersion,
+        onExtractNodeVersion,
     } = props;
 
     return (
@@ -303,12 +313,17 @@ export function CanvasProjectModals(props: CanvasProjectModalsProps) {
                 <CanvasVersionCompareModal
                     open
                     versions={versionCompareVersions}
+                    versionNode={versionCompareNode}
                     onClose={() => {
                         onCloseVersionCompare();
                         restoreCanvasFocus();
                     }}
                     onSetPrimary={onSetPrimaryMediaVersion}
                     onAdoptAndCollapse={onAdoptPrimaryMediaVersion}
+                    onSelectNodeVersion={onSelectNodeVersion}
+                    onDeleteNodeVersion={onDeleteNodeVersion}
+                    onKeepOnlyNodeVersion={onKeepOnlyNodeVersion}
+                    onExtractNodeVersion={onExtractNodeVersion}
                     onFocus={(nodeId) => {
                         onCloseVersionCompare();
                         onFocusNode(nodeId);

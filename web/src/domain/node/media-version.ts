@@ -48,7 +48,7 @@ export function compareGroupRootIdOf(node: CanvasNodeData): string {
 
 export function hasCompareCandidates(node: CanvasNodeData): boolean {
     const meta = node.metadata as Record<string, unknown> | undefined;
-    return Boolean(node.metadata?.versionLabel || meta?.isBatchRoot || meta?.batchRootId);
+    return Boolean((node.metadata?.versions?.length ?? 0) > 1 || node.metadata?.versionLabel || meta?.isBatchRoot || meta?.batchRootId);
 }
 
 export function nextVersionLabel(nodes: readonly CanvasNodeData[], rootId: string): string {

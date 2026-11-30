@@ -167,7 +167,7 @@ export const defaultConfig: AiConfig = {
     canvasImageCount: "1",
     proxyEnabled: false,
     proxyUrl: DEFAULT_LOCAL_PROXY_URL,
-    nodeRegenerateBehavior: "new-node",
+    nodeRegenerateBehavior: "overwrite",
     autoFocusOnSelect: false,
 };
 

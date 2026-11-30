@@ -53,7 +53,8 @@ import { CanvasNodePromptPanel, type CanvasNodeGenerationMode } from "@/componen
 import { CanvasToolbar } from "@/components/canvas/canvas-toolbar";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import type { Timeline } from "@/domain/timeline/model";
-import { adoptPrimaryMediaVersion, clearVersionFields, compareGroupRootIdOf, listMediaVersions, prepareMediaGenerationVersion, setPrimaryMediaVersion, versionRootIdOf } from "@/domain/node/media-version";
+import { adoptPrimaryMediaVersion, clearVersionFields, compareGroupRootIdOf, listMediaVersions, setPrimaryMediaVersion } from "@/domain/node/media-version";
+import { appendGeneratedNodeVersion, deleteNodeVersion, extractNodeVersionAsNewNode, keepOnlyNodeVersion, stepNodeVersion, switchNodeVersion } from "@/domain/node/node-versions";
 import { CanvasStoryboardDialog } from "@/components/canvas/canvas-storyboard-dialog";
 import { CanvasZoomControls } from "@/components/canvas/canvas-zoom-controls";
 import { useAgentStore } from "@/stores/use-agent-store";
@@ -388,9 +389,8 @@ function InfiniteCanvasPage() {
         const nextSize = fitNodeSize(first.naturalWidth, first.naturalHeight, spec.width, spec.height);
         setNodes((prev) => prev.map((node) => {
             if (node.id !== nodeId || node.metadata?.imageTaskId !== taskId) return node;
-            return {
-                ...node,
-                ...nextSize,
+            return appendGeneratedNodeVersion({
+                ...node, ...nextSize,
                 position: { x: node.position.x + (node.width - nextSize.width) / 2, y: node.position.y + (node.height - nextSize.height) / 2 },
                 metadata: {
                     ...node.metadata, imageTaskId: undefined, retryBlocked: undefined, errorDetails: undefined,
@@ -398,7 +398,7 @@ function InfiniteCanvasPage() {
                     naturalWidth: first.naturalWidth, naturalHeight: first.naturalHeight, bytes: first.bytes, mimeType: first.mimeType,
                     count: images.length, images, primaryImageId: first.id,
                 },
-            };
+            }, nanoid());
         }));
     }, []);
 
@@ -432,7 +432,7 @@ function InfiniteCanvasPage() {
                 setNodes((prev) => prev.map((item) => (item.id === nodeId ? { ...item, metadata: { ...item.metadata, videoTaskId: task.id, videoTaskProvider: provider, model: config.model, workflowValues: config.workflowValues } } : item)));
             }
             const video = await storeGeneratedVideo(await waitForVideoGenerationTask(config, task, { signal }));
-            setNodes((prev) => prev.map((item) => (item.id === nodeId ? applyGeneratedVideo(item, video, { prompt, model: config.model, workflowValues: config.workflowValues, ...extra }) : item)));
+            setNodes((prev) => prev.map((item) => (item.id === nodeId ? appendGeneratedNodeVersion(applyGeneratedVideo(item, video, { prompt, model: config.model, workflowValues: config.workflowValues, ...extra }), nanoid()) : item)));
         },
         [],
     );
@@ -457,22 +457,7 @@ function InfiniteCanvasPage() {
                 setNodes((prev) => prev.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_LOADING, errorDetails: undefined } } : item)));
                 controller = startGenerationRequest(node.id, node.id, node.id);
                 const video = await storeGeneratedVideo(await waitForVideoGenerationTask(generationConfig, { id: taskId, provider: node.metadata?.videoTaskProvider ?? "openai", model: generationConfig.model }, { signal: controller.signal }));
-                setNodes((prev) =>
-                    prev.map((item) =>
-                        item.id === node.id
-                            ? applyGeneratedVideo(item, video, {
-                                  prompt: item.metadata?.prompt,
-                                  model: generationConfig.model,
-                                  size: generationConfig.size,
-                                  seconds: generationConfig.videoSeconds,
-                                  vquality: generationConfig.vquality,
-                                  generateAudio: generationConfig.videoGenerateAudio,
-                                  watermark: generationConfig.videoWatermark,
-                                  videoMode: generationConfig.videoMode,
-                              })
-                            : item,
-                    ),
-                );
+                setNodes((prev) => prev.map((item) => (item.id === node.id ? appendGeneratedNodeVersion(applyGeneratedVideo(item, video, { prompt: item.metadata?.prompt, model: generationConfig.model, size: generationConfig.size, seconds: generationConfig.videoSeconds, vquality: generationConfig.vquality, generateAudio: generationConfig.videoGenerateAudio, watermark: generationConfig.videoWatermark, videoMode: generationConfig.videoMode }), nanoid()) : item)));
             } catch (error) {
                 if (isGenerationCanceled(error)) return;
                 const errorDetails = error instanceof Error ? error.message : t("canvas.projectPage.generationFailed");
@@ -877,7 +862,8 @@ function InfiniteCanvasPage() {
         () => displayNodes.filter((node) => node.position.x + node.width > viewBounds.left && node.position.x < viewBounds.right && node.position.y + node.height > viewBounds.top && node.position.y < viewBounds.bottom),
         [displayNodes, viewBounds],
     );
-    const versionCompareVersions = useMemo(() => (versionCompareRootId ? listMediaVersions(nodes, versionCompareRootId) : []), [nodes, versionCompareRootId]);
+    const versionCompareNode = useMemo(() => (versionCompareRootId ? nodes.find((n) => n.id === versionCompareRootId && (n.metadata?.versions?.length ?? 0) > 0) : undefined), [nodes, versionCompareRootId]);
+    const versionCompareVersions = useMemo(() => (versionCompareRootId && !versionCompareNode ? listMediaVersions(nodes, versionCompareRootId) : []), [nodes, versionCompareNode, versionCompareRootId]);
 
     // Connections are culled like nodes; a cubic curve stays inside its control-point hull, so endpoint bounds widened by the curvature is a safe test.
     const visibleConnections = useMemo(
@@ -1933,7 +1919,8 @@ function InfiniteCanvasPage() {
         setContextMenu({ type: "node", x: event.clientX, y: event.clientY, nodeId });
     }, [referencePickerNodeId]);
 
-    const handleOpenNodeVersions = useCallback((node: CanvasNodeData) => setVersionCompareRootId(compareGroupRootIdOf(node)), []);
+    const handleOpenNodeVersions = useCallback((node: CanvasNodeData) => setVersionCompareRootId((node.metadata?.versions?.length ?? 0) > 0 ? node.id : compareGroupRootIdOf(node)), []);
+    const handleStepNodeVersion = useCallback((node: CanvasNodeData, delta: -1 | 1) => setNodes((prev) => prev.map((item) => (item.id === node.id ? stepNodeVersion(item, delta) : item))), []);
     const renderNodePanel = useCallback(
         (panelNode: CanvasNodeData) =>
             getNodeDefinition(panelNode.type)?.Panel ? (
@@ -2154,6 +2141,7 @@ function InfiniteCanvasPage() {
                             onRetry={handleNodeRetry}
                             onViewImage={handleNodeViewImage}
                             onOpenVersions={handleOpenNodeVersions}
+                            onStepVersion={handleStepNodeVersion}
                             onSelectReference={selectNodeReference}
                             onContextMenu={handleNodeContextMenu}
                         />
@@ -2270,7 +2258,7 @@ function InfiniteCanvasPage() {
                     onGenerateImage={generateImageFromTextNode}
                     onUpload={(node) => handleUploadRequest(node.id)}
                     onDownload={downloadNodeImage}
-                    onOpenVersions={(node) => setVersionCompareRootId(compareGroupRootIdOf(node))}
+                    onOpenVersions={handleOpenNodeVersions}
                     onSaveAsset={(node) => void saveNodeAsset(node)}
                     onMaskEdit={(node) => setMaskEditNodeId(node.id)}
                     onCrop={(node) => setCropNodeId(node.id)}
@@ -2507,18 +2495,18 @@ function InfiniteCanvasPage() {
                     }}
                     versionCompareRootId={versionCompareRootId}
                     versionCompareVersions={versionCompareVersions}
+                    versionCompareNode={versionCompareNode}
                     onCloseVersionCompare={() => setVersionCompareRootId(null)}
                     onSetPrimaryMediaVersion={(nodeId) => setNodes((prev) => setPrimaryMediaVersion(prev, nodeId))}
                     onAdoptPrimaryMediaVersion={(nodeId) => {
                         const result = adoptPrimaryMediaVersion(nodes, connections, nodeId);
-                        setNodes(result.nodes);
-                        setConnections(result.connections);
-                        setSelectedNodeIds(new Set([result.adoptedNodeId]));
-                        setVersionCompareRootId(null);
-                        if (result.removedCount > 0) {
-                            message.success(t("canvas.versionCompare.adoptedToast", { count: result.removedCount }));
-                        }
+                        setNodes(result.nodes); setConnections(result.connections); setSelectedNodeIds(new Set([result.adoptedNodeId])); setVersionCompareRootId(null);
+                        if (result.removedCount > 0) message.success(t("canvas.versionCompare.adoptedToast", { count: result.removedCount }));
                     }}
+                    onSelectNodeVersion={(nodeId, versionId) => setNodes((prev) => prev.map((item) => (item.id === nodeId ? switchNodeVersion(item, versionId) : item)))}
+                    onDeleteNodeVersion={(nodeId, versionId) => { const next = nodesRef.current.map((item) => (item.id === nodeId ? deleteNodeVersion(item, versionId) : item)); setNodes(next); cleanupCanvasFiles({ projectId, nodes: next, chatSessions }); if ((next.find((item) => item.id === nodeId)?.metadata?.versions?.length ?? 0) <= 1) setVersionCompareRootId(null); }}
+                    onKeepOnlyNodeVersion={(nodeId, versionId) => { let removed = 0; const next = nodesRef.current.map((item) => { if (item.id !== nodeId) return item; const r = keepOnlyNodeVersion(item, versionId); removed = r.removedCount; return r.node; }); setNodes(next); setVersionCompareRootId(null); cleanupCanvasFiles({ projectId, nodes: next, chatSessions }); if (removed > 0) message.success(t("canvas.versionCompare.keptOnlyToast", { count: removed })); }}
+                    onExtractNodeVersion={(nodeId, versionId) => { const target = nodesRef.current.find((item) => item.id === nodeId); const extracted = target ? extractNodeVersionAsNewNode(target, versionId, nanoid()) : null; if (!extracted) return; setNodes((prev) => [...prev, extracted]); setSelectedNodeIds(new Set([extracted.id])); setVersionCompareRootId(null); message.success(t("canvas.versionCompare.extractedToast")); }}
                 />
                 </div>
             </section>
