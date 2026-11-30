@@ -9,6 +9,7 @@ import {
     isPrereleaseVersion,
     isValidSha256Hex,
     resolveAvailableUpdate,
+    supportsInAppUpdateManifest,
 } from "./updater";
 
 const VALID_SHA = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -26,6 +27,9 @@ describe("custom updater manifest parsing", () => {
         expect(isNewerSemver("v0.2.4-beta.2", "v0.2.4-beta.2")).toBe(false);
         expect(isPrereleaseVersion("v0.2.4-beta.1")).toBe(true);
         expect(isPrereleaseVersion("v0.2.4")).toBe(false);
+        expect(supportsInAppUpdateManifest("v0.2.2")).toBe(false);
+        expect(supportsInAppUpdateManifest("v0.2.3")).toBe(true);
+        expect(supportsInAppUpdateManifest("v0.2.5-beta.1")).toBe(true);
     });
 
     it("builds deterministic tag manifest URLs and cross-channel candidate lists", () => {

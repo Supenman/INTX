@@ -11,6 +11,7 @@ import {
     subscribeComfyExternalExecutions,
     uploadComfyImage,
 } from "./comfyui-direct";
+import { formatComfyExecutionError } from "./comfyui-direct";
 import { resolveLiveFieldOptions } from "./comfyui-object-info-cache";
 
 const requestMock = vi.fn();
@@ -224,5 +225,26 @@ describe("services/api/comfyui-direct", () => {
             globalThis.WebSocket = originalWs;
             vi.useRealTimers();
         }
+    });
+});
+
+describe("formatComfyExecutionError", () => {
+    it("formats node class, id, exception type, and CUDA OOM guidance cleanly", () => {
+        expect(
+            formatComfyExecutionError({
+                node_id: "7",
+                node_type: "KSampler",
+                exception_type: "OutOfMemoryError",
+                exception_message: "CUDA out of memory. Tried to allocate 2.00 GiB",
+            }),
+        ).toContain("[KSampler #7] OutOfMemoryError: CUDA out of memory");
+        expect(
+            formatComfyExecutionError({
+                node_id: "7",
+                node_type: "KSampler",
+                exception_type: "OutOfMemoryError",
+                exception_message: "CUDA out of memory.",
+            }),
+        ).toContain("显存不足");
     });
 });

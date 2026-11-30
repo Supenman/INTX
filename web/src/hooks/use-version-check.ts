@@ -177,7 +177,7 @@ export function useVersionCheck() {
         void checkAppUpdate(remoteVersion);
     }, [checkAppUpdate, remoteVersion]);
 
-    const runNativeInstaller = useCallback(async (update: AvailableAppUpdate) => {
+    const runNativeInstaller = useCallback(async (update: AvailableAppUpdate): Promise<{ ok: boolean; reason?: string }> => {
         setInstalling(true);
         setInstallingTargetVersion(update.version);
         setProgress(0);
@@ -196,9 +196,10 @@ export function useVersionCheck() {
             setProgress(100);
             updateRef.current = null;
             setUpdatable(false);
-            return true;
-        } catch {
-            return false;
+            return { ok: true };
+        } catch (err) {
+            const reason = typeof err === "string" ? err : err instanceof Error ? err.message : undefined;
+            return { ok: false, reason };
         } finally {
             unlisten?.();
             setInstalling(false);
@@ -206,9 +207,9 @@ export function useVersionCheck() {
         }
     }, []);
 
-    const installUpdate = useCallback(async () => {
+    const installUpdate = useCallback(async (): Promise<{ ok: boolean; reason?: string }> => {
         const update = updateRef.current;
-        if (!update || installing) return false;
+        if (!update || installing) return { ok: false, reason: "busy" };
         return runNativeInstaller(update);
     }, [installing, runNativeInstaller]);
 
@@ -234,8 +235,7 @@ export function useVersionCheck() {
                     setInstallingTargetVersion(null);
                     return { ok: false, reason: "manifest_invalid" };
                 }
-                const ok = await runNativeInstaller(resolved);
-                return { ok, reason: ok ? undefined : "install_failed" };
+                return runNativeInstaller(resolved);
             } catch (err) {
                 setInstalling(false);
                 setInstallingTargetVersion(null);

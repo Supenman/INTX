@@ -1,10 +1,11 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Modal, Progress, Tag, Timeline, App as AntApp, Button } from "antd";
 import type { TFunction } from "i18next";
-import { Download } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useVersionCheck } from "@/hooks/use-version-check";
 import { runtime } from "@/lib/runtime/capabilities";
+import { supportsInAppUpdateManifest } from "@/lib/updater";
 import { cn } from "@/lib/utils";
 
 function getTagColor(type: string) {
@@ -77,11 +78,11 @@ export function VersionReleaseModal({ className, style, renderTrigger }: Version
             okText: t("version.installConfirm"),
             cancelText: t("version.cancel"),
             onOk: async () => {
-                const ok = await installUpdate();
-                if (ok) {
+                const res = await installUpdate();
+                if (res.ok) {
                     message.success(t("version.installDone"));
                 } else {
-                    message.error(t("version.installFailed"));
+                    message.error(res.reason ? `${t("version.installFailed")} (${res.reason})` : t("version.installFailed"));
                 }
             },
         });
@@ -181,7 +182,9 @@ export function VersionReleaseModal({ className, style, renderTrigger }: Version
                 <div className="max-h-[56vh] overflow-y-auto pr-2">
                     <Timeline
                         items={releases.map((release) => {
-                            const canInstallThisRelease = runtime === "desktop" && release.version !== "Unreleased" && release.version !== currentVersion;
+                            const isPublished = release.version !== "Unreleased" && release.version !== currentVersion;
+                            const canInstallThisRelease = runtime === "desktop" && isPublished && supportsInAppUpdateManifest(release.version);
+                            const isLegacyRelease = runtime === "desktop" && isPublished && !supportsInAppUpdateManifest(release.version);
                             return {
                                 content: (
                                     <div>
@@ -204,6 +207,16 @@ export function VersionReleaseModal({ className, style, renderTrigger }: Version
                                                     <Download className="size-3" />
                                                     <span>{t("version.downloadInstall")}</span>
                                                 </button>
+                                            ) : isLegacyRelease ? (
+                                                <a
+                                                    href={`https://github.com/Supenman/INTX/releases/tag/${release.version}`}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground transition hover:bg-[var(--surface-card-hover)] hover:text-foreground"
+                                                >
+                                                    <ExternalLink className="size-3" />
+                                                    <span>Releases</span>
+                                                </a>
                                             ) : null}
                                         </div>
                                         <div className="mt-2 space-y-1.5">

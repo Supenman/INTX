@@ -77,6 +77,12 @@ export function isNewerSemver(candidate: string, current: string): boolean {
     return false;
 }
 
+/** `v0.2.3` 起每次 GitHub Release 均自动生成 `update.json`，支持应用内直装。 */
+export function supportsInAppUpdateManifest(version: string): boolean {
+    if (!parseSemver(version)) return false;
+    return !isNewerSemver("0.2.3", version);
+}
+
 export function isPrereleaseVersion(version: string): boolean {
     const parsed = parseSemver(version);
     return Boolean(parsed && parsed.prerelease.length > 0);

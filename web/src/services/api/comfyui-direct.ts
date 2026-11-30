@@ -279,6 +279,23 @@ export function collectOutputsFromHistoryEntry(entry: Record<string, unknown>, o
     return result;
 }
 
+/** 将 ComfyUI `execution_error` 载荷整理为可读的节点级报错（含显存 OOM 提示）。 */
+export function formatComfyExecutionError(data: Record<string, unknown> | undefined): string {
+    if (!data) return "ComfyUI 工作流执行失败";
+    const nodeType = typeof data.node_type === "string" ? data.node_type.trim() : "";
+    const nodeId = typeof data.node_id === "string" || typeof data.node_id === "number" ? String(data.node_id).trim() : "";
+    const excType = typeof data.exception_type === "string" ? data.exception_type.trim() : "";
+    const excMsg = typeof data.exception_message === "string" ? data.exception_message.trim() : "";
+
+    const prefix = nodeType && nodeId ? `[${nodeType} #${nodeId}] ` : nodeType ? `[${nodeType}] ` : nodeId ? `[#${nodeId}] ` : "";
+    const body = excType && excMsg && !excMsg.startsWith(excType) ? `${excType}: ${excMsg}` : excMsg || excType || "ComfyUI 工作流执行失败";
+    const combined = `${prefix}${body}`.trim();
+    if (/out of memory|OutOfMemoryError|Allocation on device/i.test(combined)) {
+        return `${combined}（显存不足，可尝试降低分辨率、开启 VAE 分块解码或先释放显存）`;
+    }
+    return combined;
+}
+
 /** 轮询 `GET /history/{promptId}` 获取任务状态与生成输出文件清单。 */
 export async function pollDirectComfyHistory(
     baseUrl: string,
@@ -304,8 +321,8 @@ export async function pollDirectComfyHistory(
 
     const statusObj = entry.status as { status_str?: string; completed?: boolean; messages?: Array<[string, Record<string, unknown>]> } | undefined;
     if (statusObj?.status_str === "error") {
-        const errMsg = statusObj.messages?.find(([kind]) => kind === "execution_error")?.[1]?.exception_message;
-        return { status: "failed", outputs: [], error: typeof errMsg === "string" ? errMsg : "ComfyUI 工作流执行失败" };
+        const errPayload = statusObj.messages?.find(([kind]) => kind === "execution_error")?.[1];
+        return { status: "failed", outputs: [], error: formatComfyExecutionError(errPayload) };
     }
     const outputs = collectOutputsFromHistoryEntry(entry, outputNodes);
     if (outputs.length > 0 || statusObj?.completed === true) {
