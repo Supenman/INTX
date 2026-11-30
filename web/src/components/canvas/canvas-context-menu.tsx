@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useThemeStore } from "@/stores/use-theme-store";
-import type { ContextMenuState } from "@/types/canvas";
+import { CanvasNodeType, type ContextMenuState } from "@/types/canvas";
 import type { VideoFramePosition } from "@/lib/canvas/canvas-video-frame";
 import { buildToolContext } from "@/lib/canvas/tool-wiring";
 import { resolveCanvasContextMenu, resolveNodeContextMenu } from "@/domain/tool/registry";
@@ -132,7 +132,7 @@ export function CanvasBackgroundContextMenu({ menu, canPaste, canUndo, canRedo, 
     useEffect(() => () => {
         if (submenuCloseTimerRef.current !== null) window.clearTimeout(submenuCloseTimerRef.current);
     }, []);
-    const definitions = listNodeDefinitions().filter((def) => def.showInCreateMenu !== false);
+    const definitions = listNodeDefinitions().filter((def) => def.showInCreateMenu !== false && def.type !== CanvasNodeType.Group);
     const submenuFlipLeft = typeof window !== "undefined" && menu.x + 224 + 216 > window.innerWidth - 12;
     const ctx = buildToolContext({
         toolMode: "select",
