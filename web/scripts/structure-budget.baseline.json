@@ -1,5 +1,5 @@
 {
-    "total": 4322,
+    "total": 4110,
     "files": {
         "src/lib/opencut/animation/keyframes.ts": {
             "overLines": 562,
@@ -47,9 +47,9 @@
             "total": 499
         },
         "src/pages/canvas/project.tsx": {
-            "overLines": 1940,
+            "overLines": 1728,
             "vendorUrls": 0,
-            "total": 1940
+            "total": 1728
         },
         "src/services/api/image.ts": {
             "overLines": 272,
