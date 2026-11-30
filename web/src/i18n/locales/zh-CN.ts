@@ -450,7 +450,7 @@ export default {
         nodeTypes: { image: "图片", text: "文本", video: "视频", audio: "音频", group: "组" },
         toolbar: {
             addNode: "添加节点", toolMode: "工具", select: "移动", pan: "抓手工具", selectHint: "框选和点选节点", panHint: "拖动画布平移视图", focus: "居中聚焦", fitAll: "适配全部内容", focusMode: "专注模式", exitFocusMode: "退出专注模式", text: "文本", image: "图片", video: "视频", audio: "音频", group: "组", extensions: "扩展节点", upload: "导入素材", appearance: "画布外观", clear: "清空画布",
-            themeMode: "主题模式", light: "浅色", dark: "深色", gridStyle: "网格样式", dots: "点", lines: "线", blank: "空白", snapToGrid: "网格吸附（{{size}}px）", imageInfo: "图片信息",
+            themeMode: "主题模式", light: "浅色", dark: "深色", gridStyle: "网格样式", dots: "点", lines: "线", blank: "空白", snapToGrid: "网格吸附（{{size}}px）", imageInfo: "图片信息", gridSpotlight: "网格光晕交互",
         },
         project: {
             open: "打开", changeCover: "修改封面", resetCover: "恢复默认封面", coverUpdated: "项目封面已更新", coverReset: "已恢复默认封面", coverUpdateFailed: "封面保存失败，请重试", exportProject: "导出项目", moveToFolderMenu: "移动至文件夹", noFoldersYet: "暂无文件夹（可先在右上角新建）", deleteProject: "删除项目", removeFromFolder: "移出文件夹",

@@ -12,6 +12,7 @@ type InfiniteCanvasProps = {
     viewport: ViewportTransform;
     tool: "select" | "pan";
     backgroundMode?: CanvasBackgroundMode;
+    gridSpotlight?: boolean;
     onViewportChange: (viewport: ViewportTransform) => void;
     onCanvasPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void;
     /** 第二根手指落下时中断进行中的框选/节点拖动/连线，交给双指缩放手势。 */
@@ -25,7 +26,7 @@ type InfiniteCanvasProps = {
     children: React.ReactNode;
 };
 
-export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = "dots", emptyNodeCount, onViewportChange, onCanvasPointerDown, onGestureInterrupt, onCanvasDeselect, onCanvasDoubleClick, onContextMenu, onDrop, children }: InfiniteCanvasProps) {
+export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = "dots", gridSpotlight = true, emptyNodeCount, onViewportChange, onCanvasPointerDown, onGestureInterrupt, onCanvasDeselect, onCanvasDoubleClick, onContextMenu, onDrop, children }: InfiniteCanvasProps) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const { t } = useTranslation();
     const dragDepthRef = useRef(0);
@@ -379,7 +380,7 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
             }}
             onDrop={(event) => { event.preventDefault(); dragDepthRef.current = 0; setIsFileDragging(false); onDrop?.(event); }}
         >
-            <CanvasGrid containerRef={containerRef} viewport={viewport} mode={backgroundMode} />
+            <CanvasGrid containerRef={containerRef} viewport={viewport} mode={backgroundMode} spotlight={gridSpotlight} />
             {emptyNodeCount !== undefined ? <CanvasEmptyState nodeCount={emptyNodeCount} demoMode={false} starterMode="freeform" /> : null}
             {isFileDragging ? (
                 <div
@@ -448,12 +449,12 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
     );
 }
 
-function CanvasGrid({ containerRef, viewport, mode }: { containerRef: React.RefObject<HTMLDivElement | null>; viewport: ViewportTransform; mode: CanvasBackgroundMode }) {
+function CanvasGrid({ containerRef, viewport, mode, spotlight }: { containerRef: React.RefObject<HTMLDivElement | null>; viewport: ViewportTransform; mode: CanvasBackgroundMode; spotlight: boolean }) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const spotlightRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
-        if (mode === "blank") return;
+        if (mode === "blank" || !spotlight) return;
         const container = containerRef.current;
         if (!container) return;
 
@@ -495,7 +496,7 @@ function CanvasGrid({ containerRef, viewport, mode }: { containerRef: React.RefO
             container.removeEventListener("pointerleave", hideSpotlight);
             window.removeEventListener("blur", hideSpotlight);
         };
-    }, [containerRef, mode]);
+    }, [containerRef, mode, spotlight]);
 
     if (mode === "blank") return null;
 
@@ -522,16 +523,18 @@ function CanvasGrid({ containerRef, viewport, mode }: { containerRef: React.RefO
                     backgroundPosition: `${x}px ${y}px`,
                 }}
             />
-            <div
-                ref={spotlightRef}
-                aria-hidden
-                className="canvas-grid-spotlight pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300"
-                style={{
-                    backgroundImage: spotlightImage,
-                    backgroundSize: `${gridSize}px ${gridSize}px`,
-                    backgroundPosition: `${x}px ${y}px`,
-                }}
-            />
+            {spotlight ? (
+                <div
+                    ref={spotlightRef}
+                    aria-hidden
+                    className="canvas-grid-spotlight pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300"
+                    style={{
+                        backgroundImage: spotlightImage,
+                        backgroundSize: `${gridSize}px ${gridSize}px`,
+                        backgroundPosition: `${x}px ${y}px`,
+                    }}
+                />
+            ) : null}
         </>
     );
 }

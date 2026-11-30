@@ -274,6 +274,13 @@ function InfiniteCanvasPage() {
     // 时间线播放联动：当前播放头命中的镜头节点 id，驱动画布高亮。
     const [storyboardOpen, setStoryboardOpen] = useState(false);
     const [backgroundMode, setBackgroundMode] = useState<CanvasBackgroundMode>("dots");
+    const [gridSpotlight, setGridSpotlight] = useState<boolean>(() => {
+        try {
+            return window.localStorage.getItem("canvas:grid-spotlight") !== "0";
+        } catch {
+            return true;
+        }
+    });
     const [showImageInfo, setShowImageInfo] = useState(false);
     const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
     const [assetPickerOpen, setAssetPickerOpen] = useState(false);
@@ -2708,6 +2715,7 @@ function InfiniteCanvasPage() {
                     backgroundMode={backgroundMode}
                     snapToGrid={snapToGrid}
                     showImageInfo={showImageInfo}
+                    gridSpotlight={gridSpotlight}
                     onOpenCreateMenu={(event) => {
                         if (referencePickerNodeId) return;
                         const rect = containerRef.current?.getBoundingClientRect();
@@ -2733,6 +2741,10 @@ function InfiniteCanvasPage() {
                         setSnapToGrid(enabled);
                     }}
                     onShowImageInfoChange={setShowImageInfo}
+                    onGridSpotlightChange={(enabled) => {
+                        try { window.localStorage.setItem("canvas:grid-spotlight", enabled ? "1" : "0"); } catch {}
+                        setGridSpotlight(enabled);
+                    }}
                 /> : null}
 
                 {isMiniMapOpen ? <Minimap nodes={displayNodes} selectedNodeIds={selectedNodeIds} viewport={viewport} viewportSize={size} onViewportChange={setViewport} /> : null}

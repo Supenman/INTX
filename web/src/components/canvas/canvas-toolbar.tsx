@@ -16,6 +16,7 @@ import {
     Plus,
     Puzzle,
     SlidersHorizontal,
+    Sparkles,
     Square,
     Sun,
 } from "lucide-react";
@@ -38,6 +39,7 @@ export function CanvasToolbar({
     canvasTool,
     backgroundMode,
     showImageInfo,
+    gridSpotlight = true,
     addMenuActive,
     onOpenCreateMenu,
     onOpenHistory,
@@ -46,6 +48,7 @@ export function CanvasToolbar({
     onCanvasToolChange,
     onBackgroundModeChange,
     onShowImageInfoChange,
+    onGridSpotlightChange,
 }: {
     selectedCount: number;
     canvasTool: "select" | "pan";
@@ -54,6 +57,7 @@ export function CanvasToolbar({
     backgroundMode: CanvasBackgroundMode;
     snapToGrid: boolean;
     showImageInfo: boolean;
+    gridSpotlight?: boolean;
     addMenuActive: boolean;
     onOpenCreateMenu: (event: ReactMouseEvent<HTMLElement>) => void;
     onOpenAssets?: () => void;
@@ -68,6 +72,7 @@ export function CanvasToolbar({
     onBackgroundModeChange: (mode: CanvasBackgroundMode) => void;
     onSnapToGridChange: (enabled: boolean) => void;
     onShowImageInfoChange: (show: boolean) => void;
+    onGridSpotlightChange?: (enabled: boolean) => void;
     onFocusSelected?: () => void;
     onFitCanvas: () => void;
 }) {
@@ -395,6 +400,15 @@ export function CanvasToolbar({
                     </div>
 
                     <div className="mt-2.5 space-y-1.5">
+                        {onGridSpotlightChange ? (
+                            <div className="flex items-center justify-between gap-3 rounded-xl px-3 py-2" style={{ background: theme.node.fill }}>
+                                <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium">
+                                    <Sparkles className="size-3.5 opacity-70" />
+                                    <span className="truncate">{t("canvas.toolbar.gridSpotlight")}</span>
+                                </span>
+                                <Switch size="small" checked={gridSpotlight} disabled={backgroundMode === "blank"} onChange={onGridSpotlightChange} />
+                            </div>
+                        ) : null}
                         <div className="flex items-center justify-between gap-3 rounded-xl px-3 py-2" style={{ background: theme.node.fill }}>
                             <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium">
                                 <Info className="size-3.5 opacity-70" />
