@@ -97,6 +97,7 @@ export async function ensurePluginsLoaded() {
     loaded = true;
     await usePluginStore.persist.rehydrate();
     await loadLocalPlugins(); // Discover disabled local plugins first, then activate all enabled records.
+    await ensureBundledOfficialPlugins();
     const records = usePluginStore.getState().plugins.filter((record) => record.enabled);
     await Promise.all(
         records.map(async (record) => {
@@ -167,4 +168,52 @@ async function loadDevPlugins() {
             }
         }),
     );
+}
+
+const BUNDLED_BOOTSTRAP_KEY = "intx:bundled-official-plugins:v1";
+const BUNDLED_OFFICIAL_URLS = ["/3d-director/plugin.js"];
+
+// Auto-install and enable bundled offline official plugins once on first launch so they work out of the box like native nodes.
+async function ensureBundledOfficialPlugins() {
+    let seenIds: string[] = [];
+    try {
+        const raw = localStorage.getItem(BUNDLED_BOOTSTRAP_KEY);
+        if (raw) seenIds = JSON.parse(raw) as string[];
+    } catch {
+        seenIds = [];
+    }
+    const store = usePluginStore.getState();
+    const nextSeen = new Set(seenIds);
+    await Promise.all(
+        BUNDLED_OFFICIAL_URLS.map(async (url) => {
+            try {
+                const source = await fetchPluginSource(withCacheBust(url));
+                const plugin = await evaluatePluginSource(source);
+                const existing = store.plugins.find((item) => item.id === plugin.id);
+                if (existing) {
+                    nextSeen.add(plugin.id);
+                    return;
+                }
+                if (nextSeen.has(plugin.id)) return;
+                store.upsert({
+                    id: plugin.id,
+                    name: plugin.name || plugin.id,
+                    version: plugin.version || "1.0.0",
+                    description: plugin.description,
+                    url,
+                    source,
+                    enabled: true,
+                    official: true,
+                });
+                nextSeen.add(plugin.id);
+            } catch (error) {
+                console.warn(`[plugin] Failed to bootstrap bundled official plugin: ${url}`, error);
+            }
+        }),
+    );
+    try {
+        localStorage.setItem(BUNDLED_BOOTSTRAP_KEY, JSON.stringify([...nextSeen]));
+    } catch {
+        // Ignore storage quota / private mode failures.
+    }
 }

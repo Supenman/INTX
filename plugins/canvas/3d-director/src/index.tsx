@@ -1,7 +1,7 @@
 // 3D 导演台画布插件（基于 MIT 开源 3DStudio）：
-// - 画布常态零 WebGL 开销：展示定格后的高清机位构图 PNG 与机位/画幅元信息
-// - 双击或点击进入全屏 3D 导演台（人偶 IK 摆姿、多机位运镜、时间轴、白模道具库）
-// - 支持读取上游图片节点作为 3D 视口参考图叠层，并可将定格帧作为下游生图/生视频参考图输出
+// - 画布常态零 WebGL 开销：展示定格后的高清机位构图（WebP/PNG）与机位/画幅元信息
+// - 重型场景 JSON 独立落盘到插件 IndexedDB（ctx.storage），画布节点仅保留轻量摘要，降低存档与撤销开销
+// - 双击或点击进入全屏 3D 导演台，支持上游参考图叠层、下游连线生图与资产入库
 import { definePlugin, useCallback, useEffect, useMemo, useRef, useState } from "@infinite-canvas/plugin-sdk";
 import type { CanvasNodeContentProps, CanvasNodeContext, CanvasNodeData } from "@infinite-canvas/plugin-sdk";
 
@@ -14,13 +14,36 @@ import css from "./styles.css";
 
 const NODE_TYPE = "3d-director:stage";
 const OPEN_EVENT = "3d-director:open";
+const SCENE_KEY_PREFIX = "scene:";
 
 type DirectorNodeMeta = {
     content?: string;
+    directorSceneKey?: string;
     directorScene?: Record<string, unknown>;
     directorSummary?: DirectorSceneSummary;
     directorUpdatedAt?: number;
 };
+
+function ClapperIcon({ size = 18 }: { size?: number }) {
+    return (
+        <svg
+            width={size}
+            height={size}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            <path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" />
+            <path d="m6.2 5.3 3.1 3.9" />
+            <path d="m12.4 3.4 3.1 4" />
+            <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+        </svg>
+    );
+}
 
 function findUpstreamImageUrl(ctx: CanvasNodeContext): string {
     const upstream = ctx.getUpstream();
@@ -41,7 +64,7 @@ function findUpstreamImageUrl(ctx: CanvasNodeContext): string {
 }
 
 function fitNodeHeight(width: number, naturalWidth?: number, naturalHeight?: number): number {
-    if (!naturalWidth || !naturalHeight || naturalWidth <= 0 || naturalHeight <= 0) return Math.round(width * 9 / 16);
+    if (!naturalWidth || !naturalHeight || naturalWidth <= 0 || naturalHeight <= 0) return Math.round((width * 9) / 16);
     const ratio = naturalHeight / naturalWidth;
     return Math.max(200, Math.min(540, Math.round(width * ratio)));
 }
@@ -87,22 +110,34 @@ function DirectorStageNode({ ctx }: CanvasNodeContentProps) {
 
     const upstreamImageUrl = useMemo(() => findUpstreamImageUrl(ctx), [ctx]);
 
-    const handleOpenStudio = useCallback(() => {
+    const handleOpenStudio = useCallback(async () => {
         const latestNode = ctx.getNode(ctx.node.id) || ctx.node;
         const latestMeta = (latestNode.metadata || {}) as DirectorNodeMeta;
+        const sceneKey = latestMeta.directorSceneKey || `${SCENE_KEY_PREFIX}${latestNode.id}`;
+
+        // 优先从插件独立 IndexedDB 读取场景 JSON，兼容旧内联字段
+        let savedScene: Record<string, unknown> | null = null;
+        try {
+            savedScene = (await ctx.storage.get<Record<string, unknown>>(sceneKey)) || latestMeta.directorScene || null;
+        } catch {
+            savedScene = latestMeta.directorScene || null;
+        }
+
         setStudioOpen(true);
         closeModalRef.current = openDirectorStudioModal({
             title: latestNode.title || "3D 导演台",
-            sceneJson: latestMeta.directorScene || null,
+            sceneJson: savedScene,
             upstreamImageUrl: findUpstreamImageUrl(ctx),
             locale: typeof document !== "undefined" ? document.documentElement.lang || navigator.language : "zh-CN",
             onCaptured: (payload: DirectorCapturePayload) => {
+                void ctx.storage.set(sceneKey, payload.sceneJson).catch(() => {});
                 const nextHeight = fitNodeHeight(latestNode.width, payload.summary?.width, payload.summary?.height);
                 ctx.updateMetadata({
                     content: payload.dataUrl,
                     naturalWidth: payload.summary?.width || 1280,
                     naturalHeight: payload.summary?.height || 720,
-                    directorScene: payload.sceneJson,
+                    directorSceneKey: sceneKey,
+                    directorScene: undefined,
                     directorSummary: payload.summary,
                     directorUpdatedAt: Date.now(),
                     status: "success",
@@ -112,8 +147,10 @@ function DirectorStageNode({ ctx }: CanvasNodeContentProps) {
                 }
             },
             onSceneSaved: (sceneJson, nextSummary) => {
+                void ctx.storage.set(sceneKey, sceneJson).catch(() => {});
                 ctx.updateMetadata({
-                    directorScene: sceneJson,
+                    directorSceneKey: sceneKey,
+                    directorScene: undefined,
                     directorSummary: nextSummary,
                     directorUpdatedAt: Date.now(),
                 });
@@ -127,7 +164,7 @@ function DirectorStageNode({ ctx }: CanvasNodeContentProps) {
 
     useEffect(() => {
         const off = ctx.on(OPEN_EVENT, (payload) => {
-            if (payload === ctx.node.id) handleOpenStudio();
+            if (payload === ctx.node.id) void handleOpenStudio();
         });
         return () => {
             off();
@@ -165,7 +202,7 @@ function DirectorStageNode({ ctx }: CanvasNodeContentProps) {
             className={`d3s-node${ctx.isSelected ? " is-selected" : ""}`}
             onDoubleClick={(e) => {
                 e.stopPropagation();
-                handleOpenStudio();
+                void handleOpenStudio();
             }}
         >
             {snapshotUrl ? (
@@ -173,7 +210,8 @@ function DirectorStageNode({ ctx }: CanvasNodeContentProps) {
                     <img className="d3s-preview-img" src={snapshotUrl} alt={ctx.node.title || "3D 导演台定格帧"} draggable={false} />
                     <div className="d3s-badge-row">
                         <span className="d3s-badge">
-                            🎬 {summary ? `${summary.activeCamName} · ${summary.fov}° · ${summary.aspect}` : "3D 导演台"}
+                            <ClapperIcon size={12} />
+                            <span>{summary ? `${summary.activeCamName} · ${summary.fov}° · ${summary.aspect}` : "3D 导演台"}</span>
                         </span>
                         {summary ? (
                             <span className="d3s-badge">
@@ -188,7 +226,7 @@ function DirectorStageNode({ ctx }: CanvasNodeContentProps) {
                                 className="d3s-btn d3s-btn-primary"
                                 onClick={(e) => {
                                     e.stopPropagation();
-                                    handleOpenStudio();
+                                    void handleOpenStudio();
                                 }}
                             >
                                 {studioOpen ? "编辑中…" : "继续编辑"}
@@ -206,10 +244,12 @@ function DirectorStageNode({ ctx }: CanvasNodeContentProps) {
                 </div>
             ) : (
                 <div className="d3s-empty">
-                    <div className="d3s-empty-icon">🎬</div>
+                    <div className="d3s-empty-icon">
+                        <ClapperIcon size={20} />
+                    </div>
                     <div className="d3s-empty-title">3D 导演台</div>
                     <div className="d3s-empty-sub">
-                        全屏搭建 3D 场景、人偶 IK 摆姿与多机位构图，定格输出高清参考帧并直接连线下游生图/生视频。
+                        全屏搭建 3D 场景、人偶 IK 摆姿与多机位构图，定格输出参考帧并直接连线下游生图/生视频。
                     </div>
                     <div className="d3s-pills">
                         <span className="d3s-pill">人偶 IK 摆姿</span>
@@ -222,7 +262,7 @@ function DirectorStageNode({ ctx }: CanvasNodeContentProps) {
                         className="d3s-cta"
                         onClick={(e) => {
                             e.stopPropagation();
-                            handleOpenStudio();
+                            void handleOpenStudio();
                         }}
                     >
                         {studioOpen ? "导演台已打开…" : "打开 3D 导演台"}
@@ -243,13 +283,13 @@ export default definePlugin({
         {
             type: NODE_TYPE,
             title: "3D 导演台",
-            icon: "🎬",
+            icon: "clapperboard",
             description: "三维人偶摆姿、多机位运镜与白模场景导演台，定格帧可直接连线下游生图/生视频",
             defaultSize: { width: 420, height: 260 },
             defaultMetadata: {
                 status: "idle",
             },
-            minimapColor: "#3b7bff",
+            minimapColor: "#52525b",
             showInCreateMenu: true,
             hasSourceHandle: true,
             hidePanel: true,
@@ -271,7 +311,7 @@ export default definePlugin({
                         id: "open-studio",
                         title: "打开全屏 3D 导演台编辑器",
                         label: hasSnapshot ? "编辑场景" : "打开导演台",
-                        icon: "🎬",
+                        icon: "clapperboard",
                         onClick: () => ctx.emit(OPEN_EVENT, ctx.node.id),
                     },
                 ];
@@ -280,7 +320,7 @@ export default definePlugin({
                         id: "spawn-image",
                         title: "在右侧创建已连线的下游生图节点",
                         label: "连线生图",
-                        icon: "✨",
+                        icon: "sparkles",
                         onClick: () => createDownstreamImageNode(ctx, meta.directorSummary),
                     });
                     if (ctx.saveAsset) {
@@ -288,7 +328,7 @@ export default definePlugin({
                             id: "save-asset",
                             title: "将当前定格帧保存到个人资产库",
                             label: "存入资产库",
-                            icon: "💾",
+                            icon: "folder-plus",
                             onClick: () => {
                                 ctx.saveAsset?.({
                                     kind: "image",

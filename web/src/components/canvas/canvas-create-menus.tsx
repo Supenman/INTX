@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { listNodeDefinitions, useNodeRegistryVersion } from "@/lib/canvas/node-registry";
+import { renderPluginIcon } from "@/lib/canvas/plugin-icon";
 import { CanvasNodeType, type ConnectionHandle, type Position } from "@/types/canvas";
 import type { AddNodeCommand } from "@/domain/tool/definition";
 import { resolveAddNodeMenuCommands } from "@/domain/tool/registry";
@@ -197,15 +198,8 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
         return () => document.removeEventListener("pointerdown", handlePointerDown, true);
     }, [closeMenu]);
 
-    const resolveMonochromeIcon = (type: string, label: string, rawIcon: React.ReactNode) => {
-        const lower = `${type} ${label}`.toLowerCase();
-        if (typeof rawIcon === "string" || lower.includes("markdown") || lower.includes("panorama") || lower.includes("3d") || lower.includes("全景")) {
-            if (lower.includes("markdown") || lower.includes("md")) return <FileCode2 className="size-4" />;
-            if (lower.includes("panorama") || lower.includes("3d") || lower.includes("全景")) return <Globe className="size-4" />;
-            return <Puzzle className="size-4" />;
-        }
-        return rawIcon;
-    };
+    const resolveMonochromeIcon = (type: string, label: string, rawIcon: React.ReactNode) =>
+        typeof rawIcon === "string" || !rawIcon ? renderPluginIcon(type, label, "size-4") : rawIcon;
     const items = nodeCommands.flatMap((cmd) => {
         const type = cmd.payload?.kind;
         if (!type || type === CanvasNodeType.Group) return [];

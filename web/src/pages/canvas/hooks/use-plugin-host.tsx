@@ -9,7 +9,9 @@ import { requestVideoGeneration, storeGeneratedVideo } from "@/services/api/vide
 import { decodeChannelModel, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 import { buildGenerationConfig } from "@/lib/canvas/canvas-generation-helpers";
 import { buildNodeContext } from "@/lib/canvas/plugin-node-context";
+import { Hand, MousePointer2 } from "lucide-react";
 import { getNodeDefinition } from "@/lib/canvas/node-registry";
+import { resolvePluginToolbarIcon } from "@/lib/canvas/plugin-icon";
 import { ensurePluginsLoaded } from "@/lib/canvas/plugin-loader";
 import { canvasThemes } from "@/lib/canvas-theme";
 import type { CanvasNodeToolbarItem, CanvasPluginAi, CanvasPluginHost } from "@/types/canvas-plugin";
@@ -151,7 +153,7 @@ export function usePluginHost(params: PluginHostParams) {
         (node: CanvasNodeData): CanvasNodeToolbarItem[] => {
             const definition = getNodeDefinition(node.type);
             const ctx = buildNodeContext(pluginHost, node, theme, viewportRef.current.k);
-            const custom = definition?.toolbar?.(ctx) || [];
+            const custom = (definition?.toolbar?.(ctx) || []).map((item) => ({ ...item, icon: resolvePluginToolbarIcon(item.id, item.icon, "size-4") }));
             // Show the interaction/move toggle only for nodes with content that are not forced into an interactive state.
             if (!definition?.interactionToggle || !node.metadata?.content || definition.forceInteractive?.(node)) return custom;
             const interactive = Boolean(node.metadata?.interactive);
@@ -159,7 +161,7 @@ export function usePluginHost(params: PluginHostParams) {
                 id: "node-interaction-toggle",
                 title: t(interactive ? "canvas.plugins.interactiveTitle" : "canvas.plugins.movableTitle"),
                 label: t(interactive ? "canvas.plugins.move" : "canvas.plugins.interact"),
-                icon: interactive ? "✋" : "🖐",
+                icon: interactive ? <Hand className="size-4" /> : <MousePointer2 className="size-4" />,
                 active: interactive,
                 onClick: () => pluginHost.updateMetadata(node.id, { interactive: !interactive }),
             };

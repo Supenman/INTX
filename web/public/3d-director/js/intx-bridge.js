@@ -179,7 +179,8 @@ async function captureFrame(appWrap, opts = {}) {
   vp.beginExport(W, H);
   try {
     vp.renderExportFrame(cam);
-    dataUrl = vp.canvas.toDataURL('image/png');
+    const webpUrl = vp.canvas.toDataURL('image/webp', 0.9);
+    dataUrl = webpUrl.startsWith('data:image/webp') ? webpUrl : vp.canvas.toDataURL('image/png');
   } finally {
     vp.endExport();
     mats.line.visible = prevLine;

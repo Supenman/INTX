@@ -12,6 +12,7 @@ import type { VideoFramePosition } from "@/lib/canvas/canvas-video-frame";
 import { buildToolContext } from "@/lib/canvas/tool-wiring";
 import { resolveCanvasContextMenu, resolveNodeContextMenu } from "@/domain/tool/registry";
 import { listNodeDefinitions } from "@/lib/canvas/node-registry";
+import { renderPluginIcon } from "@/lib/canvas/plugin-icon";
 import { NODE_CREATE_SHORTCUTS } from "@/components/canvas/canvas-create-menus";
 
 const IS_MAC = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
@@ -216,15 +217,7 @@ export function CanvasBackgroundContextMenu({ menu, canPaste, canUndo, canRedo, 
                                             style={{ background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`, borderColor: theme.toolbar.border, color: theme.node.text }}
                                         >
                                             {definitions.map((def) => {
-                                                const lower = `${def.type} ${def.title}`.toLowerCase();
-                                                const subIcon =
-                                                    typeof def.icon === "string" || lower.includes("markdown") || lower.includes("panorama") || lower.includes("3d") || lower.includes("全景")
-                                                        ? lower.includes("markdown") || lower.includes("md")
-                                                            ? <FileCode2 className="size-3.5" />
-                                                            : lower.includes("panorama") || lower.includes("3d") || lower.includes("全景")
-                                                              ? <Globe className="size-3.5" />
-                                                              : <Puzzle className="size-3.5" />
-                                                        : def.icon;
+                                                const subIcon = typeof def.icon === "string" || !def.icon ? renderPluginIcon(def.type, def.title, "size-3.5") : def.icon;
                                                 const shortcut = NODE_CREATE_SHORTCUTS[def.type];
                                                 return (
                                                     <button

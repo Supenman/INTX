@@ -5,6 +5,7 @@ import { ChevronRight, FileText, Group, Image as ImageIcon, Lock, Music2, Pencil
 import { canvasThemes } from "@/lib/canvas-theme";
 import { isNativeMediaControlHit } from "@/lib/canvas/canvas-project-helpers";
 import { getNodeDefinition, isBuiltinNodeType } from "@/lib/canvas/node-registry";
+import { renderPluginIcon } from "@/lib/canvas/plugin-icon";
 import { NODE_DRAG_EXCLUDED_SELECTOR, NODE_EDITABLE_SELECTOR, resolvePluginCaptureDragIntent } from "@/lib/canvas/node-drag-guard";
 import { buildNodeContext } from "@/lib/canvas/plugin-node-context";
 import { useThemeStore } from "@/stores/use-theme-store";
@@ -369,7 +370,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                             onDoubleClick={(event) => { event.stopPropagation(); setIsEditingTitle(true); }}
                         >
                             {TitleIcon ? <TitleIcon aria-hidden className="size-3.5 shrink-0" /> : null}
-                            {!TitleIcon && definition?.icon ? <span aria-hidden className="grid size-3.5 shrink-0 place-items-center [&_svg]:size-3.5">{definition.icon}</span> : null}
+                            {!TitleIcon && definition?.icon ? <span aria-hidden className="grid size-3.5 shrink-0 place-items-center [&_svg]:size-3.5">{typeof definition.icon === "string" ? renderPluginIcon(data.type, definition.title, "size-3.5") : definition.icon}</span> : null}
                             <span className={expandedTitle ? "min-w-0 flex-1 whitespace-normal wrap-break-word" : "min-w-0 flex-1 truncate"}>{data.title || t("canvas.node.untitled")}</span>
                             <Pencil aria-hidden className={`canvas-node-title-edit-icon size-3 shrink-0 ${suppressDecorations ? "opacity-0" : `group-focus-visible/title:opacity-100 group-hover/title:opacity-100 ${isSelected ? "opacity-60" : "opacity-0"}`}`} />
                         </button>

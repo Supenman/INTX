@@ -666,8 +666,7 @@ export default {
         emptyScriptsTitle: "No custom protocol scripts yet",
         emptyScriptsDesc: "Attach a custom JS protocol script to any model in Model Settings, or import a shared JSON provider package via Install plugin.",
         tabs: {
-            all: "All plugins",
-            text: "Text protocols",
+            all: "All plugins", official: "Official", text: "Text protocols",
             image: "Image protocols",
             video: "Video protocols",
             audio: "Audio protocols",

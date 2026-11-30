@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { installPluginFromUrl, setPluginEnabled, uninstallPlugin, updatePlugin } from "@/lib/canvas/plugin-loader";
+import { renderPluginIcon } from "@/lib/canvas/plugin-icon";
 import { fetchOfficialPlugins, hasUpgrade, type OfficialPluginEntry } from "@/lib/canvas/plugin-registry";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { usePluginStore, type InstalledPlugin } from "@/stores/canvas/use-plugin-store";
@@ -171,7 +172,7 @@ export function CanvasPluginManagerModal({ open, onClose }: { open: boolean; onC
                         const record = recordById.get(entry.id);
                         // Show the update dot and highlight the action when the remote version is newer.
                         const upgradable = Boolean(record && hasUpgrade(record.version, entry.version));
-                        const icon = entry.icon || <Puzzle className="size-4" />;
+                        const icon = renderPluginIcon(entry.id, entry.name, "size-4");
                         return row(
                             entry.id,
                             upgradable ? withUpgradeDot(icon) : icon,

@@ -665,8 +665,7 @@ export default {
         emptyScriptsTitle: "还没有自定义协议脚本",
         emptyScriptsDesc: "在模型配置中为任意模型编写自定义 JS 协议脚本，或通过右上角「安装插件」导入他人分享的 JSON 渠道包。",
         tabs: {
-            all: "全部插件",
-            text: "文本协议",
+            all: "全部插件", official: "官方插件", text: "文本协议",
             image: "图片协议",
             video: "视频协议",
             audio: "音频协议",

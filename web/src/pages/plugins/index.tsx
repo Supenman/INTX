@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { App, Button, Input, Popconfirm, Select, Switch } from "antd";
 import {
     AudioLines,
+    BadgeCheck,
     Code2,
     Download,
     Film,
@@ -24,6 +25,7 @@ import type { ProtocolCapability, ProtocolPluginManifest } from "@/domain/provid
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader, PageShell } from "@/components/layout/page-header";
 import { installPluginFromUrl, setPluginEnabled, uninstallPlugin, updatePlugin } from "@/lib/canvas/plugin-loader";
+import { renderPluginIcon } from "@/lib/canvas/plugin-icon";
 import { fetchOfficialPlugins, hasUpgrade, type OfficialPluginEntry } from "@/lib/canvas/plugin-registry";
 import { cn } from "@/lib/utils";
 import { usePluginStore, type InstalledPlugin } from "@/stores/canvas/use-plugin-store";
@@ -38,7 +40,7 @@ import { PluginInstallModal } from "@/pages/plugins/plugin-install-modal";
 import { findMatchingProtocolChannel, ProtocolConfigModal } from "@/pages/plugins/protocol-config-modal";
 import { ProtocolDryRunModal } from "@/pages/plugins/protocol-dry-run-modal";
 
-type PluginCategory = "all" | ProtocolCapability | "canvas" | "scripts";
+type PluginCategory = "all" | "official" | ProtocolCapability | "canvas" | "scripts";
 type StatusFilter = "all" | "active" | "inactive";
 
 type UnifiedCanvasPlugin = {
@@ -180,6 +182,7 @@ export default function PluginsPage() {
     const filterProtocols = (cap: ProtocolCapability) =>
         protocolRecords.filter((item) => {
             if (!item.manifest.capabilities.includes(cap)) return false;
+            if (category === "official" && item.source !== "builtin") return false;
             if (!matchesKeyword(item.manifest.name, item.manifest.description, item.manifest.id, item.manifest.defaultBaseUrl)) return false;
             if (statusFilter === "active" && !item.enabled) return false;
             if (statusFilter === "inactive" && item.enabled) return false;
@@ -189,13 +192,14 @@ export default function PluginsPage() {
     const filteredCanvasPlugins = useMemo(
         () =>
             canvasPluginItems.filter((item) => {
+                if (category === "official" && item.source !== "official") return false;
                 if (!matchesKeyword(item.name, item.description, item.id)) return false;
                 const active = Boolean(item.record?.enabled);
                 if (statusFilter === "active" && !active) return false;
                 if (statusFilter === "inactive" && active) return false;
                 return true;
             }),
-        [canvasPluginItems, needle, statusFilter],
+        [canvasPluginItems, category, needle, statusFilter],
     );
 
     const filteredScripts = useMemo(
@@ -224,9 +228,11 @@ export default function PluginsPage() {
 
     const countByCap = (cap: ProtocolCapability) => protocolRecords.filter((item) => item.manifest.capabilities.includes(cap)).length;
     const totalCount = protocolRecords.length + canvasPluginItems.length + scriptItems.length;
+    const officialCount = canvasPluginItems.filter((item) => item.source === "official").length + protocolRecords.filter((item) => item.source === "builtin").length;
 
     const categoryTabs: Array<{ key: PluginCategory; label: string; count: number; icon: LucideIcon }> = [
         { key: "all", label: t("pluginsCenter.tabs.all"), count: totalCount, icon: Puzzle },
+        { key: "official", label: t("pluginsCenter.tabs.official"), count: officialCount, icon: BadgeCheck },
         { key: "text", label: t("pluginsCenter.tabs.text"), count: countByCap("text"), icon: MessageSquare },
         { key: "image", label: t("pluginsCenter.tabs.image"), count: countByCap("image"), icon: ImageIcon },
         { key: "video", label: t("pluginsCenter.tabs.video"), count: countByCap("video"), icon: Film },
@@ -306,10 +312,10 @@ export default function PluginsPage() {
         );
     };
 
-    const visibleProtocolSections = CAPABILITY_META.filter(({ key }) => category === "all" || category === key)
+    const visibleProtocolSections = CAPABILITY_META.filter(({ key }) => category === "all" || category === "official" || category === key)
         .map(({ key, icon }) => ({ key, icon, items: filterProtocols(key) }))
         .filter((sec) => sec.items.length > 0);
-    const showCanvas = category === "all" || category === "canvas";
+    const showCanvas = category === "all" || category === "official" || category === "canvas";
     const showScripts = category === "all" || category === "scripts";
     const hasAnyVisible =
         visibleProtocolSections.length > 0 ||
@@ -430,7 +436,7 @@ export default function PluginsPage() {
                                                 <div>
                                                     <div className="flex items-start gap-3">
                                                         <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-sunken)] text-base text-foreground">
-                                                            {item.icon || <Puzzle aria-hidden className="size-4" />}
+                                                            {renderPluginIcon(item.id, item.name, "size-4")}
                                                         </span>
                                                         <div className="min-w-0 flex-1">
                                                             <div className="flex items-center gap-1.5">

@@ -1,94 +1,94 @@
-function B() {
+function O() {
   const e = globalThis.InfiniteCanvasRuntime;
   if (!e)
     throw new Error("[plugin-sdk] Infinite Canvas 运行时未就绪:请在画布宿主中加载本插件");
   return e;
 }
-function N() {
-  return B().React;
+function C() {
+  return O().React;
 }
-const _ = ((...e) => N().useState(...e)), H = ((...e) => N().useEffect(...e)), W = ((...e) => N().useMemo(...e)), T = ((...e) => N().useCallback(...e)), F = ((...e) => N().useRef(...e)), K = /* @__PURE__ */ Symbol.for("infinite-canvas.jsx.fragment");
-function G(e, n, a) {
-  const t = N(), d = e === K ? t.Fragment : e, r = a === void 0 ? n : { ...n ?? {}, key: a };
-  return t.createElement(d, r);
+const P = ((...e) => C().useState(...e)), q = ((...e) => C().useEffect(...e)), W = ((...e) => C().useMemo(...e)), L = ((...e) => C().useCallback(...e)), F = ((...e) => C().useRef(...e)), Y = /* @__PURE__ */ Symbol.for("infinite-canvas.jsx.fragment");
+function G(e, n, o) {
+  const t = C(), i = e === Y ? t.Fragment : e, d = o === void 0 ? n : { ...n ?? {}, key: o };
+  return t.createElement(i, d);
 }
-function l(e, n, a) {
-  return G(e, n, a);
+function r(e, n, o) {
+  return G(e, n, o);
 }
-const h = l;
-const J = "intx-3d-director", Y = "/3d-director/index.html?embed=intx";
-let M = null;
-function A(e) {
+const b = r;
+const K = "intx-3d-director", Z = "/3d-director/index.html?embed=intx";
+let z = null;
+function T(e) {
   return `${e.activeCamName} · ${e.fov}° · ${e.aspect} · ${e.characterCount} 角色 / ${e.cameraCount} 机位`;
 }
 function V(e) {
-  M?.();
+  z?.();
   const n = document.createElement("div");
   n.className = "d3s-modal-backdrop", n.setAttribute("data-canvas-no-zoom", "true");
-  const a = document.createElement("div");
-  a.className = "d3s-modal-header";
+  const o = document.createElement("div");
+  o.className = "d3s-modal-header";
   const t = document.createElement("div");
   t.className = "d3s-modal-left";
+  const i = document.createElement("span");
+  i.className = "d3s-modal-brand", i.textContent = `3D 导演台 · ${e.title || "未命名场景"}`;
   const d = document.createElement("span");
-  d.className = "d3s-modal-brand", d.textContent = `🎬 3D 导演台 · ${e.title || "未命名场景"}`;
-  const r = document.createElement("span");
-  r.className = "d3s-modal-meta", r.textContent = "正在启动 3D WebGL 引擎…", t.append(d, r);
-  const x = document.createElement("div");
-  x.className = "d3s-modal-center";
-  const v = document.createElement("label");
-  v.className = "d3s-modal-check";
+  d.className = "d3s-modal-meta", d.textContent = "正在启动 3D WebGL 引擎…", t.append(i, d);
+  const y = document.createElement("div");
+  y.className = "d3s-modal-center";
+  const k = document.createElement("label");
+  k.className = "d3s-modal-check";
+  const h = document.createElement("input");
+  h.type = "checkbox", h.checked = !0, k.append(h, document.createTextNode("隐藏白模线条"));
+  const S = document.createElement("label");
+  S.className = "d3s-modal-check";
   const f = document.createElement("input");
-  f.type = "checkbox", f.checked = !0, v.append(f, document.createTextNode("隐藏白模线条"));
-  const C = document.createElement("label");
-  C.className = "d3s-modal-check";
-  const m = document.createElement("input");
-  m.type = "checkbox", m.checked = !1, C.append(m, document.createTextNode("纯灰黏土人偶"));
-  const y = document.createElement("select");
-  y.className = "d3s-modal-select", y.title = "定格输出长边分辨率";
-  for (const [u, s] of [
+  f.type = "checkbox", f.checked = !1, S.append(f, document.createTextNode("纯灰黏土人偶"));
+  const v = document.createElement("select");
+  v.className = "d3s-modal-select", v.title = "定格输出长边分辨率";
+  for (const [g, s] of [
     ["1280", "1280px (标准)"],
     ["1536", "1536px (高清)"],
     ["1920", "1920px (1080p)"]
   ]) {
-    const p = document.createElement("option");
-    p.value = u, p.textContent = s, y.appendChild(p);
+    const u = document.createElement("option");
+    u.value = g, u.textContent = s, v.appendChild(u);
   }
-  x.append(v, C, y);
-  const S = document.createElement("div");
-  S.className = "d3s-modal-right";
-  const o = document.createElement("button");
-  o.type = "button", o.className = "d3s-modal-btn", o.textContent = "仅保存场景", o.disabled = !0;
+  y.append(k, S, v);
+  const E = document.createElement("div");
+  E.className = "d3s-modal-right";
+  const a = document.createElement("button");
+  a.type = "button", a.className = "d3s-modal-btn", a.textContent = "仅保存场景", a.disabled = !0;
   const c = document.createElement("button");
   c.type = "button", c.className = "d3s-modal-btn d3s-modal-btn-primary", c.textContent = "定格输出到画布", c.disabled = !0;
-  const i = document.createElement("button");
-  i.type = "button", i.className = "d3s-modal-btn", i.textContent = "保存并关闭", S.append(o, c, i), a.append(t, x, S);
-  const g = document.createElement("div");
-  g.className = "d3s-modal-body";
-  const D = document.createElement("div");
-  D.className = "d3s-modal-loading", D.textContent = "正在初始化 3D 导演台（人偶 IK · 机位 · 白模场景）…";
-  const w = document.createElement("iframe");
-  w.className = "d3s-modal-iframe", w.src = Y, w.setAttribute("allow", "fullscreen"), g.append(D, w), n.append(a, g), document.body.appendChild(n);
-  let k = !1, $ = !1, I = null;
-  const z = (u, s = {}) => {
-    w.contentWindow?.postMessage({ channel: J, type: u, ...s }, "*");
-  }, b = () => {
-    I !== null && (window.clearTimeout(I), I = null), window.removeEventListener("message", P), window.removeEventListener("keydown", R, !0), n.remove(), M === b && (M = null), e.onClose?.();
-  }, j = () => {
+  const p = document.createElement("button");
+  p.type = "button", p.className = "d3s-modal-btn", p.textContent = "保存并关闭", E.append(a, c, p), o.append(t, y, E);
+  const w = document.createElement("div");
+  w.className = "d3s-modal-body";
+  const l = document.createElement("div");
+  l.className = "d3s-modal-loading", l.textContent = "正在初始化 3D 导演台（人偶 IK · 机位 · 白模场景）…";
+  const m = document.createElement("iframe");
+  m.className = "d3s-modal-iframe", m.src = Z, m.setAttribute("allow", "fullscreen"), w.append(l, m), n.append(o, w), document.body.appendChild(n);
+  let N = !1, $ = !1, I = null;
+  const M = (g, s = {}) => {
+    m.contentWindow?.postMessage({ channel: K, type: g, ...s }, "*");
+  }, x = () => {
+    I !== null && (window.clearTimeout(I), I = null), window.removeEventListener("message", _), window.removeEventListener("keydown", R, !0), n.remove(), z === x && (z = null), e.onClose?.();
+  }, A = () => {
     if (!$) {
-      if ($ = !0, !k) {
-        b();
+      if ($ = !0, !N) {
+        x();
         return;
       }
-      r.textContent = "正在保存 3D 场景…", z("intx:save-scene", { requestId: "close" }), I = window.setTimeout(() => b(), 800);
+      d.textContent = "正在保存 3D 场景…", M("intx:save-scene", { requestId: "close" }), I = window.setTimeout(() => x(), 800);
     }
-  }, R = (u) => {
-    u.key === "Escape" && (u.preventDefault(), u.stopPropagation(), j());
-  }, P = (u) => {
-    if (u.source !== w.contentWindow) return;
-    const s = u.data;
-    if (!(!s || s.channel !== J || typeof s.type != "string")) {
+  }, R = (g) => {
+    g.key === "Escape" && (g.preventDefault(), g.stopPropagation(), A());
+  }, _ = (g) => {
+    if (g.source !== m.contentWindow) return;
+    const s = g.data;
+    if (!(!s || s.channel !== K || typeof s.type != "string")) {
       if (s.type === "intx:ready") {
-        z("intx:init", {
+        M("intx:init", {
           sceneJson: e.sceneJson || null,
           title: e.title || "3D 导演台",
           locale: e.locale || navigator.language || "zh-CN",
@@ -97,47 +97,47 @@ function V(e) {
         return;
       }
       if (s.type === "intx:inited") {
-        k = !0, D.remove(), o.disabled = !1, c.disabled = !1;
-        const p = s.summary;
-        p && (r.textContent = A(p));
+        N = !0, l.remove(), a.disabled = !1, c.disabled = !1;
+        const u = s.summary;
+        u && (d.textContent = T(u));
         return;
       }
       if (s.type === "intx:captured") {
-        c.disabled = !1, o.disabled = !1;
-        const p = typeof s.dataUrl == "string" ? s.dataUrl : "", E = s.sceneJson || {}, U = s.summary;
-        U && (r.textContent = `已定格 · ${A(U)}`), p && e.onCaptured({ dataUrl: p, sceneJson: E, summary: U }), s.requestId === "header-capture" && b();
+        c.disabled = !1, a.disabled = !1;
+        const u = typeof s.dataUrl == "string" ? s.dataUrl : "", D = s.sceneJson || {}, U = s.summary;
+        U && (d.textContent = `已定格 · ${T(U)}`), u && e.onCaptured({ dataUrl: u, sceneJson: D, summary: U }), s.requestId === "header-capture" && x();
         return;
       }
       if (s.type === "intx:scene-saved") {
-        o.disabled = !1;
-        const p = s.sceneJson || {}, E = s.summary;
-        e.onSceneSaved(p, E), E && (r.textContent = `已保存 · ${A(E)}`), ($ || s.requestId === "close") && b();
+        a.disabled = !1;
+        const u = s.sceneJson || {}, D = s.summary;
+        e.onSceneSaved(u, D), D && (d.textContent = `已保存 · ${T(D)}`), ($ || s.requestId === "close") && x();
         return;
       }
-      s.type === "intx:error" && (o.disabled = !k, c.disabled = !k, r.textContent = `错误：${String(s.message || "未知错误")}`, $ && b());
+      s.type === "intx:error" && (a.disabled = !N, c.disabled = !N, d.textContent = `错误：${String(s.message || "未知错误")}`, $ && x());
     }
   };
-  return o.onclick = () => {
-    k && (o.disabled = !0, r.textContent = "正在保存场景…", z("intx:save-scene", { requestId: "header-save" }));
+  return a.onclick = () => {
+    N && (a.disabled = !0, d.textContent = "正在保存场景…", M("intx:save-scene", { requestId: "header-save" }));
   }, c.onclick = () => {
-    k && (c.disabled = !0, r.textContent = "正在渲染纯净机位帧…", z("intx:capture", {
+    N && (c.disabled = !0, d.textContent = "正在渲染纯净机位帧…", M("intx:capture", {
       requestId: "header-capture",
       options: {
-        longSide: Number(y.value) || 1280,
-        hideLines: f.checked,
-        charColor: m.checked ? "gray" : "keep"
+        longSide: Number(v.value) || 1280,
+        hideLines: h.checked,
+        charColor: f.checked ? "gray" : "keep"
       }
     }));
-  }, i.onclick = () => j(), window.addEventListener("message", P), window.addEventListener("keydown", R, !0), M = b, b;
+  }, p.onclick = () => A(), window.addEventListener("message", _), window.addEventListener("keydown", R, !0), z = x, x;
 }
-const Q = `/* 3D 导演台画布节点与全屏工作台样式 */
+const X = `/* 3D 导演台画布节点与全屏工作台样式 */
 .d3s-node {
     position: relative;
     width: 100%;
     height: 100%;
     overflow: hidden;
     border-radius: 10px;
-    background: #13161d;
+    background: #161618;
     color: #e6e8ee;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     user-select: none;
@@ -155,8 +155,8 @@ const Q = `/* 3D 导演台画布节点与全屏工作台样式 */
     box-sizing: border-box;
     text-align: center;
     background:
-        radial-gradient(circle at 50% 0%, rgba(79, 140, 255, 0.16), transparent 60%),
-        linear-gradient(180deg, #171b24 0%, #11141b 100%);
+        radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.04), transparent 60%),
+        linear-gradient(180deg, #1b1b1e 0%, #141416 100%);
 }
 
 .d3s-empty-icon {
@@ -167,8 +167,8 @@ const Q = `/* 3D 导演台画布节点与全屏工作台样式 */
     align-items: center;
     justify-content: center;
     font-size: 22px;
-    background: rgba(79, 140, 255, 0.14);
-    border: 1px solid rgba(79, 140, 255, 0.28);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .d3s-empty-title {
@@ -211,9 +211,9 @@ const Q = `/* 3D 导演台画布节点与全屏工作台样式 */
     margin-top: 4px;
     padding: 7px 14px;
     border-radius: 8px;
-    border: 1px solid rgba(99, 152, 255, 0.55);
-    background: #3b7bff;
-    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: #f4f4f5;
+    color: #111113;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
@@ -221,7 +221,7 @@ const Q = `/* 3D 导演台画布节点与全屏工作台样式 */
 }
 
 .d3s-cta:hover {
-    background: #528bff;
+    background: #ffffff;
 }
 
 .d3s-preview-wrap {
@@ -314,13 +314,13 @@ const Q = `/* 3D 导演台画布节点与全屏工作台样式 */
 }
 
 .d3s-btn-primary {
-    background: #3b7bff;
-    border-color: rgba(114, 165, 255, 0.6);
-    color: #ffffff;
+    background: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.25);
+    color: #111113;
 }
 
 .d3s-btn-primary:hover {
-    background: #528bff;
+    background: #ffffff;
 }
 
 /* 全屏独立 3D 导演台模态层（挂载到 document.body，隔离画布变换与滚轮） */
@@ -429,14 +429,14 @@ const Q = `/* 3D 导演台画布节点与全屏工作台样式 */
 }
 
 .d3s-modal-btn-primary {
-    background: #3b7bff;
-    border-color: rgba(114, 165, 255, 0.6);
-    color: #ffffff;
+    background: #f4f4f5;
+    border-color: rgba(255, 255, 255, 0.25);
+    color: #111113;
     font-weight: 600;
 }
 
 .d3s-modal-btn-primary:hover {
-    background: #528bff;
+    background: #ffffff;
 }
 
 .d3s-modal-body {
@@ -467,39 +467,61 @@ const Q = `/* 3D 导演台画布节点与全屏工作台样式 */
     font-size: 13px;
     z-index: 2;
 }
-`, X = "3d-director:stage", L = "3d-director:open";
-function O(e) {
+`, Q = "3d-director:stage", j = "3d-director:open", ee = "scene:";
+function J({ size: e = 18 }) {
+  return /* @__PURE__ */ b(
+    "svg",
+    {
+      width: e,
+      height: e,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "1.75",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true",
+      children: [
+        /* @__PURE__ */ r("path", { d: "M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" }),
+        /* @__PURE__ */ r("path", { d: "m6.2 5.3 3.1 3.9" }),
+        /* @__PURE__ */ r("path", { d: "m12.4 3.4 3.1 4" }),
+        /* @__PURE__ */ r("path", { d: "M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" })
+      ]
+    }
+  );
+}
+function B(e) {
   const n = e.getUpstream();
-  for (const a of n) {
-    const t = a.metadata, d = typeof t?.content == "string" ? t.content.trim() : "";
-    if (d && (a.type === "image" || d.startsWith("data:image/") || d.startsWith("blob:") || /^https?:\/\/.+\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(d)))
-      return d;
+  for (const o of n) {
+    const t = o.metadata, i = typeof t?.content == "string" ? t.content.trim() : "";
+    if (i && (o.type === "image" || i.startsWith("data:image/") || i.startsWith("blob:") || /^https?:\/\/.+\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(i)))
+      return i;
   }
   return "";
 }
-function Z(e, n, a) {
-  if (!n || !a || n <= 0 || a <= 0) return Math.round(e * 9 / 16);
-  const t = a / n;
+function ne(e, n, o) {
+  if (!n || !o || n <= 0 || o <= 0) return Math.round(e * 9 / 16);
+  const t = o / n;
   return Math.max(200, Math.min(540, Math.round(e * t)));
 }
-function q(e, n) {
-  const a = e.node, t = `img_3d_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, d = Math.round(a.position.x + a.width + 96), r = Math.round(a.position.y), x = n ? `${n.activeCamName} (${n.fov}°, ${n.aspect})` : "3D 导演台构图";
+function H(e, n) {
+  const o = e.node, t = `img_3d_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, i = Math.round(o.position.x + o.width + 96), d = Math.round(o.position.y), y = n ? `${n.activeCamName} (${n.fov}°, ${n.aspect})` : "3D 导演台构图";
   e.applyOps([
     {
       type: "add_node",
       id: t,
       nodeType: "image",
-      title: `${a.title || "3D 导演台"} · 渲染出图`,
-      position: { x: d, y: r },
+      title: `${o.title || "3D 导演台"} · 渲染出图`,
+      position: { x: i, y: d },
       width: 360,
       height: 240,
       metadata: {
-        composerContent: `严格遵循参考图的 3D 机位透视、人物动作与空间构图（${x}），渲染为电影级写实画面，自然光影与细腻材质。`
+        composerContent: `严格遵循参考图的 3D 机位透视、人物动作与空间构图（${y}），渲染为电影级写实画面，自然光影与细腻材质。`
       }
     },
     {
       type: "connect_nodes",
-      fromNodeId: a.id,
+      fromNodeId: o.id,
       toNodeId: t
     },
     {
@@ -508,143 +530,154 @@ function q(e, n) {
     }
   ]);
 }
-function ee({ ctx: e }) {
-  const n = e.node.metadata || {}, a = typeof n.content == "string" ? n.content : "", t = n.directorSummary, [d, r] = _(!1), [x, v] = _(!1), f = F(null), C = W(() => O(e), [e]), m = T(() => {
-    const o = e.getNode(e.node.id) || e.node, c = o.metadata || {};
-    r(!0), f.current = V({
-      title: o.title || "3D 导演台",
-      sceneJson: c.directorScene || null,
-      upstreamImageUrl: O(e),
+function te({ ctx: e }) {
+  const n = e.node.metadata || {}, o = typeof n.content == "string" ? n.content : "", t = n.directorSummary, [i, d] = P(!1), [y, k] = P(!1), h = F(null), S = W(() => B(e), [e]), f = L(async () => {
+    const a = e.getNode(e.node.id) || e.node, c = a.metadata || {}, p = c.directorSceneKey || `${ee}${a.id}`;
+    let w = null;
+    try {
+      w = await e.storage.get(p) || c.directorScene || null;
+    } catch {
+      w = c.directorScene || null;
+    }
+    d(!0), h.current = V({
+      title: a.title || "3D 导演台",
+      sceneJson: w,
+      upstreamImageUrl: B(e),
       locale: typeof document < "u" ? document.documentElement.lang || navigator.language : "zh-CN",
-      onCaptured: (i) => {
-        const g = Z(o.width, i.summary?.width, i.summary?.height);
+      onCaptured: (l) => {
+        e.storage.set(p, l.sceneJson).catch(() => {
+        });
+        const m = ne(a.width, l.summary?.width, l.summary?.height);
         e.updateMetadata({
-          content: i.dataUrl,
-          naturalWidth: i.summary?.width || 1280,
-          naturalHeight: i.summary?.height || 720,
-          directorScene: i.sceneJson,
-          directorSummary: i.summary,
+          content: l.dataUrl,
+          naturalWidth: l.summary?.width || 1280,
+          naturalHeight: l.summary?.height || 720,
+          directorSceneKey: p,
+          directorScene: void 0,
+          directorSummary: l.summary,
           directorUpdatedAt: Date.now(),
           status: "success"
-        }), Math.abs(g - o.height) >= 12 && e.updateNode({ height: g });
+        }), Math.abs(m - a.height) >= 12 && e.updateNode({ height: m });
       },
-      onSceneSaved: (i, g) => {
-        e.updateMetadata({
-          directorScene: i,
-          directorSummary: g,
+      onSceneSaved: (l, m) => {
+        e.storage.set(p, l).catch(() => {
+        }), e.updateMetadata({
+          directorSceneKey: p,
+          directorScene: void 0,
+          directorSummary: m,
           directorUpdatedAt: Date.now()
         });
       },
       onClose: () => {
-        r(!1), f.current = null;
+        d(!1), h.current = null;
       }
     });
   }, [e]);
-  H(() => {
-    const o = e.on(L, (c) => {
-      c === e.node.id && m();
+  q(() => {
+    const a = e.on(j, (c) => {
+      c === e.node.id && f();
     });
     return () => {
-      o(), f.current?.();
+      a(), h.current?.();
     };
-  }, [e, m]);
-  const y = T(
-    (o) => {
-      o.stopPropagation(), !(!a || !e.saveAsset) && (e.saveAsset({
+  }, [e, f]);
+  const v = L(
+    (a) => {
+      a.stopPropagation(), !(!o || !e.saveAsset) && (e.saveAsset({
         kind: "image",
         title: `${e.node.title || "3D 导演台"}${t?.activeCamName ? ` · ${t.activeCamName}` : ""}`,
-        url: a,
+        url: o,
         tags: ["3D导演台", t?.aspect || "16:9"],
         source: "3d-director"
-      }), v(!0), window.setTimeout(() => v(!1), 1800));
+      }), k(!0), window.setTimeout(() => k(!1), 1800));
     },
-    [e, a, t]
-  ), S = T(
-    (o) => {
-      o.stopPropagation(), q(e, t);
+    [e, o, t]
+  ), E = L(
+    (a) => {
+      a.stopPropagation(), H(e, t);
     },
     [e, t]
   );
-  return /* @__PURE__ */ l(
+  return /* @__PURE__ */ r(
     "div",
     {
       className: `d3s-node${e.isSelected ? " is-selected" : ""}`,
-      onDoubleClick: (o) => {
-        o.stopPropagation(), m();
+      onDoubleClick: (a) => {
+        a.stopPropagation(), f();
       },
-      children: a ? /* @__PURE__ */ h("div", { className: "d3s-preview-wrap", children: [
-        /* @__PURE__ */ l("img", { className: "d3s-preview-img", src: a, alt: e.node.title || "3D 导演台定格帧", draggable: !1 }),
-        /* @__PURE__ */ h("div", { className: "d3s-badge-row", children: [
-          /* @__PURE__ */ h("span", { className: "d3s-badge", children: [
-            "🎬 ",
-            t ? `${t.activeCamName} · ${t.fov}° · ${t.aspect}` : "3D 导演台"
+      children: o ? /* @__PURE__ */ b("div", { className: "d3s-preview-wrap", children: [
+        /* @__PURE__ */ r("img", { className: "d3s-preview-img", src: o, alt: e.node.title || "3D 导演台定格帧", draggable: !1 }),
+        /* @__PURE__ */ b("div", { className: "d3s-badge-row", children: [
+          /* @__PURE__ */ b("span", { className: "d3s-badge", children: [
+            /* @__PURE__ */ r(J, { size: 12 }),
+            /* @__PURE__ */ r("span", { children: t ? `${t.activeCamName} · ${t.fov}° · ${t.aspect}` : "3D 导演台" })
           ] }),
-          t ? /* @__PURE__ */ h("span", { className: "d3s-badge", children: [
+          t ? /* @__PURE__ */ b("span", { className: "d3s-badge", children: [
             t.characterCount,
             " 角色 · ",
             t.cameraCount,
             " 机位"
           ] }) : null
         ] }),
-        /* @__PURE__ */ h("div", { className: "d3s-hover-bar", children: [
-          /* @__PURE__ */ h("div", { className: "d3s-hover-actions", children: [
-            /* @__PURE__ */ l(
+        /* @__PURE__ */ b("div", { className: "d3s-hover-bar", children: [
+          /* @__PURE__ */ b("div", { className: "d3s-hover-actions", children: [
+            /* @__PURE__ */ r(
               "button",
               {
                 type: "button",
                 className: "d3s-btn d3s-btn-primary",
-                onClick: (o) => {
-                  o.stopPropagation(), m();
+                onClick: (a) => {
+                  a.stopPropagation(), f();
                 },
-                children: d ? "编辑中…" : "继续编辑"
+                children: i ? "编辑中…" : "继续编辑"
               }
             ),
-            /* @__PURE__ */ l("button", { type: "button", className: "d3s-btn", onClick: S, children: "连线生图" })
+            /* @__PURE__ */ r("button", { type: "button", className: "d3s-btn", onClick: E, children: "连线生图" })
           ] }),
-          e.saveAsset ? /* @__PURE__ */ l("button", { type: "button", className: "d3s-btn", onClick: y, children: x ? "已入库" : "存资产" }) : null
+          e.saveAsset ? /* @__PURE__ */ r("button", { type: "button", className: "d3s-btn", onClick: v, children: y ? "已入库" : "存资产" }) : null
         ] })
-      ] }) : /* @__PURE__ */ h("div", { className: "d3s-empty", children: [
-        /* @__PURE__ */ l("div", { className: "d3s-empty-icon", children: "🎬" }),
-        /* @__PURE__ */ l("div", { className: "d3s-empty-title", children: "3D 导演台" }),
-        /* @__PURE__ */ l("div", { className: "d3s-empty-sub", children: "全屏搭建 3D 场景、人偶 IK 摆姿与多机位构图，定格输出高清参考帧并直接连线下游生图/生视频。" }),
-        /* @__PURE__ */ h("div", { className: "d3s-pills", children: [
-          /* @__PURE__ */ l("span", { className: "d3s-pill", children: "人偶 IK 摆姿" }),
-          /* @__PURE__ */ l("span", { className: "d3s-pill", children: "多机位 / 时间轴" }),
-          /* @__PURE__ */ l("span", { className: "d3s-pill", children: "白模道具库" }),
-          C ? /* @__PURE__ */ l("span", { className: "d3s-pill d3s-pill-accent", children: "已接入上游参考图" }) : null
+      ] }) : /* @__PURE__ */ b("div", { className: "d3s-empty", children: [
+        /* @__PURE__ */ r("div", { className: "d3s-empty-icon", children: /* @__PURE__ */ r(J, { size: 20 }) }),
+        /* @__PURE__ */ r("div", { className: "d3s-empty-title", children: "3D 导演台" }),
+        /* @__PURE__ */ r("div", { className: "d3s-empty-sub", children: "全屏搭建 3D 场景、人偶 IK 摆姿与多机位构图，定格输出参考帧并直接连线下游生图/生视频。" }),
+        /* @__PURE__ */ b("div", { className: "d3s-pills", children: [
+          /* @__PURE__ */ r("span", { className: "d3s-pill", children: "人偶 IK 摆姿" }),
+          /* @__PURE__ */ r("span", { className: "d3s-pill", children: "多机位 / 时间轴" }),
+          /* @__PURE__ */ r("span", { className: "d3s-pill", children: "白模道具库" }),
+          S ? /* @__PURE__ */ r("span", { className: "d3s-pill d3s-pill-accent", children: "已接入上游参考图" }) : null
         ] }),
-        /* @__PURE__ */ l(
+        /* @__PURE__ */ r(
           "button",
           {
             type: "button",
             className: "d3s-cta",
-            onClick: (o) => {
-              o.stopPropagation(), m();
+            onClick: (a) => {
+              a.stopPropagation(), f();
             },
-            children: d ? "导演台已打开…" : "打开 3D 导演台"
+            children: i ? "导演台已打开…" : "打开 3D 导演台"
           }
         )
       ] })
     }
   );
 }
-const ne = {
+const oe = {
   id: "3d-director",
   name: "3D 导演台 (3DStudio)",
   version: "1.0.0",
   description: "基于开源 3DStudio 的三维分镜与人偶摆姿导演台：全屏 WebGL 编辑、机位定格输出、直接连线下游生图/生视频",
-  css: Q,
+  css: X,
   nodes: [
     {
-      type: X,
+      type: Q,
       title: "3D 导演台",
-      icon: "🎬",
+      icon: "clapperboard",
       description: "三维人偶摆姿、多机位运镜与白模场景导演台，定格帧可直接连线下游生图/生视频",
       defaultSize: { width: 420, height: 260 },
       defaultMetadata: {
         status: "idle"
       },
-      minimapColor: "#3b7bff",
+      minimapColor: "#52525b",
       showInCreateMenu: !0,
       hasSourceHandle: !0,
       hidePanel: !0,
@@ -653,29 +686,29 @@ const ne = {
         const n = typeof e.metadata?.content == "string" ? e.metadata.content : "";
         return n ? { kind: "image", url: n } : null;
       },
-      Content: ee,
-      onDoubleClick: (e) => (e.emit(L, e.node.id), !0),
+      Content: te,
+      onDoubleClick: (e) => (e.emit(j, e.node.id), !0),
       toolbar: (e) => {
-        const n = e.node.metadata || {}, a = typeof n.content == "string" && n.content.length > 0, t = [
+        const n = e.node.metadata || {}, o = typeof n.content == "string" && n.content.length > 0, t = [
           {
             id: "open-studio",
             title: "打开全屏 3D 导演台编辑器",
-            label: a ? "编辑场景" : "打开导演台",
-            icon: "🎬",
-            onClick: () => e.emit(L, e.node.id)
+            label: o ? "编辑场景" : "打开导演台",
+            icon: "clapperboard",
+            onClick: () => e.emit(j, e.node.id)
           }
         ];
-        return a && (t.push({
+        return o && (t.push({
           id: "spawn-image",
           title: "在右侧创建已连线的下游生图节点",
           label: "连线生图",
-          icon: "✨",
-          onClick: () => q(e, n.directorSummary)
+          icon: "sparkles",
+          onClick: () => H(e, n.directorSummary)
         }), e.saveAsset && t.push({
           id: "save-asset",
           title: "将当前定格帧保存到个人资产库",
           label: "存入资产库",
-          icon: "💾",
+          icon: "folder-plus",
           onClick: () => {
             e.saveAsset?.({
               kind: "image",
@@ -691,5 +724,5 @@ const ne = {
   ]
 };
 export {
-  ne as default
+  oe as default
 };
