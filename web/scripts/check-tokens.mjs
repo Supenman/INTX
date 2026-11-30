@@ -54,6 +54,17 @@ const OVERLAY_CLASS_ALLOW = new Map([
     ],
     ["src/components/canvas/canvas-node.tsx", new Set(["text-white"])],
     ["src/components/canvas/canvas-selection-toolbar.tsx", new Set(["bg-white", "border-black/10", "bg-black/10"])],
+    // OpenCut 视频画布、时间线彩色片段与音频包络上的真黑白叠层（与界面主题无关）
+    ["src/lib/opencut/components/editor/panels/assets/views/assets.tsx", new Set(["bg-black/70", "text-white"])],
+    ["src/lib/opencut/components/editor/panels/assets/views/settings/background.tsx", new Set(["bg-black/50", "text-white", "border-white/70"])],
+    ["src/lib/opencut/components/ui/color-picker.tsx", new Set(["border-white"])],
+    ["src/lib/opencut/guides/definitions/grid.tsx", new Set(["bg-white/35"])],
+    ["src/lib/opencut/preview/components/handle-primitives.tsx", new Set(["bg-white", "text-black"])],
+    ["src/lib/opencut/preview/components/snap-guides.tsx", new Set(["bg-white/70"])],
+    ["src/lib/opencut/stickers/components/assets-view.tsx", new Set(["bg-black/60", "text-white"])],
+    ["src/lib/opencut/timeline/bookmarks/preview-overlay-source.tsx", new Set(["text-white"])],
+    ["src/lib/opencut/timeline/components/audio-volume-line.tsx", new Set(["border-white", "border-white/50", "border-white/80", "bg-black/75", "text-white"])],
+    ["src/lib/opencut/timeline/components/timeline-element.tsx", new Set(["text-black", "fill-white", "text-white", "from-black/30", "text-white/75"])],
 ]);
 function escapeClass(cls) {
     return cls.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
