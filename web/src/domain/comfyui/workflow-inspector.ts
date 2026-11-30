@@ -1,4 +1,4 @@
-import type { ComfyFieldBinding, ComfyPromptGraph, ComfyWorkflowContract, WorkflowValue } from "@/types/comfy-workflow";
+import type { ComfyFieldBinding, ComfyPromptGraph, ComfyWorkflowContract, ComfyWorkflowField, WorkflowValue } from "@/types/comfy-workflow";
 
 export type ComfyCapability = "image" | "video" | "audio";
 
@@ -9,6 +9,53 @@ export type ComfyInspectionResult = {
     missingNodes: string[];
     missingModels: Array<{ nodeId: string; inputKey: string; modelName: string }>;
 };
+
+export type ComfyObjectInfoInputSpec = {
+    type?: "string" | "integer" | "number" | "boolean";
+    options?: string[];
+    min?: number;
+    max?: number;
+    step?: number;
+    multiline?: boolean;
+    tooltip?: string;
+};
+
+export type ComfyGraphParamItem = {
+    key: string;
+    nodeId: string;
+    inputKey: string;
+    label: string;
+    type: "string" | "integer" | "number" | "boolean";
+    default: WorkflowValue;
+    options?: string[];
+    min?: number;
+    max?: number;
+    step?: number;
+    multiline?: boolean;
+    tooltip?: string;
+    pinned: boolean;
+};
+
+export type ComfyGraphParamGroup = {
+    nodeId: string;
+    title: string;
+    classType: string;
+    params: ComfyGraphParamItem[];
+};
+
+const NODE_PARAM_PREFIX = "node:";
+
+export function makeNodeParamKey(nodeId: string, inputKey: string): string {
+    return `${NODE_PARAM_PREFIX}${nodeId}:${inputKey}`;
+}
+
+export function parseNodeParamKey(key: string): { nodeId: string; inputKey: string } | null {
+    if (!key.startsWith(NODE_PARAM_PREFIX)) return null;
+    const rest = key.slice(NODE_PARAM_PREFIX.length);
+    const sep = rest.indexOf(":");
+    if (sep <= 0 || sep === rest.length - 1) return null;
+    return { nodeId: rest.slice(0, sep), inputKey: rest.slice(sep + 1) };
+}
 
 const VIDEO_OUTPUT_CLASSES = new Set(["VHS_VideoCombine", "SaveVideo", "SaveAnimatedWEBP", "SaveAnimatedPNG", "SaveWEBM"]);
 const AUDIO_OUTPUT_CLASSES = new Set(["SaveAudio", "SaveAudioMP3", "SaveAudioFLAC", "SaveAudioOpus"]);
@@ -26,6 +73,20 @@ const LATENT_CLASSES = new Set([
 ]);
 const TEXT_NODE_CLASSES = new Set(["CLIPTextEncode", "CLIPTextEncodeFlux", "CLIPTextEncodeSDXL", "T5TextEncode", "PrimitiveString", "PrimitiveStringMultiline", "StringLiteral"]);
 const LOAD_IMAGE_CLASSES = new Set(["LoadImage", "LoadImageMask"]);
+/** 空白/清零条件节点：其 conditioning 连线通常指向正向条件，绝不能反推为负面提示词。 */
+const ZERO_CONDITIONING_CLASSES = new Set(["ConditioningZeroOut"]);
+const PASSTHROUGH_LINK_KEYS = ["text", "prompt", "conditioning", "anything", "input", "value", "clip_l", "t5xxl"];
+const RESOLUTION_LABELS: Record<string, string> = {
+    aspect_ratio: "画幅比例",
+    ratio: "画幅比例",
+    megapixels: "像素量 (MP)",
+    multiple: "倍数对齐",
+    width: "宽度",
+    height: "高度",
+    resolution: "分辨率",
+    custom_width: "自定义宽度",
+    custom_height: "自定义高度",
+};
 
 function isNodeLink(value: unknown): value is [string, number] {
     return Array.isArray(value) && value.length >= 2 && (typeof value[0] === "string" || typeof value[0] === "number") && typeof value[1] === "number";
@@ -36,14 +97,62 @@ function linkedNodeId(value: unknown): string | null {
     return String(value[0]);
 }
 
-function extractObjectInfoOptions(objectInfo: Record<string, unknown> | undefined, classType: string, inputKey: string): string[] | undefined {
+function isScalarWorkflowValue(value: unknown): value is WorkflowValue {
+    return typeof value === "string" || (typeof value === "number" && Number.isFinite(value)) || typeof value === "boolean";
+}
+
+function inferValueType(value: WorkflowValue): "string" | "integer" | "number" | "boolean" {
+    if (typeof value === "boolean") return "boolean";
+    if (typeof value === "number") return Number.isInteger(value) ? "integer" : "number";
+    return "string";
+}
+
+export function extractObjectInfoSpec(
+    objectInfo: Record<string, unknown> | undefined,
+    classType: string,
+    inputKey: string,
+): ComfyObjectInfoInputSpec | undefined {
     if (!objectInfo) return undefined;
     const nodeDef = objectInfo[classType] as { input?: { required?: Record<string, unknown>; optional?: Record<string, unknown> } } | undefined;
-    const spec = nodeDef?.input?.required?.[inputKey] ?? nodeDef?.input?.optional?.[inputKey];
-    if (Array.isArray(spec) && Array.isArray(spec[0]) && spec[0].every((item) => typeof item === "string")) {
-        return spec[0] as string[];
+    const raw = nodeDef?.input?.required?.[inputKey] ?? nodeDef?.input?.optional?.[inputKey];
+    if (!Array.isArray(raw) || raw.length === 0) return undefined;
+
+    const first = raw[0];
+    const meta = (raw[1] && typeof raw[1] === "object" && !Array.isArray(raw[1]) ? raw[1] : undefined) as Record<string, unknown> | undefined;
+    const spec: ComfyObjectInfoInputSpec = {};
+
+    if (Array.isArray(first)) {
+        const list = first.filter((item): item is string => typeof item === "string" && item.length > 0);
+        if (list.length > 0) spec.options = list;
+        spec.type = "string";
+    } else if (typeof first === "string") {
+        const upper = first.toUpperCase();
+        if (upper === "INT") spec.type = "integer";
+        else if (upper === "FLOAT") spec.type = "number";
+        else if (upper === "BOOLEAN") spec.type = "boolean";
+        else if (upper === "STRING") spec.type = "string";
+        else if (upper === "COMBO") {
+            spec.type = "string";
+            if (Array.isArray(meta?.options)) {
+                const list = meta.options.filter((item): item is string => typeof item === "string" && item.length > 0);
+                if (list.length > 0) spec.options = list;
+            }
+        }
     }
-    return undefined;
+
+    if (meta) {
+        if (typeof meta.min === "number" && Number.isFinite(meta.min)) spec.min = meta.min;
+        if (typeof meta.max === "number" && Number.isFinite(meta.max)) spec.max = meta.max;
+        if (typeof meta.step === "number" && Number.isFinite(meta.step) && meta.step > 0) spec.step = meta.step;
+        if (meta.multiline === true) spec.multiline = true;
+        if (typeof meta.tooltip === "string" && meta.tooltip.trim()) spec.tooltip = meta.tooltip.trim();
+    }
+
+    return Object.keys(spec).length > 0 ? spec : undefined;
+}
+
+function extractObjectInfoOptions(objectInfo: Record<string, unknown> | undefined, classType: string, inputKey: string): string[] | undefined {
+    return extractObjectInfoSpec(objectInfo, classType, inputKey)?.options;
 }
 
 function detectCapabilityAndOutputs(graph: ComfyPromptGraph): { capability: ComfyCapability; outputNodes: string[] } {
@@ -67,6 +176,79 @@ function findTextInputKey(inputs: Record<string, unknown>): string | null {
     return null;
 }
 
+function compareNodeIds(a: string, b: string): number {
+    const na = Number(a);
+    const nb = Number(b);
+    if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+    return a.localeCompare(b);
+}
+
+/**
+ * 扫描工作流图中的全部节点标量参数，并结合 `/object_info` 还原每个参数的真实原生元信息。
+ * 供画布「全部节点」原生参数树与导入/编辑弹窗复用。
+ */
+export function extractComfyGraphParamGroups(
+    graph: ComfyPromptGraph,
+    contract?: Pick<ComfyWorkflowContract, "fields" | "bindings">,
+    objectInfo?: Record<string, unknown>,
+): ComfyGraphParamGroup[] {
+    const fieldByKey = new Map((contract?.fields || []).map((f) => [f.key, f]));
+    const bindingBySlot = new Map<string, ComfyFieldBinding>();
+    for (const b of contract?.bindings || []) {
+        bindingBySlot.set(`${b.nodeId}::${b.inputKey}`, b);
+    }
+
+    const groups: ComfyGraphParamGroup[] = [];
+    const sortedEntries = Object.entries(graph).sort(([a], [b]) => compareNodeIds(a, b));
+
+    for (const [nodeId, node] of sortedEntries) {
+        if (!node || typeof node.inputs !== "object" || !node.inputs) continue;
+        const params: ComfyGraphParamItem[] = [];
+
+        for (const [inputKey, rawValue] of Object.entries(node.inputs)) {
+            if (isNodeLink(rawValue) || !isScalarWorkflowValue(rawValue)) continue;
+
+            const existingBinding = bindingBySlot.get(`${nodeId}::${inputKey}`);
+            const existingField = existingBinding ? fieldByKey.get(existingBinding.key) : undefined;
+            // 主提示词与参考图槽位由画布主输入框与连线接管，不重复暴露为普通节点参数
+            if (existingField?.from === "prompt" || existingField?.media) continue;
+
+            const spec = extractObjectInfoSpec(objectInfo, node.class_type, inputKey);
+            const inferredType = spec?.type ?? (existingField?.type as ComfyGraphParamItem["type"] | undefined) ?? inferValueType(rawValue);
+            const key = existingBinding?.key || makeNodeParamKey(nodeId, inputKey);
+            const pinned = Boolean(existingField && existingBinding?.enabled !== false);
+            const label = existingField?.label || existingBinding?.label || RESOLUTION_LABELS[inputKey] || inputKey;
+
+            params.push({
+                key,
+                nodeId,
+                inputKey,
+                label,
+                type: inferredType,
+                default: rawValue,
+                ...(spec?.options?.length ? { options: spec.options } : existingField?.options?.length ? { options: existingField.options } : {}),
+                ...(spec?.min !== undefined ? { min: spec.min } : existingField?.min !== undefined ? { min: existingField.min } : {}),
+                ...(spec?.max !== undefined ? { max: spec.max } : existingField?.max !== undefined ? { max: existingField.max } : {}),
+                ...(spec?.step !== undefined ? { step: spec.step } : existingField?.step !== undefined ? { step: existingField.step } : {}),
+                ...(spec?.multiline ? { multiline: true } : existingField?.multiline ? { multiline: true } : {}),
+                ...(spec?.tooltip ? { tooltip: spec.tooltip } : existingField?.tooltip ? { tooltip: existingField.tooltip } : {}),
+                pinned,
+            });
+        }
+
+        if (params.length > 0) {
+            groups.push({
+                nodeId,
+                title: node._meta?.title?.trim() || node.class_type,
+                classType: node.class_type,
+                params,
+            });
+        }
+    }
+
+    return groups;
+}
+
 /**
  * 扫描 ComfyUI API 工作流节点图，自动推导能力类型、参数契约、参考图槽位、
  * 以及相对 `objectInfo` 的缺失节点与缺失模型清单。
@@ -76,26 +258,29 @@ export function inspectComfyWorkflow(
     options?: { objectInfo?: Record<string, unknown> },
 ): ComfyInspectionResult {
     const { capability, outputNodes } = detectCapabilityAndOutputs(graph);
-    const fields: ComfyWorkflowContract["fields"] = [];
+    const fields: ComfyWorkflowField[] = [];
     const bindings: ComfyFieldBinding[] = [];
     const usedKeys = new Set<string>();
+    const usedSlots = new Set<string>();
     const objectInfo = options?.objectInfo;
 
     const addField = (
-        field: ComfyWorkflowContract["fields"][number],
+        field: ComfyWorkflowField,
         nodeId: string,
         inputKey: string,
         label?: string,
     ) => {
-        if (usedKeys.has(field.key)) return;
+        const slot = `${nodeId}::${inputKey}`;
+        if (usedKeys.has(field.key) || usedSlots.has(slot)) return;
         usedKeys.add(field.key);
+        usedSlots.add(slot);
         fields.push(label ? { ...field, label } : field);
         bindings.push({ key: field.key, nodeId, inputKey, label: label || field.label, enabled: true });
     };
 
     const entries = Object.entries(graph);
 
-    // 1. 优先从 KSampler 链路反推正/负提示词节点
+    // 1. 优先从 KSampler 链路反推正/负提示词节点（支持穿透 PurgeVRAM / cleanGpuUsed / Reroute 等透传节点）
     let positiveId: string | null = null;
     let negativeId: string | null = null;
     for (const [, node] of entries) {
@@ -104,16 +289,28 @@ export function inspectComfyWorkflow(
         if (!negativeId) negativeId = linkedNodeId(node.inputs.negative);
     }
 
-    const resolvePromptTarget = (startId: string | null): { nodeId: string; inputKey: string; defaultText: string } | null => {
-        if (!startId || !graph[startId]) return null;
-        const node = graph[startId];
-        const key = findTextInputKey(node.inputs);
-        if (key) return { nodeId: startId, inputKey: key, defaultText: String(node.inputs[key] ?? "") };
-        // 若 text 输入连到了上游 PrimitiveString 节点，追踪一层
-        const upstream = linkedNodeId(node.inputs.text ?? node.inputs.conditioning);
-        if (upstream && graph[upstream]) {
-            const upKey = findTextInputKey(graph[upstream].inputs);
-            if (upKey) return { nodeId: upstream, inputKey: upKey, defaultText: String(graph[upstream].inputs[upKey] ?? "") };
+    const resolvePromptTarget = (startId: string | null, maxHops = 4): { nodeId: string; inputKey: string; defaultText: string } | null => {
+        let currentId = startId;
+        const visited = new Set<string>();
+        for (let hop = 0; hop <= maxHops && currentId; hop += 1) {
+            if (visited.has(currentId)) return null;
+            visited.add(currentId);
+            const node = graph[currentId];
+            if (!node) return null;
+            if (ZERO_CONDITIONING_CLASSES.has(node.class_type)) return null;
+
+            const key = findTextInputKey(node.inputs);
+            if (key) return { nodeId: currentId, inputKey: key, defaultText: String(node.inputs[key] ?? "") };
+
+            let nextId: string | null = null;
+            for (const linkKey of PASSTHROUGH_LINK_KEYS) {
+                const candidate = linkedNodeId(node.inputs[linkKey]);
+                if (candidate) {
+                    nextId = candidate;
+                    break;
+                }
+            }
+            currentId = nextId;
         }
         return null;
     };
@@ -132,6 +329,7 @@ export function inspectComfyWorkflow(
     if (!usedKeys.has("prompt")) {
         for (const [nodeId, node] of entries) {
             if (!TEXT_NODE_CLASSES.has(node.class_type)) continue;
+            if (negTarget?.nodeId === nodeId) continue;
             const key = findTextInputKey(node.inputs);
             if (!key) continue;
             const title = (node._meta?.title || "").toLowerCase();
@@ -160,17 +358,50 @@ export function inspectComfyWorkflow(
         imageIndex += 1;
     }
 
-    // 3. 宽高 / 视频时长
+    // 3. 宽高 / 上游自定义分辨率选择器 / 视频时长
+    const upstreamResolutionNodeIds = new Set<string>();
     for (const [nodeId, node] of entries) {
         if (!LATENT_CLASSES.has(node.class_type)) continue;
         if (typeof node.inputs.width === "number") {
             addField({ key: "width", from: "width", type: "integer", min: 256, max: 4096, default: node.inputs.width }, nodeId, "width", "宽度");
+        } else {
+            const up = linkedNodeId(node.inputs.width);
+            if (up) upstreamResolutionNodeIds.add(up);
         }
         if (typeof node.inputs.height === "number") {
             addField({ key: "height", from: "height", type: "integer", min: 256, max: 4096, default: node.inputs.height }, nodeId, "height", "高度");
+        } else {
+            const up = linkedNodeId(node.inputs.height);
+            if (up) upstreamResolutionNodeIds.add(up);
         }
         if (typeof node.inputs.length === "number") {
             addField({ key: "length", from: "length", type: "integer", min: 1, max: 241, default: node.inputs.length }, nodeId, "length", "帧数");
+        }
+    }
+
+    for (const resNodeId of upstreamResolutionNodeIds) {
+        const resNode = graph[resNodeId];
+        if (!resNode || typeof resNode.inputs !== "object" || !resNode.inputs) continue;
+        for (const [inputKey, val] of Object.entries(resNode.inputs)) {
+            if (isNodeLink(val) || !isScalarWorkflowValue(val)) continue;
+            const spec = extractObjectInfoSpec(objectInfo, resNode.class_type, inputKey);
+            const paramKey = makeNodeParamKey(resNodeId, inputKey);
+            addField(
+                {
+                    key: paramKey,
+                    from: paramKey,
+                    type: spec?.type ?? inferValueType(val),
+                    default: val,
+                    ...(spec?.options?.length ? { options: spec.options } : {}),
+                    ...(spec?.min !== undefined ? { min: spec.min } : {}),
+                    ...(spec?.max !== undefined ? { max: spec.max } : {}),
+                    ...(spec?.step !== undefined ? { step: spec.step } : {}),
+                    ...(spec?.tooltip ? { tooltip: spec.tooltip } : {}),
+                },
+                resNodeId,
+                inputKey,
+                RESOLUTION_LABELS[inputKey] || inputKey,
+            );
         }
     }
 

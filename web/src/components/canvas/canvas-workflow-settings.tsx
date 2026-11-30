@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Input, InputNumber, Select, Tooltip } from "antd";
-import { BookmarkPlus, Check, Dices, ExternalLink, RefreshCw, RotateCcw, Settings2, Trash2, X } from "lucide-react";
+import { BookmarkPlus, Check, ChevronDown, ChevronRight, Dices, ExternalLink, Pin, RefreshCw, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import { extractComfyGraphParamGroups, type ComfyGraphParamItem } from "@/domain/comfyui/workflow-inspector";
+import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
+import { canvasThemes } from "@/lib/canvas-theme";
+import { resolvePopoverPosition } from "@/lib/canvas/popover-position";
 import { openNativeComfyWindow } from "@/lib/comfyui/native-window";
 import {
     deleteWorkflowPreset,
@@ -10,15 +16,11 @@ import {
     saveWorkflowPreset,
     type WorkflowPreset,
 } from "@/lib/comfyui/workflow-presets";
-import { useTranslation } from "react-i18next";
-import { resolvePopoverPosition } from "@/lib/canvas/popover-position";
-import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
-import { canvasThemes } from "@/lib/canvas-theme";
-import { useThemeStore } from "@/stores/use-theme-store";
 import { DEFAULT_COMFYUI_BASE_URL } from "@/services/api/comfyui-direct";
-import { getCachedComfyObjectInfo, resolveLiveFieldOptions } from "@/services/api/comfyui-object-info-cache";
-import { LOCAL_COMFY_CHANNEL_ID, modelWorkflowOf, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
-import type { WorkflowValues, WorkflowValue } from "@/types/comfy-workflow";
+import { getCachedComfyObjectInfo, resolveLiveFieldSpec } from "@/services/api/comfyui-object-info-cache";
+import { findChannelModel, LOCAL_COMFY_CHANNEL_ID, modelWorkflowOf, resolveModelChannel, useConfigStore, type AiConfig } from "@/stores/use-config-store";
+import { useThemeStore } from "@/stores/use-theme-store";
+import type { ComfyWorkflowContract, ComfyWorkflowField, WorkflowValue, WorkflowValues } from "@/types/comfy-workflow";
 
 function formatDefaultValue(value: WorkflowValue | undefined): string {
     if (value === undefined) return "";
@@ -26,26 +28,44 @@ function formatDefaultValue(value: WorkflowValue | undefined): string {
     return String(value);
 }
 
+type FieldControlSpec = {
+    key: string;
+    type: string;
+    default?: WorkflowValue;
+    options?: string[];
+    min?: number;
+    max?: number;
+    step?: number;
+    multiline?: boolean;
+};
+
 export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { config: AiConfig; onChange: (values: WorkflowValues) => void; onOpenChange?: (open: boolean) => void }) {
     const { t } = useTranslation();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
+    const updateConfig = useConfigStore((state) => state.updateConfig);
     const { buttonRef, panelRef, panelProps, open, setOpen, buttonRect, anchorRect, buttonWidth, panelHeight, layer } = useAnchoredPopover({ onOpenChange, label: t("settingsPanels.workflow.title") });
     const workflow = modelWorkflowOf(config, config.model);
     const channel = resolveModelChannel(config, config.model);
     const isDirectComfy = Boolean(workflow?.direct || channel?.id === LOCAL_COMFY_CHANNEL_ID);
+    const hasPromptGraph = Boolean(isDirectComfy && workflow?.promptGraph);
     const comfyBaseUrl = (channel?.baseUrl || config.comfyBaseUrl || DEFAULT_COMFYUI_BASE_URL).trim();
     const comfyApiKey = channel?.apiKey || config.comfyApiKey;
+
     const [objectInfo, setObjectInfo] = useState<Record<string, unknown> | undefined>(undefined);
     const [refreshingInfo, setRefreshingInfo] = useState(false);
     const [presets, setPresets] = useState<WorkflowPreset[]>([]);
     const [savingPreset, setSavingPreset] = useState(false);
     const [presetName, setPresetName] = useState("");
+    const [viewTab, setViewTab] = useState<"pinned" | "all">("pinned");
+    const [nodeSearch, setNodeSearch] = useState("");
+    const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({});
 
     useEffect(() => {
         if (!open) return;
         setPresets(loadWorkflowPresets(config.model));
         setSavingPreset(false);
         setPresetName("");
+        setNodeSearch("");
     }, [config.model, open]);
 
     useEffect(() => {
@@ -79,18 +99,100 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
         () => workflow?.fields.filter((field) => !field.media && field.from !== "prompt" && field.from !== "count") || [],
         [workflow?.fields],
     );
-    const fieldKeys = useMemo(() => fields.map((field) => field.key), [fields]);
+
+    const graphGroups = useMemo(
+        () => (hasPromptGraph && workflow?.promptGraph ? extractComfyGraphParamGroups(workflow.promptGraph, workflow, objectInfo) : []),
+        [hasPromptGraph, objectInfo, workflow],
+    );
+
+    const allParamDefaults = useMemo(() => {
+        const map = new Map<string, WorkflowValue | undefined>();
+        for (const f of fields) map.set(f.key, f.default);
+        for (const g of graphGroups) {
+            for (const p of g.params) {
+                if (!map.has(p.key)) map.set(p.key, p.default);
+            }
+        }
+        return map;
+    }, [fields, graphGroups]);
+
+    const fieldKeys = useMemo(() => {
+        const set = new Set(fields.map((field) => field.key));
+        for (const key of Object.keys(values)) {
+            if (values[key] !== undefined) set.add(key);
+        }
+        return Array.from(set);
+    }, [fields, values]);
+
     const activePreset = useMemo(() => findMatchingWorkflowPreset(presets, values, fieldKeys), [fieldKeys, presets, values]);
-    const activeValueCount = fields.filter(
-        (field) => values[field.key] !== undefined && !Object.is(values[field.key], field.default),
-    ).length;
+    const activeValueCount = useMemo(
+        () =>
+            Object.entries(values).filter(([key, val]) => val !== undefined && !Object.is(val, allParamDefaults.get(key))).length,
+        [allParamDefaults, values],
+    );
     const summary = activePreset ? activePreset.name : activeValueCount ? t("settingsPanels.workflow.summary", { count: activeValueCount }) : "";
+
+    const filteredGroups = useMemo(() => {
+        const q = nodeSearch.trim().toLowerCase();
+        if (!q) return graphGroups;
+        return graphGroups
+            .map((group) => {
+                const groupMatch = group.title.toLowerCase().includes(q) || group.classType.toLowerCase().includes(q) || group.nodeId === q;
+                if (groupMatch) return group;
+                const matchedParams = group.params.filter((p) => p.label.toLowerCase().includes(q) || p.inputKey.toLowerCase().includes(q));
+                return matchedParams.length ? { ...group, params: matchedParams } : null;
+            })
+            .filter((item): item is NonNullable<typeof item> => Boolean(item));
+    }, [graphGroups, nodeSearch]);
 
     const update = (key: string, value: WorkflowValue | null | undefined) => {
         const next = { ...values };
         if (value === null || value === undefined) delete next[key];
         else next[key] = value;
         onChange({ ...config.workflowValues, [config.model]: next });
+    };
+
+    const togglePinParam = (item: ComfyGraphParamItem) => {
+        const matched = findChannelModel(config, config.model);
+        if (!matched?.model.workflow) return;
+        const currentWorkflow = matched.model.workflow;
+        const existingFields = currentWorkflow.fields || [];
+        const existingBindings = currentWorkflow.bindings || [];
+
+        let nextFields: ComfyWorkflowField[];
+        let nextBindings = existingBindings;
+
+        if (item.pinned) {
+            nextFields = existingFields.filter((f) => f.key !== item.key);
+            nextBindings = existingBindings.map((b) => (b.key === item.key ? { ...b, enabled: false } : b));
+        } else {
+            const newField: ComfyWorkflowField = {
+                key: item.key,
+                from: item.key,
+                type: item.type,
+                default: item.default,
+                label: item.label,
+                ...(item.options?.length ? { options: item.options } : {}),
+                ...(item.min !== undefined ? { min: item.min } : {}),
+                ...(item.max !== undefined ? { max: item.max } : {}),
+                ...(item.step !== undefined ? { step: item.step } : {}),
+                ...(item.multiline ? { multiline: true } : {}),
+                ...(item.tooltip ? { tooltip: item.tooltip } : {}),
+            };
+            nextFields = [...existingFields.filter((f) => f.key !== item.key), newField];
+            const hasBinding = existingBindings.some((b) => b.key === item.key);
+            nextBindings = hasBinding
+                ? existingBindings.map((b) => (b.key === item.key ? { ...b, enabled: true } : b))
+                : [...existingBindings, { key: item.key, nodeId: item.nodeId, inputKey: item.inputKey, label: item.label, enabled: true }];
+        }
+
+        const nextWorkflow: ComfyWorkflowContract = { ...currentWorkflow, fields: nextFields, bindings: nextBindings };
+        const nextChannels = config.channels.map((ch) =>
+            ch.id !== matched.channel.id
+                ? ch
+                : { ...ch, models: ch.models.map((m) => (m.name === matched.model.name ? { ...m, workflow: nextWorkflow } : m)) },
+        );
+        updateConfig("channels", nextChannels);
     };
 
     const applyPreset = (presetId: string | undefined) => {
@@ -121,7 +223,87 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
         onChange({ ...config.workflowValues, [config.model]: {} });
     };
 
-    const position = buttonRect ? resolvePopoverPosition({ buttonRect, anchorRect, placement: "topLeft", width: 340, panelHeight, viewport: { width: window.innerWidth, height: window.innerHeight } }) : null;
+    const renderControl = (spec: FieldControlSpec) => {
+        const isSeedField = /seed/i.test(spec.key);
+        const placeholder = spec.default === undefined ? t("settingsPanels.workflow.defaultValue") : formatDefaultValue(spec.default);
+        if (spec.options?.length) {
+            return (
+                <Select
+                    showSearch
+                    allowClear
+                    className="w-full"
+                    styles={{ popup: { root: { zIndex: layer + 20 } } }}
+                    placeholder={placeholder}
+                    value={values[spec.key] === undefined ? undefined : String(values[spec.key])}
+                    options={spec.options.map((opt) => ({ value: opt, label: opt }))}
+                    onChange={(value) => update(spec.key, value || undefined)}
+                />
+            );
+        }
+        if (spec.type === "number" || spec.type === "integer") {
+            return (
+                <div className="flex items-center gap-1.5">
+                    <InputNumber
+                        className="!w-full flex-1"
+                        min={spec.min}
+                        max={spec.max}
+                        step={spec.step}
+                        precision={spec.type === "integer" ? 0 : undefined}
+                        value={typeof values[spec.key] === "number" ? (values[spec.key] as number) : null}
+                        placeholder={placeholder}
+                        onChange={(value) => update(spec.key, value)}
+                    />
+                    {isSeedField ? (
+                        <button
+                            type="button"
+                            onClick={() => update(spec.key, Math.floor(Math.random() * 1_000_000_000_000))}
+                            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border transition hover:bg-[var(--surface-card-hover)]"
+                            style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
+                            aria-label="Randomize seed"
+                        >
+                            <Dices className="size-3.5" />
+                        </button>
+                    ) : null}
+                </div>
+            );
+        }
+        if (spec.type === "boolean") {
+            return (
+                <Select
+                    className="w-full"
+                    allowClear
+                    styles={{ popup: { root: { zIndex: layer + 20 } } }}
+                    placeholder={t("settingsPanels.workflow.defaultValue")}
+                    value={values[spec.key] === undefined ? undefined : String(values[spec.key])}
+                    options={[
+                        { value: "true", label: t("settingsPanels.workflow.enabled") },
+                        { value: "false", label: t("settingsPanels.workflow.disabled") },
+                    ]}
+                    onChange={(value) => update(spec.key, value === undefined ? undefined : value === "true")}
+                />
+            );
+        }
+        if (spec.multiline) {
+            return (
+                <Input.TextArea
+                    autoSize={{ minRows: 2, maxRows: 4 }}
+                    value={String(values[spec.key] ?? "")}
+                    placeholder={placeholder}
+                    onChange={(event) => update(spec.key, event.target.value || undefined)}
+                />
+            );
+        }
+        return (
+            <Input
+                allowClear
+                value={String(values[spec.key] ?? "")}
+                placeholder={placeholder}
+                onChange={(event) => update(spec.key, event.target.value || undefined)}
+            />
+        );
+    };
+
+    const position = buttonRect ? resolvePopoverPosition({ buttonRect, anchorRect, placement: "topLeft", width: 356, panelHeight, viewport: { width: window.innerWidth, height: window.innerHeight } }) : null;
     const panel = open && position ? createPortal(
         <div
             ref={panelRef}
@@ -162,7 +344,35 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                     </div>
                 ) : null}
             </div>
-            {fields.length > 0 ? (
+
+            {hasPromptGraph && graphGroups.length > 0 ? (
+                <div className="grid grid-cols-2 gap-1 rounded-lg p-1 text-xs" style={{ background: theme.node.fill }}>
+                    <button
+                        type="button"
+                        onClick={() => setViewTab("pinned")}
+                        className="cursor-pointer rounded-md py-1 font-medium transition"
+                        style={{
+                            background: viewTab === "pinned" ? theme.toolbar.activeBg : "transparent",
+                            color: viewTab === "pinned" ? theme.node.text : theme.node.muted,
+                        }}
+                    >
+                        常用 ({fields.length})
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setViewTab("all")}
+                        className="cursor-pointer rounded-md py-1 font-medium transition"
+                        style={{
+                            background: viewTab === "all" ? theme.toolbar.activeBg : "transparent",
+                            color: viewTab === "all" ? theme.node.text : theme.node.muted,
+                        }}
+                    >
+                        全部节点 ({graphGroups.length})
+                    </button>
+                </div>
+            ) : null}
+
+            {fields.length > 0 || activeValueCount > 0 ? (
                 <div className="space-y-1.5 rounded-lg border p-2" style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}>
                     <div className="flex items-center gap-1.5">
                         <Select
@@ -245,49 +455,117 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                     ) : null}
                 </div>
             ) : null}
-            {workflow?.fields.filter((field) => field.media).map((field) => {
-                const index = field.media === "video" ? field.videoIndex : field.imageIndex;
-                const inputName = index === undefined ? field.key : `${index + 1}`;
-                const requirement = field.required || (field.array && (field.min ?? 0) > 0)
-                    ? "required"
-                    : field.array
-                        ? "optionalArray"
-                        : "optionalDefault";
-                return <p key={field.key} className="text-xs" style={{ color: theme.node.muted }}>{t(`settingsPanels.workflow.media.${field.media === "video" ? "video" : field.media === "audio" ? "audio" : "image"}`)} {t("settingsPanels.workflow.input", { name: inputName })}: {t(`settingsPanels.workflow.${requirement}`)}</p>;
-            })}
-            {fields.map((field) => {
-                const liveOptions = isDirectComfy ? resolveLiveFieldOptions(workflow, field.key, objectInfo) : undefined;
-                const options = liveOptions?.length ? liveOptions : field.options;
-                const isSeedField = /seed/i.test(field.key);
-                return (
-                    <label key={field.key} className="block space-y-1 text-sm">
-                        <span>{t(`settingsPanels.workflow.fieldLabels.${field.key}`, { defaultValue: field.label || field.key })}</span>
-                        {options?.length ? (
-                            <Select showSearch allowClear className="w-full" styles={{ popup: { root: { zIndex: layer + 20 } } }} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : formatDefaultValue(field.default)} value={values[field.key] === undefined ? undefined : String(values[field.key])} options={options.map((opt) => ({ value: opt, label: opt }))} onChange={(value) => update(field.key, value || undefined)} />
-                        ) : field.type === "number" || field.type === "integer" ? (
-                            <div className="flex items-center gap-1.5">
-                                <InputNumber className="!w-full flex-1" min={field.min} max={field.max} precision={field.type === "integer" ? 0 : undefined} value={typeof values[field.key] === "number" ? values[field.key] as number : null} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : formatDefaultValue(field.default)} onChange={(value) => update(field.key, value)} />
-                                {isSeedField ? (
+
+            {viewTab === "all" && hasPromptGraph ? (
+                <div className="space-y-2.5">
+                    <Input
+                        size="small"
+                        allowClear
+                        prefix={<Search className="size-3.5 opacity-55" />}
+                        placeholder="搜索节点名或参数名…"
+                        value={nodeSearch}
+                        onChange={(event) => setNodeSearch(event.target.value)}
+                    />
+                    {filteredGroups.length === 0 ? (
+                        <p className="py-4 text-center text-xs" style={{ color: theme.node.muted }}>
+                            没有匹配的节点参数
+                        </p>
+                    ) : (
+                        filteredGroups.map((group) => {
+                            const modifiedInGroup = group.params.filter(
+                                (p) => values[p.key] !== undefined && !Object.is(values[p.key], p.default),
+                            ).length;
+                            const isExpanded = Boolean(nodeSearch.trim()) || expandedNodes[group.nodeId] === true || (expandedNodes[group.nodeId] === undefined && modifiedInGroup > 0);
+                            return (
+                                <div key={group.nodeId} className="overflow-hidden rounded-xl border" style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}>
                                     <button
                                         type="button"
-                                        onClick={() => update(field.key, Math.floor(Math.random() * 1_000_000_000_000))}
-                                        className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border transition hover:bg-[var(--surface-card-hover)]"
-                                        style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
-                                        aria-label="Randomize seed"
+                                        onClick={() => setExpandedNodes((prev) => ({ ...prev, [group.nodeId]: !isExpanded }))}
+                                        className="flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-2 text-left text-xs transition hover:bg-[var(--surface-card-hover)]"
                                     >
-                                        <Dices className="size-3.5" />
+                                        <span className="flex min-w-0 items-center gap-1.5">
+                                            {isExpanded ? <ChevronDown className="size-3.5 shrink-0 opacity-65" /> : <ChevronRight className="size-3.5 shrink-0 opacity-65" />}
+                                            <span className="truncate font-semibold">{group.title}</span>
+                                        </span>
+                                        <span className="flex shrink-0 items-center gap-1.5 text-[length:var(--fs-label)]" style={{ color: theme.node.muted }}>
+                                            {modifiedInGroup > 0 ? (
+                                                <span className="rounded px-1.5 py-0.5 font-medium" style={{ background: theme.toolbar.activeBg, color: theme.node.text }}>
+                                                    已改 {modifiedInGroup}
+                                                </span>
+                                            ) : null}
+                                            <span>{group.params.length} 项</span>
+                                        </span>
                                     </button>
-                                ) : null}
-                            </div>
-                        ) : field.type === "boolean" ? (
-                            <Select className="w-full" allowClear styles={{ popup: { root: { zIndex: layer + 20 } } }} placeholder={t("settingsPanels.workflow.defaultValue")} value={values[field.key] === undefined ? undefined : String(values[field.key])} options={[{ value: "true", label: t("settingsPanels.workflow.enabled") }, { value: "false", label: t("settingsPanels.workflow.disabled") }]} onChange={(value) => update(field.key, value === undefined ? undefined : value === "true")} />
-                        ) : (
-                            <Input allowClear value={String(values[field.key] ?? "")} placeholder={field.default === undefined ? t("settingsPanels.workflow.defaultValue") : formatDefaultValue(field.default)} onChange={(event) => update(field.key, event.target.value || undefined)} />
-                        )}
-                    </label>
-                );
-            })}
-            {!fields.length && <p className="text-sm">{t("settingsPanels.workflow.noFields")}</p>}
+                                    {isExpanded ? (
+                                        <div className="space-y-2.5 border-t px-2.5 py-2.5" style={{ borderColor: theme.toolbar.border }}>
+                                            {group.params.map((item) => (
+                                                <div key={item.key} className="space-y-1">
+                                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                                        <Tooltip title={item.tooltip || `${group.classType}.${item.inputKey}`}>
+                                                            <span className="truncate font-medium">{item.label}</span>
+                                                        </Tooltip>
+                                                        <Tooltip title={item.pinned ? "从「常用」取消置顶" : "置顶到「常用」参数"}>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => togglePinParam(item)}
+                                                                aria-label={item.pinned ? "取消置顶" : "置顶到常用"}
+                                                                className="grid size-5 shrink-0 cursor-pointer place-items-center rounded transition hover:bg-[var(--surface-card-hover)]"
+                                                                style={{
+                                                                    color: item.pinned ? theme.node.text : theme.node.muted,
+                                                                    background: item.pinned ? theme.toolbar.activeBg : "transparent",
+                                                                    opacity: item.pinned ? 1 : 0.6,
+                                                                }}
+                                                            >
+                                                                <Pin className="size-3" />
+                                                            </button>
+                                                        </Tooltip>
+                                                    </div>
+                                                    {renderControl(item)}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : null}
+                                </div>
+                            );
+                        })
+                    )}
+                </div>
+            ) : (
+                <>
+                    {workflow?.fields.filter((field) => field.media).map((field) => {
+                        const index = field.media === "video" ? field.videoIndex : field.imageIndex;
+                        const inputName = index === undefined ? field.key : `${index + 1}`;
+                        const requirement = field.required || (field.array && (field.min ?? 0) > 0)
+                            ? "required"
+                            : field.array
+                                ? "optionalArray"
+                                : "optionalDefault";
+                        return <p key={field.key} className="text-xs" style={{ color: theme.node.muted }}>{t(`settingsPanels.workflow.media.${field.media === "video" ? "video" : field.media === "audio" ? "audio" : "image"}`)} {t("settingsPanels.workflow.input", { name: inputName })}: {t(`settingsPanels.workflow.${requirement}`)}</p>;
+                    })}
+                    {fields.map((field) => {
+                        const liveSpec = isDirectComfy ? resolveLiveFieldSpec(workflow, field.key, objectInfo) : undefined;
+                        const mergedSpec: FieldControlSpec = {
+                            key: field.key,
+                            type: liveSpec?.type ?? field.type,
+                            default: field.default,
+                            options: liveSpec?.options?.length ? liveSpec.options : field.options,
+                            min: liveSpec?.min ?? field.min,
+                            max: liveSpec?.max ?? field.max,
+                            step: liveSpec?.step ?? field.step,
+                            multiline: liveSpec?.multiline ?? field.multiline,
+                        };
+                        return (
+                            <label key={field.key} className="block space-y-1 text-sm">
+                                <Tooltip title={liveSpec?.tooltip || field.tooltip}>
+                                    <span className="inline-block">{t(`settingsPanels.workflow.fieldLabels.${field.key}`, { defaultValue: field.label || field.key })}</span>
+                                </Tooltip>
+                                {renderControl(mergedSpec)}
+                            </label>
+                        );
+                    })}
+                    {!fields.length && <p className="text-sm">{t("settingsPanels.workflow.noFields")}</p>}
+                </>
+            )}
         </div>,
         document.body,
     ) : null;

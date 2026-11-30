@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractComfyWorkflowFromPng, parseComfyWorkflowJson } from "./png-workflow";
-import { inspectComfyWorkflow } from "./workflow-inspector";
+import { extractComfyGraphParamGroups, inspectComfyWorkflow, makeNodeParamKey } from "./workflow-inspector";
 import { compileComfyPromptGraph } from "./workflow-compiler";
 import type { ComfyPromptGraph } from "@/types/comfy-workflow";
 
@@ -60,6 +60,36 @@ const sampleImageGraph: ComfyPromptGraph = {
     "7": { class_type: "SaveImage", inputs: { images: ["6", 0], filename_prefix: "INTX" } },
 };
 
+const kreaLikeGraph: ComfyPromptGraph = {
+    "1": { class_type: "UNETLoader", inputs: { unet_name: "krea2-turbo.safetensors", weight_dtype: "default" } },
+    "2": { class_type: "CLIPTextEncode", inputs: { text: "正面主提示词原文", clip: ["1", 0] }, _meta: { title: "起点主提示词" } },
+    "3": { class_type: "easy cleanGpuUsed", inputs: { anything: ["2", 0] }, _meta: { title: "清理1: 卸载 Qwen3-VL" } },
+    "4": { class_type: "ConditioningZeroOut", inputs: { conditioning: ["2", 0] }, _meta: { title: "空白条件" } },
+    "5": {
+        class_type: "ResolutionSelector",
+        inputs: { aspect_ratio: "4:3 (Standard)", megapixels: 16, multiple: 16 },
+        _meta: { title: "分辨率选择器" },
+    },
+    "6": { class_type: "EmptyFlux2LatentImage", inputs: { width: ["5", 0], height: ["5", 1], batch_size: 1 }, _meta: { title: "空Latent图像 (Flux2)" } },
+    "7": {
+        class_type: "KSampler",
+        inputs: {
+            model: ["1", 0],
+            positive: ["3", 0],
+            negative: ["4", 0],
+            latent_image: ["6", 0],
+            seed: 12345,
+            steps: 8,
+            cfg: 1,
+            sampler_name: "euler",
+            scheduler: "simple",
+            denoise: 1,
+        },
+    },
+    "8": { class_type: "VAEDecodeTiled", inputs: { samples: ["7", 0], tile_size: 512, overlap: 64 }, _meta: { title: "Qwen VAE 解码出图" } },
+    "9": { class_type: "SaveImage", inputs: { images: ["8", 0], filename_prefix: "Krea2_" } },
+};
+
 describe("domain/comfyui", () => {
     it("extracts API prompt workflow directly from ComfyUI PNG tEXt and iTXt chunks", () => {
         const pngText = buildMinimalPngWithText([{ type: "tEXt", keyword: "prompt", value: JSON.stringify(sampleImageGraph) }]);
@@ -101,7 +131,50 @@ describe("domain/comfyui", () => {
         expect(inspection.missingModels).toEqual([{ nodeId: "1", inputKey: "ckpt_name", modelName: "flux1-dev.safetensors" }]);
     });
 
-    it("compiles runtime prompt, size, uploaded reference images, workflowValues, and random seed", () => {
+    it("skips ConditioningZeroOut, traverses pass-through nodes, and auto-exposes upstream resolution selector params", () => {
+        const objectInfo = {
+            ResolutionSelector: {
+                input: {
+                    required: {
+                        aspect_ratio: [["1:1 (Square)", "4:3 (Standard)", "16:9 (Widescreen)"]],
+                        megapixels: ["FLOAT", { min: 0.5, max: 32, step: 0.5 }],
+                        multiple: ["INT", { min: 8, max: 64, step: 8 }],
+                    },
+                },
+            },
+            VAEDecodeTiled: {
+                input: { required: { tile_size: ["INT", { min: 64, max: 4096, step: 64 }], overlap: ["INT", { min: 0, max: 256, step: 8 }] } },
+            },
+        };
+        const inspection = inspectComfyWorkflow(kreaLikeGraph, { objectInfo });
+        const keys = inspection.contract.fields.map((f) => f.key);
+
+        // 正向提示词穿透清理节点正确绑定，且绝不把主提示词误绑为负面提示词
+        expect(keys).toContain("prompt");
+        expect(keys).not.toContain("negative");
+        const promptBinding = inspection.contract.bindings?.find((b) => b.key === "prompt");
+        expect(promptBinding?.nodeId).toBe("2");
+
+        // 上游分辨率选择器参数自动暴露并带原生枚举和数值范围
+        const ratioKey = makeNodeParamKey("5", "aspect_ratio");
+        const mpKey = makeNodeParamKey("5", "megapixels");
+        expect(keys).toEqual(expect.arrayContaining([ratioKey, mpKey, makeNodeParamKey("5", "multiple")]));
+        const ratioField = inspection.contract.fields.find((f) => f.key === ratioKey);
+        expect(ratioField?.options).toEqual(["1:1 (Square)", "4:3 (Standard)", "16:9 (Widescreen)"]);
+        const mpField = inspection.contract.fields.find((f) => f.key === mpKey);
+        expect(mpField?.min).toBe(0.5);
+        expect(mpField?.step).toBe(0.5);
+
+        // 全图节点参数树能列出未置顶的 VAEDecodeTiled / EmptyFlux2LatentImage 参数
+        const groups = extractComfyGraphParamGroups(kreaLikeGraph, inspection.contract, objectInfo);
+        const vaeGroup = groups.find((g) => g.nodeId === "8");
+        expect(vaeGroup?.title).toBe("Qwen VAE 解码出图");
+        const tileParam = vaeGroup?.params.find((p) => p.inputKey === "tile_size");
+        expect(tileParam?.pinned).toBe(false);
+        expect(tileParam?.step).toBe(64);
+    });
+
+    it("compiles runtime prompt, size, uploaded reference images, workflowValues, and unpinned node:* overrides", () => {
         const { contract } = inspectComfyWorkflow(sampleImageGraph);
         const compiled = compileComfyPromptGraph(contract, {
             prompt: "cinematic portrait",
@@ -109,7 +182,12 @@ describe("domain/comfyui", () => {
             width: 1280,
             height: 720,
             uploadedImages: ["uploaded_ref_01.png"],
-            values: { steps: 28, cfg: 6 },
+            values: {
+                steps: 28,
+                cfg: 6,
+                [makeNodeParamKey("4", "batch_size")]: 4,
+                [makeNodeParamKey("7", "filename_prefix")]: "CustomPrefix",
+            },
             randomSeed: () => 999888,
         });
 
@@ -117,9 +195,11 @@ describe("domain/comfyui", () => {
         expect(compiled["3"].inputs.text).toBe("lowres");
         expect(compiled["4"].inputs.width).toBe(1280);
         expect(compiled["4"].inputs.height).toBe(720);
+        expect(compiled["4"].inputs.batch_size).toBe(4);
         expect(compiled["5"].inputs.image).toBe("uploaded_ref_01.png");
         expect(compiled["6"].inputs.steps).toBe(28);
         expect(compiled["6"].inputs.cfg).toBe(6);
         expect(compiled["6"].inputs.seed).toBe(999888);
+        expect(compiled["7"].inputs.filename_prefix).toBe("CustomPrefix");
     });
 });

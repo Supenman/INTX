@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, App, Button, Checkbox, Input, Modal, Popconfirm, Select } from "antd";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, ChevronDown, Cpu, ExternalLink, FileUp, KeyRound, Pencil, PlugZap, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight, Cpu, ExternalLink, FileUp, KeyRound, Pencil, PlugZap, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 
 import { extractComfyWorkflowFromPng, parseComfyWorkflowJson } from "@/domain/comfyui/png-workflow";
 import { openNativeComfyWindow } from "@/lib/comfyui/native-window";
 import { useComfySyncStore } from "@/stores/use-comfy-sync-store";
-import { inspectComfyWorkflow, type ComfyCapability, type ComfyInspectionResult } from "@/domain/comfyui/workflow-inspector";
+import { extractComfyGraphParamGroups, inspectComfyWorkflow, type ComfyCapability, type ComfyGraphParamGroup, type ComfyInspectionResult } from "@/domain/comfyui/workflow-inspector";
 import {
     DEFAULT_COMFYUI_BASE_URL,
     normalizeComfyBaseUrl,
@@ -15,7 +15,7 @@ import {
 } from "@/services/api/comfyui-direct";
 import { getCachedComfyObjectInfo } from "@/services/api/comfyui-object-info-cache";
 import { LOCAL_COMFY_CHANNEL_ID, useConfigStore, type ChannelModel, type ModelCapability } from "@/stores/use-config-store";
-import type { ComfyWorkflowContract } from "@/types/comfy-workflow";
+import type { ComfyFieldBinding, ComfyWorkflowContract, ComfyWorkflowField } from "@/types/comfy-workflow";
 
 type PendingImport = {
     editingSlug?: string;
@@ -47,18 +47,46 @@ function parseErrorKey(code: string): string {
     return "config.comfyuiDirect.errInvalidJson";
 }
 
-function toSavedModel(item: PendingImport, fallbackName: string): ChannelModel {
+function toSavedModel(item: PendingImport, fallbackName: string, objectInfo?: Record<string, unknown>): ChannelModel {
     const cleanLabel = item.name.trim() || fallbackName;
     const slug = item.editingSlug || `comfy-${cleanLabel.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, "-").replace(/^-|-$/g, "") || Date.now().toString(36)}`;
     const baseContract = item.inspection.contract;
-    const filteredContract: ComfyWorkflowContract = {
-        ...baseContract,
-        fields: baseContract.fields.filter((f) => f.from === "prompt" || f.media === "image" || item.enabledKeys.has(f.key)),
-        bindings: (baseContract.bindings || []).map((b) => ({
-            ...b,
-            enabled: b.key === "prompt" || baseContract.fields.some((f) => f.key === b.key && f.media === "image") || item.enabledKeys.has(b.key),
-        })),
-    };
+    const fields: ComfyWorkflowField[] = baseContract.fields.filter((f) => f.from === "prompt" || f.media === "image" || item.enabledKeys.has(f.key));
+    const bindings: ComfyFieldBinding[] = (baseContract.bindings || []).map((b) => ({
+        ...b,
+        enabled: b.key === "prompt" || baseContract.fields.some((f) => f.key === b.key && f.media === "image") || item.enabledKeys.has(b.key),
+    }));
+    const existingKeys = new Set(fields.map((f) => f.key));
+    const existingBindingKeys = new Set(bindings.map((b) => b.key));
+
+    if (baseContract.promptGraph) {
+        const allGroups = extractComfyGraphParamGroups(baseContract.promptGraph, baseContract, objectInfo);
+        for (const group of allGroups) {
+            for (const param of group.params) {
+                if (!item.enabledKeys.has(param.key) || existingKeys.has(param.key)) continue;
+                fields.push({
+                    key: param.key,
+                    from: param.key,
+                    type: param.type,
+                    default: param.default,
+                    label: param.label,
+                    ...(param.options?.length ? { options: param.options } : {}),
+                    ...(param.min !== undefined ? { min: param.min } : {}),
+                    ...(param.max !== undefined ? { max: param.max } : {}),
+                    ...(param.step !== undefined ? { step: param.step } : {}),
+                    ...(param.multiline ? { multiline: true } : {}),
+                    ...(param.tooltip ? { tooltip: param.tooltip } : {}),
+                });
+                existingKeys.add(param.key);
+                if (!existingBindingKeys.has(param.key)) {
+                    bindings.push({ key: param.key, nodeId: param.nodeId, inputKey: param.inputKey, label: param.label, enabled: true });
+                    existingBindingKeys.add(param.key);
+                }
+            }
+        }
+    }
+
+    const filteredContract: ComfyWorkflowContract = { ...baseContract, fields, bindings };
     return { name: slug, label: cleanLabel, capability: item.capability, workflow: filteredContract };
 }
 
@@ -89,10 +117,18 @@ export function ConfigComfyUI() {
     const [draggingFile, setDraggingFile] = useState(false);
     const [importError, setImportError] = useState("");
     const [importQueue, setImportQueue] = useState<PendingImport[]>([]);
+    const [showAllNodeParams, setShowAllNodeParams] = useState(false);
     const autoProbedRef = useRef(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const pendingImport = importQueue[0] ?? null;
+    const pendingExtraGroups = useMemo<ComfyGraphParamGroup[]>(() => {
+        if (!pendingImport?.inspection.contract.promptGraph) return [];
+        const baseKeys = new Set(pendingImport.inspection.contract.fields.map((f) => f.key));
+        return extractComfyGraphParamGroups(pendingImport.inspection.contract.promptGraph, pendingImport.inspection.contract, objectInfo)
+            .map((g) => ({ ...g, params: g.params.filter((p) => !baseKeys.has(p.key)) }))
+            .filter((g) => g.params.length > 0);
+    }, [objectInfo, pendingImport]);
 
     const persistChannel = useCallback(
         (models: ChannelModel[], urlOverride?: string, keyOverride?: string) => {
@@ -182,7 +218,7 @@ export function ConfigComfyUI() {
 
     const handleConfirmImport = useCallback(() => {
         if (!pendingImport) return;
-        const nextModel = toSavedModel(pendingImport, t("config.comfyuiDirect.defaultWorkflowName"));
+        const nextModel = toSavedModel(pendingImport, t("config.comfyuiDirect.defaultWorkflowName"), objectInfo);
         const nextModels = [...savedModels.filter((m) => m.name !== nextModel.name), nextModel];
         persistChannel(nextModels);
         setImportQueue((prev) => prev.slice(1));
@@ -194,7 +230,7 @@ export function ConfigComfyUI() {
         if (!importQueue.length) return;
         const bySlug = new Map(savedModels.map((m) => [m.name, m]));
         for (const item of importQueue) {
-            const model = toSavedModel(item, t("config.comfyuiDirect.defaultWorkflowName"));
+            const model = toSavedModel(item, t("config.comfyuiDirect.defaultWorkflowName"), objectInfo);
             bySlug.set(model.name, model);
         }
         persistChannel(Array.from(bySlug.values()));
@@ -558,6 +594,57 @@ export function ConfigComfyUI() {
                                     })}
                             </div>
                         </div>
+
+                        {pendingExtraGroups.length > 0 ? (
+                            <div className="rounded-xl border border-border/60">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAllNodeParams((prev) => !prev)}
+                                    className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-xs font-medium text-foreground transition hover:bg-[var(--surface-card-hover)]"
+                                >
+                                    <span className="inline-flex items-center gap-1.5">
+                                        {showAllNodeParams ? <ChevronDown className="size-3.5 opacity-65" /> : <ChevronRight className="size-3.5 opacity-65" />}
+                                        <span>更多节点参数（全部节点 · {pendingExtraGroups.length} 个节点）</span>
+                                    </span>
+                                    <span className="text-[length:var(--fs-label)] text-muted-foreground">按需勾选暴露</span>
+                                </button>
+                                {showAllNodeParams ? (
+                                    <div className="thin-scrollbar max-h-56 space-y-2.5 overflow-y-auto border-t border-border/60 p-3">
+                                        {pendingExtraGroups.map((group) => (
+                                            <div key={group.nodeId} className="space-y-1.5">
+                                                <div className="text-[length:var(--fs-label)] font-semibold text-muted-foreground">
+                                                    {group.title}
+                                                </div>
+                                                <div className="grid grid-cols-2 gap-1.5">
+                                                    {group.params.map((param) => {
+                                                        const checked = pendingImport.enabledKeys.has(param.key);
+                                                        return (
+                                                            <Checkbox
+                                                                key={param.key}
+                                                                checked={checked}
+                                                                onChange={(e) => {
+                                                                    const next = new Set(pendingImport.enabledKeys);
+                                                                    if (e.target.checked) next.add(param.key);
+                                                                    else next.delete(param.key);
+                                                                    setImportQueue((prev) =>
+                                                                        prev.map((item, idx) => (idx === 0 ? { ...item, enabledKeys: next } : item)),
+                                                                    );
+                                                                }}
+                                                            >
+                                                                <span className="text-xs text-foreground">{param.label}</span>
+                                                                <span className="ml-1 text-[length:var(--fs-label)] text-muted-foreground">
+                                                                    ({String(param.default)})
+                                                                </span>
+                                                            </Checkbox>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : null}
+                            </div>
+                        ) : null}
                     </div>
                 ) : null}
             </Modal>

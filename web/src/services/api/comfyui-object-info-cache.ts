@@ -1,3 +1,4 @@
+import { extractObjectInfoSpec, type ComfyObjectInfoInputSpec } from "@/domain/comfyui/workflow-inspector";
 import { fetchComfyObjectInfo, normalizeComfyBaseUrl } from "./comfyui-direct";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { ComfyWorkflowContract } from "@/types/comfy-workflow";
@@ -38,22 +39,25 @@ export async function getCachedComfyObjectInfo(
     return req.catch(() => undefined);
 }
 
+/** 从 ComfyUI `/object_info` 中提取指定工作流字段的完整实时元信息（枚举、范围、步进、多行、提示）。 */
+export function resolveLiveFieldSpec(
+    contract: ComfyWorkflowContract | undefined,
+    fieldKey: string,
+    objectInfo: Record<string, unknown> | undefined,
+): ComfyObjectInfoInputSpec | undefined {
+    if (!contract?.promptGraph || !objectInfo) return undefined;
+    const binding = contract.bindings?.find((b) => b.key === fieldKey);
+    if (!binding) return undefined;
+    const node = contract.promptGraph[binding.nodeId];
+    if (!node?.class_type) return undefined;
+    return extractObjectInfoSpec(objectInfo, node.class_type, binding.inputKey);
+}
+
 /** 从 ComfyUI `/object_info` 中提取指定工作流字段的实时下拉候选列表。 */
 export function resolveLiveFieldOptions(
     contract: ComfyWorkflowContract | undefined,
     fieldKey: string,
     objectInfo: Record<string, unknown> | undefined,
 ): string[] | undefined {
-    if (!contract?.promptGraph || !objectInfo) return undefined;
-    const binding = contract.bindings?.find((b) => b.key === fieldKey);
-    if (!binding) return undefined;
-    const node = contract.promptGraph[binding.nodeId];
-    if (!node?.class_type) return undefined;
-    const nodeSpec = objectInfo[node.class_type] as
-        | { input?: { required?: Record<string, unknown>; optional?: Record<string, unknown> } }
-        | undefined;
-    const rawInput = nodeSpec?.input?.required?.[binding.inputKey] ?? nodeSpec?.input?.optional?.[binding.inputKey];
-    if (!Array.isArray(rawInput) || !Array.isArray(rawInput[0])) return undefined;
-    const list = rawInput[0].filter((item): item is string => typeof item === "string" && item.length > 0);
-    return list.length > 0 ? list : undefined;
+    return resolveLiveFieldSpec(contract, fieldKey, objectInfo)?.options;
 }

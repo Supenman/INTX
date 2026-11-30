@@ -1,4 +1,5 @@
 import type { ComfyPromptGraph, ComfyWorkflowContract, WorkflowValue } from "@/types/comfy-workflow";
+import { parseNodeParamKey } from "./workflow-inspector";
 
 export type ComfyCompileInput = {
     prompt?: string;
@@ -44,6 +45,7 @@ export function compileComfyPromptGraph(
     const seedFn = input.randomSeed || defaultRandomSeed;
 
     let seedInjected = false;
+    const handledValueKeys = new Set<string>();
 
     for (const binding of bindings) {
         if (binding.enabled === false) continue;
@@ -68,7 +70,8 @@ export function compileComfyPromptGraph(
 
         const override = values[binding.key];
         if (override !== undefined && override !== "") {
-            if (binding.key === "seed") {
+            handledValueKeys.add(binding.key);
+            if (binding.key === "seed" || /seed/i.test(binding.inputKey)) {
                 const numeric = Number(override);
                 targetNode.inputs[binding.inputKey] = Number.isFinite(numeric) && numeric > 0 ? numeric : seedFn();
                 seedInjected = true;
@@ -86,6 +89,22 @@ export function compileComfyPromptGraph(
             // 未指定固定种子时自动随机，避免连点生成反复出完全一样的图
             targetNode.inputs[binding.inputKey] = seedFn();
             seedInjected = true;
+        }
+    }
+
+    // 通用节点参数直写：支持在画布「全部节点」中修改任意未置顶参数，即改即生效
+    for (const [key, override] of Object.entries(values)) {
+        if (handledValueKeys.has(key) || override === undefined || override === "") continue;
+        const parsed = parseNodeParamKey(key);
+        if (!parsed) continue;
+        const targetNode = graph[parsed.nodeId];
+        if (!targetNode || !(parsed.inputKey in targetNode.inputs)) continue;
+        if (/seed/i.test(parsed.inputKey)) {
+            const numeric = Number(override);
+            targetNode.inputs[parsed.inputKey] = Number.isFinite(numeric) && numeric > 0 ? numeric : seedFn();
+            seedInjected = true;
+        } else {
+            targetNode.inputs[parsed.inputKey] = override;
         }
     }
 

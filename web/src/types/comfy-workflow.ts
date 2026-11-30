@@ -17,24 +17,29 @@ export type ComfyFieldBinding = {
     enabled?: boolean;
 };
 
+export type ComfyWorkflowField = {
+    key: string;
+    from: string;
+    required?: boolean;
+    media?: string;
+    frameRole?: "firstFrame" | "lastFrame";
+    array?: boolean;
+    imageIndex?: number;
+    videoIndex?: number;
+    min?: number;
+    max?: number;
+    step?: number;
+    multiline?: boolean;
+    tooltip?: string;
+    type: string;
+    default?: WorkflowValue;
+    transform?: string;
+    options?: string[];
+    label?: string;
+};
+
 export type ComfyWorkflowContract = {
-    fields: Array<{
-        key: string;
-        from: string;
-        required?: boolean;
-        media?: string;
-        frameRole?: "firstFrame" | "lastFrame";
-        array?: boolean;
-        imageIndex?: number;
-        videoIndex?: number;
-        min?: number;
-        max?: number;
-        type: string;
-        default?: WorkflowValue;
-        transform?: string;
-        options?: string[];
-        label?: string;
-    }>;
+    fields: ComfyWorkflowField[];
     outputNodes: string[];
     asyncImages?: boolean;
     /** 原生直连 ComfyUI 标记（绕开旧 8190 网关，直接调用 ComfyUI 原生 API）。 */
