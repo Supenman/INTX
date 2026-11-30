@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Brush, Camera, Copy, FileText, Grid2x2, LayoutTemplate, Lock, LockOpen, Maximize2, Scissors, Sparkles, Upload, ZoomIn } from "lucide-react";
+import { Brush, Camera, Copy, Crop, FileText, Grid2x2, LayoutTemplate, Lock, LockOpen, Maximize2, Sparkles, Upload, ZoomIn } from "lucide-react";
 
 import type { CanvasNodeData } from "@/types/canvas";
 import i18n from "@/i18n";
@@ -92,7 +92,7 @@ export const imageToolDefinitions: ImageToolDefinition[] = [
         defaultVisible: true,
         label: () => i18n.t("canvas.imageTools.crop"),
         title: () => i18n.t("canvas.imageTools.cropTitle"),
-        icon: () => <Scissors className="size-4" />,
+        icon: () => <Crop className="size-4" />,
         run: (node, handlers) => handlers.onCrop(node),
     },
     {

@@ -1,4 +1,4 @@
-import { BookOpen, Clapperboard, HardDrive, Images, ListChecks, Maximize2, Puzzle, Settings2 } from "lucide-react";
+import { BookOpen, Clapperboard, FolderKanban, HardDrive, Images, ListChecks, Puzzle, Settings2 } from "lucide-react";
 import type { ConfigTabKey } from "@/stores/use-config-store";
 
 /**
@@ -18,7 +18,7 @@ export function configSectionForTab(tab: string | null) {
 export const navigationTools = [
     {
         slug: "canvas",
-        icon: Maximize2,
+        icon: FolderKanban,
     },
     {
         slug: "editing-studio",

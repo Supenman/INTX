@@ -6,7 +6,7 @@ import {
     AudioLines,
     Clapperboard,
     Image as ImageIcon,
-    Maximize2,
+    LayoutGrid,
     Plus,
     Settings2,
     Sparkles,
@@ -83,7 +83,7 @@ export default function HomePage() {
     };
 
     const capabilities: CapabilityItem[] = [
-        { id: "canvas", label: t("home.shortcuts.canvas"), detail: t("home.capabilityHints.canvas"), icon: Maximize2, action: () => launchCanvas() },
+        { id: "canvas", label: t("home.shortcuts.canvas"), detail: t("home.capabilityHints.canvas"), icon: LayoutGrid, action: () => launchCanvas() },
         { id: "image", label: t("home.shortcuts.image"), detail: t("home.capabilityHints.image"), icon: ImageIcon, action: () => launchCanvas(CanvasNodeType.Image) },
         { id: "video", label: t("home.shortcuts.video"), detail: t("home.capabilityHints.video"), icon: Video, action: () => launchCanvas(CanvasNodeType.Video) },
         { id: "audio", label: t("home.shortcuts.audio"), detail: t("home.capabilityHints.audio"), icon: AudioLines, action: () => launchCanvas(CanvasNodeType.Audio) },

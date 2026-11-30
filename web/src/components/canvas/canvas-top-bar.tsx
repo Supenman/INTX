@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Archive, Download, Images, Menu, Plus, Puzzle, Redo2, Scissors, Settings2, Trash2, Undo2, Upload, GitBranch, Workflow } from "lucide-react";
+import { Archive, Clapperboard, FolderKanban, Download, Images, Menu, Plus, Puzzle, Redo2, Settings2, Trash2, Undo2, Upload, GitBranch, Workflow } from "lucide-react";
 import { Dropdown, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
@@ -138,7 +138,7 @@ export function CanvasTopBar({
                                     type: "group",
                                     label: t("canvas.menuGroup.project"),
                                     children: [
-                                        { key: "projects", icon: <Images className="size-4" />, label: t("canvas.projects"), onClick: onProjects },
+                                        { key: "projects", icon: <FolderKanban className="size-4" />, label: t("canvas.projects"), onClick: onProjects },
                                         { key: "new", icon: <Plus className="size-4" />, label: t("canvas.create"), onClick: onCreateProject },
                                         { key: "delete", danger: true, icon: <Trash2 className="size-4" />, label: t("canvas.deleteCurrent"), onClick: onDeleteProject },
                                     ],
@@ -158,7 +158,7 @@ export function CanvasTopBar({
                                     label: t("canvas.menuGroup.produce"),
                                     children: [
                                         { key: "archive-assets", icon: <Archive className="size-4" />, label: t("canvas.projectPage.archiveToAssets"), onClick: onArchiveToAssets },
-                                        { key: "editing-studio", icon: <Scissors className="size-4" />, label: t("editingStudio.title"), onClick: onOpenEditingStudio },
+                                        { key: "editing-studio", icon: <Clapperboard className="size-4" />, label: t("editingStudio.title"), onClick: onOpenEditingStudio },
                                     ],
                                 },
                                 {

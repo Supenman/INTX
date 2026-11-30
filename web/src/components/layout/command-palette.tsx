@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Modal, Input, type InputRef } from "antd";
-import { BookOpen, Bot, Clapperboard, FolderKanban, HardDrive, House, Images, ListChecks, Maximize2, Plus, Puzzle, Search, Settings2, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { BookOpen, Bot, Clapperboard, FolderKanban, HardDrive, House, Images, ListChecks, Plus, Puzzle, Search, Settings2, SlidersHorizontal, type LucideIcon } from "lucide-react";
 
 import { useAgentStore } from "@/stores/use-agent-store";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
@@ -65,7 +65,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 go(`/canvas/${id}`);
             } },
             { id: "home", label: t("navigation.home"), icon: House, keywords: "home shouye", run: () => go("/") },
-            { id: "canvas", label: t("navigation.canvas"), icon: Maximize2, keywords: "canvas project huabu xiangmu", run: () => go("/canvas") },
+            { id: "canvas", label: t("navigation.canvas"), icon: FolderKanban, keywords: "canvas project huabu xiangmu", run: () => go("/canvas") },
             { id: "editing-studio", label: t("navigation.editing-studio"), icon: Clapperboard, keywords: "editing studio jianjitai", run: () => go("/editing-studio") },
             { id: "assets", label: t("navigation.assets"), icon: Images, keywords: "assets sucai zichan", run: () => go("/assets") },
             { id: "skills", label: t("navigation.skills"), icon: BookOpen, keywords: "skills jineng", run: () => go("/skills") },

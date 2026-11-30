@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { CloudUpload, FileCode2, Folder, Globe, History, ImageIcon, List, Music2, Puzzle, Search, Video, X } from "lucide-react";
+import { CloudUpload, FileCode2, Images, Globe, History, ImageIcon, List, Music2, Puzzle, Search, Video, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -215,7 +215,7 @@ export function NodeCreateMenu({ position, dockAnchor, onCreate, onClose, onUplo
     const imports = [
         { id: "upload", label: t("canvas.toolbar.upload"), icon: <CloudUpload className="size-4" />, shortcut: undefined, run: onUpload },
         { id: "history", label: t("canvas.generationHistory.entry"), icon: <History className="size-4" />, shortcut: undefined, run: onOpenHistory },
-        { id: "assets", label: t("canvas.assetPicker.open"), icon: <Folder className="size-4" />, shortcut: undefined, run: onOpenAssets },
+        { id: "assets", label: t("canvas.assetPicker.open"), icon: <Images className="size-4" />, shortcut: undefined, run: onOpenAssets },
     ];
     const trimmedQuery = query.trim().toLocaleLowerCase();
     const matches = (label: string) => !trimmedQuery || label.toLocaleLowerCase().includes(trimmedQuery);
