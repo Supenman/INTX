@@ -5,7 +5,7 @@ import type {
 	StickerProvider,
 	StickerSearchResult,
 } from "../types";
-import { REGIONS, REGION_GROUPS } from "./countries-data";
+import { COUNTRIES, REGIONS, REGION_GROUPS } from "./countries-data";
 import type { CountryRecord, RegionId } from "./countries-data";
 
 const FLAGS_PROVIDER_ID = "flags";
@@ -24,17 +24,9 @@ function buildFlagUrl({ code }: { code: string }): string {
 }
 
 async function loadCountries(): Promise<CountryRecord[]> {
-	if (countriesPromise) {
-		return countriesPromise;
+	if (!countriesPromise) {
+		countriesPromise = Promise.resolve(COUNTRIES);
 	}
-
-	countriesPromise = import("./countries-data")
-		.then((m) => m.COUNTRIES)
-		.catch((error) => {
-			console.error("Failed to load countries dataset:", error);
-			return [];
-		});
-
 	return countriesPromise;
 }
 

@@ -1,3 +1,4 @@
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import localforage from "localforage";
 import { nanoid } from "nanoid";
 
@@ -13,7 +14,7 @@ async function fetchMediaBlob(input: string): Promise<Blob> {
     const isHttp = /^https?:\/\//i.test(input);
     const response =
         runtime === "desktop" && isHttp
-            ? await (await import("@tauri-apps/plugin-http")).fetch(input)
+            ? await tauriFetch(input)
             : await fetch(withLocalProxy(input));
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.blob();

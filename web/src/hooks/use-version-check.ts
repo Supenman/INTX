@@ -3,6 +3,7 @@ import { App } from "antd";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { useTranslation } from "react-i18next";
 import { APP_VERSION } from "@/constant/env";
 import { parseChangelog, type ReleaseInfo } from "@/lib/release";
@@ -67,7 +68,6 @@ export function useVersionCheck() {
         if (runtime !== "desktop") return;
         try {
             // 桌面端经 Rust 侧 plugin-http 拉取，避免 github.com/releases/*/download 302 跳转触发 WebView2 CORS 拦截。
-            const { fetch: tauriFetch } = await import("@tauri-apps/plugin-http");
             const customManifestUrl = getCustomUpdateManifestUrl();
             const candidateVersion = candidateVersionOverride ?? remoteVersion;
             const candidates = buildUpdateManifestCandidates({
@@ -221,8 +221,7 @@ export function useVersionCheck() {
             setInstallingTargetVersion(targetVersion.replace(/^v/i, ""));
             setProgress(0);
             try {
-                const { fetch: tauriFetch } = await import("@tauri-apps/plugin-http");
-                const response = await tauriFetch(manifestUrl, { method: "GET", headers: { "Cache-Control": "no-cache" } });
+                    const response = await tauriFetch(manifestUrl, { method: "GET", headers: { "Cache-Control": "no-cache" } });
                 if (!response.ok) {
                     setInstalling(false);
                     setInstallingTargetVersion(null);

@@ -98,6 +98,8 @@ export default defineConfig({
                     if (id.includes("framer-motion") || /node_modules\/motion(?:-dom)?\//.test(id)) return "vendor-motion";
                     if (id.includes("lucide-react")) return "vendor-icons";
                     if (id.includes("i18next") || id.includes("react-i18next")) return "vendor-i18n";
+                    if (id.includes("@tauri-apps")) return "vendor-tauri";
+                    if (id.includes("three") || id.includes("mediabunny") || id.includes("jszip")) return "vendor-media";
                     if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)) return "vendor-react";
                 },
             },
