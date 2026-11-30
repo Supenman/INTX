@@ -379,7 +379,7 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
             }}
             onDrop={(event) => { event.preventDefault(); dragDepthRef.current = 0; setIsFileDragging(false); onDrop?.(event); }}
         >
-            <CanvasGrid viewport={viewport} mode={backgroundMode} />
+            <CanvasGrid containerRef={containerRef} viewport={viewport} mode={backgroundMode} />
             {emptyNodeCount !== undefined ? <CanvasEmptyState nodeCount={emptyNodeCount} demoMode={false} starterMode="freeform" /> : null}
             {isFileDragging ? (
                 <div
@@ -448,8 +448,55 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
     );
 }
 
-function CanvasGrid({ viewport, mode }: { viewport: ViewportTransform; mode: CanvasBackgroundMode }) {
+function CanvasGrid({ containerRef, viewport, mode }: { containerRef: React.RefObject<HTMLDivElement | null>; viewport: ViewportTransform; mode: CanvasBackgroundMode }) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
+    const spotlightRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        if (mode === "blank") return;
+        const container = containerRef.current;
+        if (!container) return;
+
+        let rafId: number | null = null;
+        let pendingClientX = 0;
+        let pendingClientY = 0;
+
+        const flush = () => {
+            rafId = null;
+            const layer = spotlightRef.current;
+            if (!layer) return;
+            const rect = container.getBoundingClientRect();
+            layer.style.setProperty("--canvas-spot-x", `${pendingClientX - rect.left}px`);
+            layer.style.setProperty("--canvas-spot-y", `${pendingClientY - rect.top}px`);
+            layer.style.opacity = "1";
+        };
+
+        const handlePointerMove = (event: PointerEvent) => {
+            if (event.pointerType === "touch") return;
+            pendingClientX = event.clientX;
+            pendingClientY = event.clientY;
+            if (rafId === null) rafId = window.requestAnimationFrame(flush);
+        };
+
+        const hideSpotlight = () => {
+            if (rafId !== null) {
+                window.cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+            if (spotlightRef.current) spotlightRef.current.style.opacity = "0";
+        };
+
+        container.addEventListener("pointermove", handlePointerMove, { passive: true });
+        container.addEventListener("pointerleave", hideSpotlight, { passive: true });
+        window.addEventListener("blur", hideSpotlight);
+        return () => {
+            if (rafId !== null) window.cancelAnimationFrame(rafId);
+            container.removeEventListener("pointermove", handlePointerMove);
+            container.removeEventListener("pointerleave", hideSpotlight);
+            window.removeEventListener("blur", hideSpotlight);
+        };
+    }, [containerRef, mode]);
+
     if (mode === "blank") return null;
 
     const gridSize = 48 * viewport.k;
@@ -458,15 +505,33 @@ function CanvasGrid({ viewport, mode }: { viewport: ViewportTransform; mode: Can
     const dotSize = viewport.k < 0.12 ? 0.8 : 1.15;
     const backgroundImage =
         mode === "dots" ? `radial-gradient(circle, ${theme.canvas.dot} ${dotSize}px, transparent ${dotSize + 0.2}px)` : `linear-gradient(${theme.canvas.line} 1px, transparent 1px), linear-gradient(90deg, ${theme.canvas.line} 1px, transparent 1px)`;
+    const spotlightDot = `color-mix(in srgb, ${theme.node.activeStroke} 58%, transparent)`;
+    const spotlightLine = `color-mix(in srgb, ${theme.node.activeStroke} 30%, transparent)`;
+    const spotlightImage =
+        mode === "dots"
+            ? `radial-gradient(circle, ${spotlightDot} ${dotSize + 0.35}px, transparent ${dotSize + 0.6}px)`
+            : `linear-gradient(${spotlightLine} 1px, transparent 1px), linear-gradient(90deg, ${spotlightLine} 1px, transparent 1px)`;
 
     return (
-        <div
-            className="pointer-events-none absolute inset-0 opacity-40"
-            style={{
-                backgroundImage,
-                backgroundSize: `${gridSize}px ${gridSize}px`,
-                backgroundPosition: `${x}px ${y}px`,
-            }}
-        />
+        <>
+            <div
+                className="pointer-events-none absolute inset-0 opacity-40"
+                style={{
+                    backgroundImage,
+                    backgroundSize: `${gridSize}px ${gridSize}px`,
+                    backgroundPosition: `${x}px ${y}px`,
+                }}
+            />
+            <div
+                ref={spotlightRef}
+                aria-hidden
+                className="canvas-grid-spotlight pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300"
+                style={{
+                    backgroundImage: spotlightImage,
+                    backgroundSize: `${gridSize}px ${gridSize}px`,
+                    backgroundPosition: `${x}px ${y}px`,
+                }}
+            />
+        </>
     );
 }

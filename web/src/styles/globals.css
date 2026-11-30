@@ -814,6 +814,20 @@
   animation: canvas-pop-in 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* 画布背景鼠标聚光灯揭示层：纯 CSS 遮罩 + 变量更新，零 React 重渲染 */
+.canvas-grid-spotlight {
+  -webkit-mask-image: radial-gradient(
+    180px circle at var(--canvas-spot-x, -999px) var(--canvas-spot-y, -999px),
+    var(--foreground) 0%,
+    transparent 100%
+  );
+  mask-image: radial-gradient(
+    180px circle at var(--canvas-spot-x, -999px) var(--canvas-spot-y, -999px),
+    var(--foreground) 0%,
+    transparent 100%
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   .canvas-connection-flow,
   .canvas-node-shimmer,
@@ -824,12 +838,17 @@
   .node-element[data-just-connected] .canvas-node-frame {
     animation: none;
   }
+
+  .canvas-grid-spotlight {
+    display: none;
+  }
 }
 
 [data-canvas-interacting="true"] .canvas-connection-flow,
 [data-canvas-interacting="true"] .canvas-connection-halo,
 [data-canvas-interacting="true"] .canvas-node-shimmer,
-[data-canvas-interacting="true"] .canvas-progress-sheen {
+[data-canvas-interacting="true"] .canvas-progress-sheen,
+[data-canvas-interacting="true"] .canvas-grid-spotlight {
   animation: none;
-  opacity: 0;
+  opacity: 0 !important;
 }
