@@ -3,11 +3,14 @@ import { Button, Modal, Segmented, Slider } from "antd";
 import { RotateCcw, WandSparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { ReferenceModelSelect } from "@/components/canvas/reference-model-select";
+
 export type CanvasImageAngleParams = {
     horizontalAngle: number;
     pitchAngle: number;
     cameraDistance: number;
     wideAngle: boolean;
+    model?: string;
 };
 
 const defaultParams: CanvasImageAngleParams = {
@@ -17,9 +20,10 @@ const defaultParams: CanvasImageAngleParams = {
     wideAngle: false,
 };
 
-export function CanvasNodeAngleDialog({ dataUrl, open, onClose, onConfirm }: { dataUrl: string; open: boolean; onClose: () => void; onConfirm: (params: CanvasImageAngleParams) => void }) {
+export function CanvasNodeAngleDialog({ dataUrl, open, defaultModel, onClose, onConfirm }: { dataUrl: string; open: boolean; defaultModel?: string; onClose: () => void; onConfirm: (params: CanvasImageAngleParams) => void }) {
     const { t } = useTranslation();
     const [params, setParams] = useState(defaultParams);
+    const [selectedModel, setSelectedModel] = useState("");
 
     useEffect(() => {
         if (open) setParams(defaultParams);
@@ -64,8 +68,11 @@ export function CanvasNodeAngleDialog({ dataUrl, open, onClose, onConfirm }: { d
                         </div>
                     </div>
                 </div>
-                <div className="flex justify-end">
-                    <Button type="primary" size="large" icon={<WandSparkles className="size-4" />} onClick={() => onConfirm(params)}>
+                <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0 flex-1 max-w-sm">
+                        <ReferenceModelSelect open={open} preferredModel={defaultModel} value={selectedModel} onChange={setSelectedModel} />
+                    </div>
+                    <Button type="primary" size="large" disabled={!selectedModel} icon={<WandSparkles className="size-4" />} onClick={() => onConfirm({ ...params, model: selectedModel || undefined })}>
                         {t("canvas.editors.aiGenerate")}
                     </Button>
                 </div>

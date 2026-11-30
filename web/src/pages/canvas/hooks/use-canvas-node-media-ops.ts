@@ -1,3 +1,4 @@
+import { resolveReferenceImageModel } from "@/components/canvas/reference-model-select";
 import { useCallback, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from "react";
 import type { MessageInstance } from "antd/es/message/interface";
 import type { TFunction } from "i18next";
@@ -391,7 +392,9 @@ export function useCanvasNodeMediaOps(params: UseCanvasNodeMediaOpsParams) {
     const maskEditImageNode = useCallback(
         async (node: CanvasNodeData, payload: CanvasImageMaskEditPayload) => {
             if (!node.metadata?.content) return;
-            const generationConfig = { ...buildGenerationConfig(effectiveConfig, node, "image"), count: "1", size: node.metadata?.size || "auto" };
+            const baseMaskConfig = buildGenerationConfig(effectiveConfig, node, "image");
+            const resolvedMaskModel = payload.model || resolveReferenceImageModel(effectiveConfig, baseMaskConfig.model) || baseMaskConfig.model;
+            const generationConfig = { ...baseMaskConfig, model: resolvedMaskModel, count: "1", size: node.metadata?.size || "auto" };
             if (payload.generate && !isAiConfigReady(generationConfig, generationConfig.model)) {
                 openConfigDialog(true);
                 return;
@@ -586,7 +589,9 @@ export function useCanvasNodeMediaOps(params: UseCanvasNodeMediaOpsParams) {
     const generateAngleNode = useCallback(
         async (node: CanvasNodeData, params: CanvasImageAngleParams) => {
             if (!node.metadata?.content) return;
-            const generationConfig = { ...buildGenerationConfig(effectiveConfig, node, "image"), count: "1" };
+            const baseAngleConfig = buildGenerationConfig(effectiveConfig, node, "image");
+            const resolvedAngleModel = params.model || resolveReferenceImageModel(effectiveConfig, baseAngleConfig.model) || baseAngleConfig.model;
+            const generationConfig = { ...baseAngleConfig, model: resolvedAngleModel, count: "1" };
             if (!isAiConfigReady(generationConfig, generationConfig.model)) {
                 openConfigDialog(true);
                 return;
@@ -642,13 +647,15 @@ export function useCanvasNodeMediaOps(params: UseCanvasNodeMediaOpsParams) {
      */
 
     const generatePresetNode = useCallback(
-        async (node: CanvasNodeData, presetId: ImagePresetId) => {
+        async (node: CanvasNodeData, presetId: ImagePresetId, modelOverride?: string) => {
             if (!node.metadata?.content) return;
             const preset = resolveImagePreset(presetId);
             // 先收起预设框：配置没填完时不该让它压在配置弹窗底下。
             setPresetNodeId(null);
             // 尺寸由预设固定：三视图的等宽格子被渠道的 1:1 一压就变形，不能跟着节点设置走。
-            const generationConfig = { ...buildGenerationConfig(effectiveConfig, node, "image"), count: "1", size: preset.size };
+            const basePresetConfig = buildGenerationConfig(effectiveConfig, node, "image");
+            const resolvedPresetModel = modelOverride || resolveReferenceImageModel(effectiveConfig, basePresetConfig.model) || basePresetConfig.model;
+            const generationConfig = { ...basePresetConfig, model: resolvedPresetModel, count: "1", size: preset.size };
             if (!isAiConfigReady(generationConfig, generationConfig.model)) {
                 openConfigDialog(true);
                 return;

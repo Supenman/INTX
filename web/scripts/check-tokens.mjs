@@ -81,8 +81,8 @@ const IMAGE_OVERLAY_ALLOW = new Map([
     [
         "src/components/canvas/canvas-node-mask-edit-dialog.tsx",
         new Set([
-            256, // 画笔预览圈 border-white/90 bg-black/5（叠在图上）
-            259, // 画笔尺寸标签 bg-black/75 text-white
+            259, // 画笔预览圈 border-white/90 bg-black/5（叠在图上）
+            262, // 画笔尺寸标签 bg-black/75 text-white
         ]),
     ],
 ]);

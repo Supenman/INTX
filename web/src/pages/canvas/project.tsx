@@ -2864,7 +2864,7 @@ function InfiniteCanvasPage() {
                     }}
                     presetNode={presetNode}
                     onClosePreset={() => setPresetNodeId(null)}
-                    onConfirmPreset={(node, id) => void generatePresetNode(node, id)}
+                    onConfirmPreset={(node, id, model) => void generatePresetNode(node, id, model)}
                     previewNode={previewNode}
                     previewContent={previewContent}
                     onClosePreview={() => setPreviewNodeId(null)}

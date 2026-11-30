@@ -54,7 +54,7 @@ export type CanvasProjectModalsProps = {
     onConfirmAgentPlan: () => void;
     presetNode: CanvasNodeData | null;
     onClosePreset: () => void;
-    onConfirmPreset: (node: CanvasNodeData, id: ImagePresetId) => void;
+    onConfirmPreset: (node: CanvasNodeData, id: ImagePresetId, model?: string) => void;
     previewNode: CanvasNodeData | null;
     previewContent: string | undefined;
     onClosePreview: () => void;
@@ -156,6 +156,7 @@ export function CanvasProjectModals(props: CanvasProjectModalsProps) {
                 <CanvasNodeMaskEditDialog
                     dataUrl={maskEditNode.metadata.content}
                     open={Boolean(maskEditNode)}
+                    defaultModel={maskEditNode.metadata.model}
                     onClose={() => {
                         onCloseMaskEdit();
                         restoreCanvasFocus();
@@ -203,6 +204,7 @@ export function CanvasProjectModals(props: CanvasProjectModalsProps) {
                 <CanvasNodeAngleDialog
                     dataUrl={angleNode.metadata.content}
                     open={Boolean(angleNode)}
+                    defaultModel={angleNode.metadata.model}
                     onClose={() => {
                         onCloseAngle();
                         restoreCanvasFocus();
@@ -223,11 +225,12 @@ export function CanvasProjectModals(props: CanvasProjectModalsProps) {
                 <CanvasNodePresetDialog
                     dataUrl={presetNode.metadata.content}
                     open={Boolean(presetNode)}
+                    defaultModel={presetNode.metadata.model}
                     onClose={() => {
                         onClosePreset();
                         restoreCanvasFocus();
                     }}
-                    onConfirm={(id) => onConfirmPreset(presetNode, id)}
+                    onConfirm={(id, model) => onConfirmPreset(presetNode, id, model)}
                 />
             ) : null}
 
