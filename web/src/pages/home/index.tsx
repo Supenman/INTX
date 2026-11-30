@@ -61,7 +61,7 @@ export default function HomePage() {
         navigate(`/canvas/${id}`, initialNodeType ? { state: { homeInitialNodeType: initialNodeType } } : undefined);
     };
 
-    const handleComposerSubmit = ({ mode, prompt, targetProjectId, images }: HomeComposerSubmitPayload) => {
+    const handleComposerSubmit = ({ mode, prompt, targetProjectId, model, images }: HomeComposerSubmitPayload) => {
         if (!hydrated) return;
         const projectId = targetProjectId || newProject();
         if (mode === "image" || mode === "video") {
@@ -77,6 +77,7 @@ export default function HomePage() {
         navigate(`/canvas/${projectId}`, {
             state: {
                 homeAgentPrompt: prompt || t("home.composer.imageAttachmentPrompt"),
+                homeAgentModel: model,
                 homeInitialImages: images,
             },
         });
@@ -128,7 +129,7 @@ export default function HomePage() {
                                         <Settings2 className="size-3.5 shrink-0 text-foreground" aria-hidden />
                                         <span className="truncate">{t("home.setupModelsHint")}</span>
                                     </span>
-                                    <Link to="/plugins" className="focus-ring shrink-0 rounded-md font-medium text-foreground underline underline-offset-2">
+                                    <Link to="/config?tab=channels" className="focus-ring shrink-0 rounded-md font-medium text-foreground underline underline-offset-2">
                                         {t("home.goToModelConfig")}
                                     </Link>
                                 </div>

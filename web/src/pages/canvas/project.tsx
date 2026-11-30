@@ -190,6 +190,7 @@ function InfiniteCanvasPage() {
     const navigate = useNavigate();
     const { state: locationState, pathname, search, hash } = useLocation();
     const homeAgentPrompt: unknown = locationState?.homeAgentPrompt;
+    const homeAgentModel: unknown = locationState?.homeAgentModel;
     const homeInitialNodeType: unknown = locationState?.homeInitialNodeType;
     const homeInitialPrompt: unknown = locationState?.homeInitialPrompt;
     const homeInitialImages = Array.isArray(locationState?.homeInitialImages) ? (locationState.homeInitialImages as HomeAttachedImage[]) : undefined;
@@ -596,7 +597,7 @@ function InfiniteCanvasPage() {
         if (!hasPrompt && !validType && !homeInitialImages?.length) return;
         const { nodes: handoffNodes, focusNodeId } = buildHomeHandoffNodes({ initialNodeType: validType, initialPrompt: typeof homeInitialPrompt === "string" ? homeInitialPrompt : undefined, images: homeInitialImages });
         if (handoffNodes.length) { setNodes((prev) => (prev.length ? [...prev, ...handoffNodes] : handoffNodes)); if (focusNodeId) { setSelectedNodeIds(new Set([focusNodeId])); if (validType) setDialogNodeId(focusNodeId); } }
-        if (hasPrompt) { const agent = useAgentStore.getState(); agent.setAgentState({ prompt: homeAgentPrompt as string, canvasReferences: [], activeTab: "chat" }); openAgentPanel(); }
+        if (hasPrompt) { const refs = handoffNodes.length ? buildAgentReferencesFromNodes(handoffNodes, [], "").canvasReferences : []; useAgentStore.getState().setAgentState({ prompt: "", canvasReferences: refs, activeTab: "chat", pendingAutoRun: { prompt: (homeAgentPrompt as string).trim(), model: typeof homeAgentModel === "string" ? homeAgentModel.trim() || undefined : undefined, ts: Date.now() } }); openAgentPanel(); }
         navigate({ pathname, search, hash }, { replace: true, state: null });
     }, [hash, homeAgentPrompt, homeInitialImages, homeInitialNodeType, homeInitialPrompt, navigate, openAgentPanel, pathname, projectLoaded, search]);
 
@@ -2743,10 +2744,7 @@ function InfiniteCanvasPage() {
                         setSnapToGrid(enabled);
                     }}
                     onShowImageInfoChange={setShowImageInfo}
-                    onGridSpotlightChange={(enabled) => {
-                        try { window.localStorage.setItem("canvas:grid-spotlight", enabled ? "1" : "0"); } catch {}
-                        setGridSpotlight(enabled);
-                    }}
+                    onGridSpotlightChange={(enabled) => { try { window.localStorage.setItem("canvas:grid-spotlight", enabled ? "1" : "0"); } catch {} setGridSpotlight(enabled); }}
                 /> : null}
 
                 {isMiniMapOpen ? <Minimap nodes={displayNodes} selectedNodeIds={selectedNodeIds} viewport={viewport} viewportSize={size} onViewportChange={setViewport} /> : null}

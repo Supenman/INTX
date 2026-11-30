@@ -43,6 +43,7 @@ type AgentStore = {
     fragmentBootstrap: boolean;
     prompt: string;
     canvasReferences: CanvasResourceReference[];
+    pendingAutoRun: { prompt: string; model?: string; ts: number } | null;
     eventLogs: AgentEventLog[];
     activeTab: AgentPanelTab;
     activity: string;
@@ -113,6 +114,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     fragmentBootstrap: false,
     prompt: "",
     canvasReferences: [],
+    pendingAutoRun: null,
     eventLogs: [],
     activeTab: "chat",
     activity: i18n.t("agent.state.ready"),

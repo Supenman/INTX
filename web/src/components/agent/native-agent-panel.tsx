@@ -62,6 +62,7 @@ export function NativeAgentPanel() {
     const canvasContext = useAgentStore((state) => state.canvasContext);
     const prompt = useAgentStore((state) => state.prompt);
     const canvasReferences = useAgentStore((state) => state.canvasReferences);
+    const pendingAutoRun = useAgentStore((state) => state.pendingAutoRun);
     const setAgentState = useAgentStore((state) => state.setAgentState);
 
     const projectId = canvasContext?.snapshot.projectId || "global";
@@ -125,6 +126,23 @@ export function NativeAgentPanel() {
         }
         prevRefCountRef.current = canvasReferences.length;
     }, [canvasReferences.length]);
+
+    const autoRunConsumedRef = useRef<number>(0);
+    useEffect(() => {
+        if (!pendingAutoRun || !canvasContext || running) return;
+        if (autoRunConsumedRef.current === pendingAutoRun.ts) return;
+        autoRunConsumedRef.current = pendingAutoRun.ts;
+        if (pendingAutoRun.model) {
+            setSelectedModel(pendingAutoRun.model);
+            writeSavedModel(pendingAutoRun.model);
+        }
+        setAgentState({ pendingAutoRun: null });
+        const timer = setTimeout(() => {
+            void sendPrompt(pendingAutoRun.prompt);
+        }, 80);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pendingAutoRun, canvasContext, running]);
 
     const canvasNodes = useMemo(
         () => (canvasContext?.snapshot.nodes || []).filter((node) => node.type !== CanvasNodeType.Group),
