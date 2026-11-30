@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { Button, Dropdown, Popover, Select, Tooltip } from "antd";
-import { ArrowUp, BookOpen, Check, FileText, Image as ImageIcon, Layers, Music2, Paperclip, Square, Video, X } from "lucide-react";
+import { Dropdown, Popover, Tooltip, type MenuProps } from "antd";
+import { ArrowUp, Box, Check, ChevronDown, FileText, Image as ImageIcon, Layers, Music2, Paperclip, Plus, Puzzle, Settings2, Square, Video, X } from "lucide-react";
 
 import type { NativeAgentSkill } from "@/lib/agent/harness/native-skill-store";
 import type { CanvasTheme } from "@/lib/canvas-theme";
@@ -26,6 +26,11 @@ function nodeIconFor(type: string) {
     return FileText;
 }
 
+function compactModelName(label: string): string {
+    const cleaned = label.replace(/\s*[（(][^）)]*[）)]\s*$/, "").trim();
+    return cleaned.length > 14 ? `${cleaned.slice(0, 13)}…` : cleaned;
+}
+
 export function NativeAgentComposer({
     theme,
     textareaRef,
@@ -46,6 +51,7 @@ export function NativeAgentComposer({
     onAppendLocalImages,
     onRemoveLocalImage,
     onPickSkill,
+    onOpenSkillsManager,
     onSelectModel,
     onOpenConfig,
     onContextScopeChange,
@@ -71,6 +77,7 @@ export function NativeAgentComposer({
     onAppendLocalImages: (files: FileList | File[]) => void;
     onRemoveLocalImage: (id: string) => void;
     onPickSkill: (skill: NativeAgentSkill, replaceStart?: number, replaceLen?: number) => void;
+    onOpenSkillsManager?: () => void;
     onSelectModel: (value: string) => void;
     onOpenConfig: () => void;
     onContextScopeChange: (scope: "canvas" | "selection") => void;
@@ -78,7 +85,7 @@ export function NativeAgentComposer({
     onStop: () => void;
 }) {
     const fileInputRef = useRef<HTMLInputElement | null>(null);
-    const [assetPickerOpen, setAssetPickerOpen] = useState(false);
+    const [attachPopoverOpen, setAttachPopoverOpen] = useState(false);
     const [trigger, setTrigger] = useState<SlashTrigger | null>(null);
     const [triggerIndex, setTriggerIndex] = useState(0);
 
@@ -106,10 +113,89 @@ export function NativeAgentComposer({
         setTriggerIndex(0);
     }, [trigger?.kind, trigger?.query]);
 
-    const assetPopover = (
+    const selectedModelEntry = textModels.find((m) => m.value === selectedModel);
+    const modelLabel = selectedModelEntry ? compactModelName(selectedModelEntry.label) : "模型";
+    const canSend = Boolean(prompt.trim() || localImages.length > 0 || canvasReferences.length > 0);
+
+    const modelMenuItems: NonNullable<MenuProps["items"]> = textModels.length
+        ? [
+              ...textModels.map((item) => ({
+                  key: item.value,
+                  label: (
+                      <span className={item.value === selectedModel ? "text-xs font-semibold" : "text-xs opacity-75"}>
+                          {item.label}
+                      </span>
+                  ),
+                  onClick: () => onSelectModel(item.value),
+              })),
+              { type: "divider" as const },
+              {
+                  key: "__config__",
+                  icon: <Settings2 className="size-3.5" />,
+                  label: "模型配置…",
+                  onClick: onOpenConfig,
+              },
+          ]
+        : [
+              {
+                  key: "__config__",
+                  icon: <Settings2 className="size-3.5" />,
+                  label: "暂无可用模型，去配置",
+                  onClick: onOpenConfig,
+              },
+          ];
+
+    const skillMenuItems: NonNullable<MenuProps["items"]> = [
+        ...skills.map((skill) => ({
+            key: skill.id,
+            label: (
+                <div className="max-w-56 py-0.5">
+                    <div className="text-xs font-medium">{skill.name}</div>
+                    {skill.description ? <div className="truncate text-xs opacity-60">{skill.description}</div> : null}
+                </div>
+            ),
+            onClick: () => onPickSkill(skill),
+        })),
+        ...(onOpenSkillsManager
+            ? [
+                  { type: "divider" as const },
+                  {
+                      key: "__manage_skills__",
+                      icon: <Settings2 className="size-3.5" />,
+                      label: "管理自定义技能…",
+                      onClick: onOpenSkillsManager,
+                  },
+              ]
+            : []),
+    ];
+
+    const scopeMenuItems: NonNullable<MenuProps["items"]> = [
+        { key: "canvas", label: "当前画布", onClick: () => onContextScopeChange("canvas") },
+        { key: "selection", label: "仅选中", onClick: () => onContextScopeChange("selection") },
+    ];
+
+    const attachPopover = (
         <div className="w-64 space-y-2 text-xs" style={{ color: theme.node.text }}>
-            <div className="flex items-center justify-between font-medium" style={{ color: theme.node.muted }}>
-                <span>选择画布素材（{canvasNodes.length}）</span>
+            <button
+                type="button"
+                disabled={running || localImages.length >= 4}
+                onClick={() => {
+                    setAttachPopoverOpen(false);
+                    fileInputRef.current?.click();
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-left font-medium transition hover:bg-[var(--surface-card-hover)] disabled:opacity-40"
+                style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
+            >
+                <Paperclip className="size-3.5 shrink-0 opacity-75" />
+                <span className="flex-1">上传本地参考图</span>
+                <span className="text-xs opacity-50">Ctrl+V</span>
+            </button>
+
+            <div className="flex items-center justify-between pt-1 font-medium" style={{ color: theme.node.muted }}>
+                <span className="inline-flex items-center gap-1.5">
+                    <Layers className="size-3.5" />
+                    画布素材（{canvasNodes.length}）
+                </span>
                 {canvasReferences.length > 0 ? (
                     <button type="button" className="cursor-pointer hover:underline" onClick={onClearCanvasRefs}>
                         清空已选
@@ -117,11 +203,11 @@ export function NativeAgentComposer({
                 ) : null}
             </div>
             {canvasNodes.length === 0 ? (
-                <div className="py-6 text-center" style={{ color: theme.node.muted }}>
+                <div className="py-4 text-center" style={{ color: theme.node.muted }}>
                     当前画布还没有素材节点
                 </div>
             ) : (
-                <div className="thin-scrollbar max-h-60 space-y-1 overflow-y-auto pr-0.5">
+                <div className="thin-scrollbar max-h-56 space-y-1 overflow-y-auto pr-0.5">
                     {canvasNodes.map((node) => {
                         const attached = canvasReferences.some((r) => r.nodeId === node.id);
                         const NodeIcon = nodeIconFor(node.type);
@@ -155,7 +241,7 @@ export function NativeAgentComposer({
     );
 
     return (
-        <div className="relative shrink-0 border-t p-3" style={{ borderColor: theme.node.stroke }}>
+        <div className="relative shrink-0 px-3 pb-3 pt-1">
             {trigger && activeTriggerCount > 0 ? (
                 <div
                     className="absolute inset-x-3 bottom-full z-40 mb-2 max-h-56 overflow-y-auto rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl"
@@ -245,7 +331,7 @@ export function NativeAgentComposer({
                 </div>
             ) : null}
 
-            <div className="rounded-2xl border p-2.5" style={{ borderColor: theme.node.stroke, background: theme.node.fill }}>
+            <div className="rounded-2xl border border-border/80 px-3.5 pt-3 pb-2.5 transition-colors focus-within:border-foreground/35" style={{ background: theme.node.fill }}>
                 <input
                     ref={fileInputRef}
                     type="file"
@@ -257,134 +343,174 @@ export function NativeAgentComposer({
                         event.target.value = "";
                     }}
                 />
-                <textarea
-                    ref={textareaRef}
-                    rows={3}
-                    value={prompt}
-                    disabled={running}
-                    placeholder="描述你的想法，输入 @ 引用画布素材，输入 / 调用技能，或 Ctrl+V 粘贴截图…"
-                    className="thin-scrollbar w-full resize-none bg-transparent text-xs leading-5 outline-none"
-                    style={{ color: theme.node.text }}
-                    onChange={(event) => {
-                        const val = event.target.value;
-                        onPromptChange(val);
-                        setTrigger(detectComposerTrigger(val, event.target.selectionStart ?? val.length));
-                    }}
-                    onClick={(event) => setTrigger(detectComposerTrigger(prompt, event.currentTarget.selectionStart ?? prompt.length))}
-                    onPaste={(event) => {
-                        const files = Array.from(event.clipboardData?.items || [])
-                            .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
-                            .map((item) => item.getAsFile())
-                            .filter((file): file is File => Boolean(file));
-                        if (files.length) {
-                            event.preventDefault();
-                            onAppendLocalImages(files);
-                        }
-                    }}
-                    onKeyDown={(event) => {
-                        if (trigger && activeTriggerCount > 0) {
-                            if (event.key === "ArrowDown") {
-                                event.preventDefault();
-                                setTriggerIndex((i) => (i + 1) % activeTriggerCount);
-                                return;
-                            }
-                            if (event.key === "ArrowUp") {
-                                event.preventDefault();
-                                setTriggerIndex((i) => (i - 1 + activeTriggerCount) % activeTriggerCount);
-                                return;
-                            }
-                            if ((event.key === "Enter" || event.key === "Tab") && !isImeComposing(event)) {
-                                event.preventDefault();
-                                if (trigger.kind === "@" && mentionCandidates[triggerIndex]) {
-                                    onPickMention(mentionCandidates[triggerIndex], trigger.start, 1 + trigger.query.length);
-                                } else if (trigger.kind === "/" && skillCandidates[triggerIndex]) {
-                                    onPickSkill(skillCandidates[triggerIndex], trigger.start, 1 + trigger.query.length);
-                                }
-                                setTrigger(null);
-                                return;
-                            }
-                            if (event.key === "Escape") {
-                                event.preventDefault();
-                                setTrigger(null);
-                                return;
-                            }
-                        }
-                        if (event.key === "Enter" && !event.shiftKey && !isImeComposing(event)) {
-                            event.preventDefault();
-                            setTrigger(null);
-                            onSend();
-                        }
-                    }}
-                />
 
-                <div className="mt-1.5 flex items-center gap-1 border-t pt-2" style={{ borderColor: theme.node.stroke }}>
-                    <Tooltip title="上传本地参考图（支持 Ctrl+V 粘贴截图）">
-                        <Button type="text" size="small" disabled={running || localImages.length >= 4} icon={<Paperclip className="size-3.5" />} onClick={() => fileInputRef.current?.click()} />
-                    </Tooltip>
-                    <Popover trigger="click" placement="topLeft" open={assetPickerOpen} onOpenChange={setAssetPickerOpen} content={assetPopover}>
-                        <Button type="text" size="small" disabled={running} icon={<Layers className="size-3.5" />}>
-                            画布素材{canvasReferences.length > 0 ? ` (${canvasReferences.length})` : ""}
-                        </Button>
-                    </Popover>
-                    <Dropdown
-                        trigger={["click"]}
-                        menu={{ items: skills.map((skill) => ({ key: skill.id, label: skill.name, onClick: () => onPickSkill(skill) })) }}
-                    >
-                        <Tooltip title="快速调用创作技能（或输入 /）">
-                            <Button type="text" size="small" disabled={running} icon={<BookOpen className="size-3.5" />} />
-                        </Tooltip>
-                    </Dropdown>
+                <div className="relative">
+                    {!prompt ? (
+                        <div
+                            aria-hidden
+                            className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center gap-1 text-xs leading-5 select-none"
+                            style={{ color: theme.node.placeholder }}
+                        >
+                            <span>输入想创作的内容。</span>
+                            <kbd className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded border px-1 font-mono text-[length:var(--fs-micro)]" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}>
+                                @
+                            </kbd>
+                            <span>选择素材</span>
+                            <span className="opacity-50">·</span>
+                            <kbd className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded border px-1 font-mono text-[length:var(--fs-micro)]" style={{ borderColor: theme.toolbar.border, background: theme.node.panel }}>
+                                /
+                            </kbd>
+                            <span>使用技能</span>
+                        </div>
+                    ) : null}
+
+                    <textarea
+                        ref={textareaRef}
+                        rows={3}
+                        value={prompt}
+                        disabled={running}
+                        className="thin-scrollbar block min-h-16 w-full resize-none bg-transparent text-xs leading-5 outline-none"
+                        style={{ color: theme.node.text }}
+                        onChange={(event) => {
+                            const val = event.target.value;
+                            onPromptChange(val);
+                            setTrigger(detectComposerTrigger(val, event.target.selectionStart ?? val.length));
+                        }}
+                        onClick={(event) => setTrigger(detectComposerTrigger(prompt, event.currentTarget.selectionStart ?? prompt.length))}
+                        onPaste={(event) => {
+                            const files = Array.from(event.clipboardData?.items || [])
+                                .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+                                .map((item) => item.getAsFile())
+                                .filter((file): file is File => Boolean(file));
+                            if (files.length) {
+                                event.preventDefault();
+                                onAppendLocalImages(files);
+                            }
+                        }}
+                        onKeyDown={(event) => {
+                            if (trigger && activeTriggerCount > 0) {
+                                if (event.key === "ArrowDown") {
+                                    event.preventDefault();
+                                    setTriggerIndex((i) => (i + 1) % activeTriggerCount);
+                                    return;
+                                }
+                                if (event.key === "ArrowUp") {
+                                    event.preventDefault();
+                                    setTriggerIndex((i) => (i - 1 + activeTriggerCount) % activeTriggerCount);
+                                    return;
+                                }
+                                if ((event.key === "Enter" || event.key === "Tab") && !isImeComposing(event)) {
+                                    event.preventDefault();
+                                    if (trigger.kind === "@" && mentionCandidates[triggerIndex]) {
+                                        onPickMention(mentionCandidates[triggerIndex], trigger.start, 1 + trigger.query.length);
+                                    } else if (trigger.kind === "/" && skillCandidates[triggerIndex]) {
+                                        onPickSkill(skillCandidates[triggerIndex], trigger.start, 1 + trigger.query.length);
+                                    }
+                                    setTrigger(null);
+                                    return;
+                                }
+                                if (event.key === "Escape") {
+                                    event.preventDefault();
+                                    setTrigger(null);
+                                    return;
+                                }
+                            }
+                            if (event.key === "Enter" && !event.shiftKey && !isImeComposing(event)) {
+                                event.preventDefault();
+                                setTrigger(null);
+                                onSend();
+                            }
+                        }}
+                    />
                 </div>
 
-                <div className="mt-1.5 flex items-center justify-between gap-1.5">
-                    {textModels.length > 0 ? (
-                        <Select
-                            size="small"
-                            className="min-w-0 flex-1"
-                            value={selectedModel || undefined}
-                            options={textModels}
-                            showSearch
-                            optionFilterProp="label"
-                            onChange={onSelectModel}
-                        />
-                    ) : (
-                        <Button size="small" className="flex-1" onClick={onOpenConfig}>
-                            暂无可用模型，去配置
-                        </Button>
-                    )}
-                    <Select
-                        size="small"
-                        className="w-24 shrink-0"
-                        value={contextScope}
-                        onChange={onContextScopeChange}
-                        options={[
-                            { value: "canvas", label: "当前画布" },
-                            { value: "selection", label: "仅选中" },
-                        ]}
-                    />
-                    {running ? (
-                        <Tooltip title="立即停止">
-                            <button type="button" onClick={onStop} className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full bg-destructive text-destructive-foreground transition active:scale-95" aria-label="停止">
-                                <Square className="size-3 fill-current" />
-                            </button>
-                        </Tooltip>
-                    ) : (
-                        <Tooltip title="发送 (Enter)">
+                {/* 单行极简底栏：左（+ | 模型 | 技能） · 右（范围 ∨ + 圆形发送） */}
+                <div className="mt-2.5 flex items-center justify-between gap-1.5">
+                    <div className="flex min-w-0 flex-1 items-center gap-1">
+                        <Popover trigger="click" placement="topLeft" open={attachPopoverOpen} onOpenChange={setAttachPopoverOpen} content={attachPopover}>
+                            <Tooltip title="附带参考图或选择画布素材" open={attachPopoverOpen ? false : undefined}>
+                                <button
+                                    type="button"
+                                    disabled={running}
+                                    aria-label="附带素材"
+                                    className="relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition hover:bg-[var(--surface-card-hover)] disabled:opacity-40"
+                                    style={{ background: theme.toolbar.itemHover, color: theme.node.text }}
+                                >
+                                    <Plus className="size-3.5" />
+                                    {canvasReferences.length + localImages.length > 0 ? (
+                                        <span className="absolute -right-1 -top-1 grid size-3.5 place-items-center rounded-full bg-foreground text-[length:var(--fs-micro)] font-semibold text-background">
+                                            {canvasReferences.length + localImages.length}
+                                        </span>
+                                    ) : null}
+                                </button>
+                            </Tooltip>
+                        </Popover>
+
+                        <Dropdown trigger={["click"]} menu={{ items: modelMenuItems, selectedKeys: selectedModel ? [selectedModel] : [] }}>
                             <button
                                 type="button"
-                                disabled={!prompt.trim() && localImages.length === 0 && canvasReferences.length === 0}
-                                onClick={() => {
-                                    setTrigger(null);
-                                    onSend();
-                                }}
-                                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-                                style={{ background: theme.node.activeStroke, color: theme.canvas.background }}
-                                aria-label="发送"
+                                disabled={running}
+                                title={selectedModelEntry?.label || "选择模型"}
+                                className="inline-flex h-7 min-w-0 max-w-28 cursor-pointer items-center gap-1 rounded-lg px-1.5 text-xs font-medium transition hover:bg-[var(--surface-card-hover)] disabled:opacity-40"
+                                style={{ color: theme.node.muted }}
                             >
-                                <ArrowUp className="size-3.5" strokeWidth={2.4} />
+                                <Box className="size-3.5 shrink-0 opacity-80" />
+                                <span className="truncate">{modelLabel}</span>
                             </button>
-                        </Tooltip>
-                    )}
+                        </Dropdown>
+
+                        <span aria-hidden className="h-3 w-px shrink-0 opacity-25" style={{ background: theme.node.text }} />
+
+                        <Dropdown trigger={["click"]} menu={{ items: skillMenuItems }}>
+                            <button
+                                type="button"
+                                disabled={running}
+                                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-1.5 text-xs font-medium transition hover:bg-[var(--surface-card-hover)] disabled:opacity-40"
+                                style={{ color: theme.node.muted }}
+                            >
+                                <Puzzle className="size-3.5 shrink-0 opacity-80" />
+                                <span>技能</span>
+                            </button>
+                        </Dropdown>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                        <Dropdown trigger={["click"]} menu={{ items: scopeMenuItems, selectedKeys: [contextScope] }}>
+                            <button
+                                type="button"
+                                disabled={running}
+                                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-0.5 rounded-lg px-2 text-xs font-medium transition hover:bg-[var(--surface-card-hover)] disabled:opacity-40"
+                                style={{ color: theme.node.muted }}
+                            >
+                                <span>{contextScope === "canvas" ? "当前画布" : "仅选中"}</span>
+                                <ChevronDown className="size-3 opacity-65" />
+                            </button>
+                        </Dropdown>
+
+                        {running ? (
+                            <Tooltip title="立即停止">
+                                <button type="button" onClick={onStop} className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full bg-destructive text-destructive-foreground transition active:scale-95" aria-label="停止">
+                                    <Square className="size-3 fill-current" />
+                                </button>
+                            </Tooltip>
+                        ) : (
+                            <Tooltip title="发送 (Enter)">
+                                <button
+                                    type="button"
+                                    disabled={!canSend}
+                                    onClick={() => {
+                                        setTrigger(null);
+                                        onSend();
+                                    }}
+                                    className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
+                                    style={{ background: theme.node.activeStroke, color: theme.canvas.background }}
+                                    aria-label="发送"
+                                >
+                                    <ArrowUp className="size-3.5" strokeWidth={2.4} />
+                                </button>
+                            </Tooltip>
+                        )}
+                    </div>
                 </div>
             </div>
         </div>

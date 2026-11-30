@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Tooltip } from "antd";
-import { Bot, History, PanelRightClose, Plus, Undo2 } from "lucide-react";
+import { History, PanelRightClose, Plus, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { ExternalBridgePopover } from "@/components/agent/external-bridge-popover";
@@ -340,18 +340,23 @@ export function NativeAgentPanel() {
 
     return (
         <div className="flex h-full min-h-0 flex-col">
-            <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3" style={{ borderColor: theme.node.stroke }}>
-                <div className="flex min-w-0 items-center gap-2">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-lg" style={{ background: theme.toolbar.activeBg, color: theme.node.activeStroke }}>
-                        <Bot className="size-4" />
+            <header className="flex h-11 shrink-0 items-center justify-between gap-2 px-3">
+                <button
+                    type="button"
+                    onClick={() => setPanelView((v) => (v === "history" ? "chat" : "history"))}
+                    className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 text-left transition hover:bg-[var(--surface-card-hover)]"
+                    style={{ background: panelView === "history" ? theme.toolbar.activeBg : undefined }}
+                    title="切换历史对话"
+                >
+                    <History className="size-3.5 shrink-0 opacity-60" />
+                    <span className="truncate text-xs font-semibold">
+                        {sessions.find((item) => item.id === activeSessionId)?.title || "新建对话"}
                     </span>
-                    <span className="truncate text-sm font-semibold">INTX Agent</span>
-                </div>
+                </button>
                 <div className="flex shrink-0 items-center gap-0.5">
-                    <Button type={panelView === "skills" ? "default" : "text"} size="small" onClick={() => setPanelView((v) => (v === "skills" ? "chat" : "skills"))}>
-                        技能
-                    </Button>
-                    <ExternalBridgePopover theme={theme} />
+                    <Tooltip title="新建对话">
+                        <Button type="text" size="small" icon={<Plus className="size-4" />} onClick={handleNewSession} />
+                    </Tooltip>
                     <Tooltip title="撤销上一步画布改动">
                         <Button
                             type="text"
@@ -363,12 +368,7 @@ export function NativeAgentPanel() {
                             }}
                         />
                     </Tooltip>
-                    <Tooltip title="会话历史">
-                        <Button type={panelView === "history" ? "default" : "text"} size="small" icon={<History className="size-4" />} onClick={() => setPanelView((v) => (v === "history" ? "chat" : "history"))} />
-                    </Tooltip>
-                    <Tooltip title="新建对话">
-                        <Button type="text" size="small" icon={<Plus className="size-4" />} onClick={handleNewSession} />
-                    </Tooltip>
+                    <ExternalBridgePopover theme={theme} />
                     <Tooltip title={t("common.close")}>
                         <Button type="text" size="small" icon={<PanelRightClose className="size-4" />} onClick={closePanel} />
                     </Tooltip>
@@ -470,6 +470,7 @@ export function NativeAgentPanel() {
                 onAppendLocalImages={(files) => void appendLocalImageFiles(files)}
                 onRemoveLocalImage={(id) => setLocalImages((prev) => prev.filter((item) => item.id !== id))}
                 onPickSkill={handlePickSkill}
+                onOpenSkillsManager={() => setPanelView((v) => (v === "skills" ? "chat" : "skills"))}
                 onSelectModel={(val) => {
                     setSelectedModel(val);
                     writeSavedModel(val);
