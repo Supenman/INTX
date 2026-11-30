@@ -756,63 +756,46 @@
   animation: canvas-node-complete-flash 650ms cubic-bezier(0.22, 1, 0.36, 1) 1;
 }
 
-/* 拖线靠近目标节点时的磁吸承接感 */
-.node-element[data-connection-target="true"] .canvas-node-frame {
-  transform: scale(1.012);
+/* 拖线靠近目标节点时：被连接一侧卡片做 3D 透视轻倾承接 */
+.node-element[data-connection-target="left"] .canvas-node-frame {
+  transform: perspective(900px) rotateY(10deg);
 }
 
-/* 连线成功瞬间的接入轻弹反馈 */
-@keyframes canvas-node-connect-pop {
+.node-element[data-connection-target="right"] .canvas-node-frame {
+  transform: perspective(900px) rotateY(-10deg);
+}
+
+/* 松手连上瞬间：被连接节点从 3D 倾角回弹归位 */
+@keyframes canvas-node-connect-settle-left {
   0% {
-    transform: scale(1);
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--node-accent) 70%, transparent);
+    transform: perspective(900px) rotateY(9deg);
   }
-  40% {
-    transform: scale(1.016);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--node-accent) 42%, transparent);
+  55% {
+    transform: perspective(900px) rotateY(-2.2deg);
   }
   100% {
-    transform: scale(1);
-    box-shadow: 0 0 0 10px transparent;
+    transform: perspective(900px) rotateY(0deg);
   }
 }
 
-.node-element[data-just-connected="true"] .canvas-node-frame {
-  animation: canvas-node-connect-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) 1;
-}
-
-/* 拖线磁吸目标端口时的呼吸扩散环 */
-@keyframes canvas-port-snap-ring {
+@keyframes canvas-node-connect-settle-right {
   0% {
-    transform: scale(0.85);
-    opacity: 0.72;
+    transform: perspective(900px) rotateY(-9deg);
+  }
+  55% {
+    transform: perspective(900px) rotateY(2.2deg);
   }
   100% {
-    transform: scale(2.15);
-    opacity: 0;
+    transform: perspective(900px) rotateY(0deg);
   }
 }
 
-.canvas-port-snap-ring {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: canvas-port-snap-ring 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+.node-element[data-just-connected="left"] .canvas-node-frame {
+  animation: canvas-node-connect-settle-left 380ms cubic-bezier(0.22, 1, 0.36, 1) 1;
 }
 
-/* 新连线建立瞬间的闪光脉冲 */
-@keyframes canvas-connection-born {
-  0% {
-    stroke-opacity: 0.95;
-    stroke-width: 7;
-  }
-  100% {
-    stroke-opacity: 0;
-    stroke-width: 14;
-  }
-}
-
-.canvas-connection-born {
-  animation: canvas-connection-born 420ms cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+.node-element[data-just-connected="right"] .canvas-node-frame {
+  animation: canvas-node-connect-settle-right 380ms cubic-bezier(0.22, 1, 0.36, 1) 1;
 }
 
 /* 悬浮工具栏与菜单的轻弹入场（仅操作 opacity 与独立 scale，避免干扰 translate 居中定位） */
@@ -835,12 +818,10 @@
   .canvas-connection-flow,
   .canvas-node-shimmer,
   .canvas-progress-sheen,
-  .canvas-port-snap-ring,
-  .canvas-connection-born,
   .canvas-pop-in,
   .node-element[data-node-status="loading"] .canvas-node-frame,
   .node-element[data-just-completed="true"] .canvas-node-frame,
-  .node-element[data-just-connected="true"] .canvas-node-frame {
+  .node-element[data-just-connected] .canvas-node-frame {
     animation: none;
   }
 }
