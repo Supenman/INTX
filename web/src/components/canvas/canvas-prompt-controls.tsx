@@ -54,7 +54,7 @@ export function CanvasPromptResizeHandle({ height, min, max, onResize }: { heigh
             aria-valuemax={max}
             aria-valuenow={Math.round(height)}
             title={t("canvas.promptPanel.resizePromptHint")}
-            className="absolute inset-x-0 bottom-0 z-10 mx-auto grid h-4 w-14 touch-none cursor-ns-resize place-items-center rounded-full opacity-45 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none"
+            className="absolute bottom-0 left-1/2 z-10 grid h-4 w-32 -translate-x-1/2 touch-none cursor-ns-resize place-items-center rounded-full opacity-50 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none"
             onKeyDown={onKeyDown}
             onPointerDown={(event) => {
                 if (event.button !== 0) return;
@@ -75,7 +75,7 @@ export function CanvasPromptResizeHandle({ height, min, max, onResize }: { heigh
             onPointerCancel={finish}
             onLostPointerCapture={(event) => { if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null; }}
         >
-            <span aria-hidden className="h-1 w-9 rounded-full bg-current" />
+            <span aria-hidden className="h-1 w-20 rounded-full bg-current" />
         </button>
     );
 }

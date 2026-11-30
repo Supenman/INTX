@@ -1,5 +1,5 @@
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowUp, AudioLines, FileText, Film, Image as ImageIcon, LoaderCircle, Maximize2, RefreshCw, Square } from "lucide-react";
+import { ArrowUp, AudioLines, FileText, Film, Image as ImageIcon, Link2, LoaderCircle, Maximize2, RefreshCw, Square } from "lucide-react";
 import { App, Button, Modal, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
@@ -191,7 +191,19 @@ export function CanvasNodePromptPanel({
                         </span>
                     ) : null}
                 </div>
-                <div className="flex shrink-0 items-center gap-0.5">
+                <div className="flex shrink-0 items-center gap-1">
+                    {onStartReferenceSelection ? (
+                        <button
+                            type="button"
+                            className={`focus-ring inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors hover:bg-[var(--surface-card-hover)] ${selectingReferences ? "border-primary/50 bg-primary/10" : "border-transparent"}`}
+                            style={{ color: theme.node.text }}
+                            aria-pressed={Boolean(selectingReferences)}
+                            onClick={selectingReferences ? onFinishReferenceSelection : () => onStartReferenceSelection(node.id)}
+                        >
+                            <Link2 className="size-3.5" />
+                            <span>{t(selectingReferences ? "canvas.references.finish" : "canvas.references.add")}</span>
+                        </button>
+                    ) : null}
                     <CanvasPromptFontControl value={promptFontSize} onChange={setPromptFontSize} />
                     <Tooltip title={t("canvas.promptPanel.expandEditor")}>
                         <button
@@ -212,6 +224,7 @@ export function CanvasNodePromptPanel({
                 nodes={nodes}
                 connectedNodes={connectedNodes}
                 selecting={selectingReferences}
+                hideActionRow
                 onFinishSelection={onFinishReferenceSelection}
                 onDisconnect={onDisconnectReference}
                 onMove={onMoveReference}

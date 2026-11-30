@@ -11,7 +11,7 @@ import { getImagePreviewRevision, previewUrlFor, subscribeImagePreviews } from "
 import { useThemeStore } from "@/stores/use-theme-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
-export function CanvasNodeReferenceBar({ nodeId, nodes, connectedNodes, actions, selecting, videoFrames, frameRoles, onFinishSelection, onDisconnect, onStartSelection, onMove, onReplace }: { nodeId: string; nodes: CanvasNodeData[]; connectedNodes: CanvasNodeData[]; actions?: ReactNode; selecting?: boolean; videoFrames?: boolean; frameRoles?: ReadonlyMap<number, "firstFrame" | "lastFrame">; onFinishSelection?: () => void; onDisconnect?: (fromNodeId: string, toNodeId: string) => void; onStartSelection?: (nodeId: string) => void; onMove?: (sourceId: string, targetId: string, delta: -1 | 1) => void; onReplace?: (sourceId: string, targetId: string, replacementId: string) => void }) {
+export function CanvasNodeReferenceBar({ nodeId, nodes, connectedNodes, actions, selecting, videoFrames, frameRoles, hideActionRow, onFinishSelection, onDisconnect, onStartSelection, onMove, onReplace }: { nodeId: string; nodes: CanvasNodeData[]; connectedNodes: CanvasNodeData[]; actions?: ReactNode; selecting?: boolean; videoFrames?: boolean; frameRoles?: ReadonlyMap<number, "firstFrame" | "lastFrame">; hideActionRow?: boolean; onFinishSelection?: () => void; onDisconnect?: (fromNodeId: string, toNodeId: string) => void; onStartSelection?: (nodeId: string) => void; onMove?: (sourceId: string, targetId: string, delta: -1 | 1) => void; onReplace?: (sourceId: string, targetId: string, replacementId: string) => void }) {
     const { t } = useTranslation();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const resources = buildCanvasResourceReferences(nodes);
@@ -30,9 +30,11 @@ export function CanvasNodeReferenceBar({ nodeId, nodes, connectedNodes, actions,
         kindTotals[kind] = (kindTotals[kind] ?? 0) + 1;
         ordinalByNode.set(node.id, kindTotals[kind]!);
     });
+    if (hideActionRow && !selecting && references.length === 0) return null;
     return (
         <div className="mb-2">
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs font-medium" style={{ color: theme.node.muted }}>
+            {!hideActionRow ? (
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs font-medium" style={{ color: theme.node.muted }}>
                 {references.length > 0 && <span>{t("canvas.references.count", { count: references.length })}</span>}
                 <div className="ml-auto flex items-center gap-1">
                     {onStartSelection && (
@@ -43,7 +45,8 @@ export function CanvasNodeReferenceBar({ nodeId, nodes, connectedNodes, actions,
                     )}
                     {actions}
                 </div>
-            </div>
+                </div>
+            ) : null}
             {selecting ? <p role="status" className="mb-2 rounded-md border border-primary/30 bg-primary/5 px-2 py-1.5 text-xs" style={{ color: theme.node.text }}>{t("canvas.references.selectingHint")}</p> : null}
             {references.length > 0 && (
                 <div className="thin-scrollbar flex min-h-12 gap-2 overflow-x-auto pb-1">
