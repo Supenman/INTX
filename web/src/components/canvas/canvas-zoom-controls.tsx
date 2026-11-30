@@ -58,6 +58,41 @@ export function CanvasZoomControls({
     const [showCanvasImages, setShowCanvasImages] = useState(false);
     const [canvasKeyword, setCanvasKeyword] = useState("");
     const drawerRootRef = useRef<HTMLDivElement>(null);
+    const drawerPanelRef = useRef<HTMLDivElement>(null);
+    const [drawerHeight, setDrawerHeight] = useState<number | null>(() => {
+        try {
+            const raw = window.localStorage.getItem("canvas:assets-drawer-height");
+            const n = raw ? Number(raw) : NaN;
+            return Number.isFinite(n) && n >= 260 && n <= 820 ? n : null;
+        } catch {
+            return null;
+        }
+    });
+
+    const handleDrawerResizeStart = (event: React.PointerEvent<HTMLDivElement>) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const startY = event.clientY;
+        const startH = drawerPanelRef.current?.getBoundingClientRect().height || drawerHeight || 420;
+        const maxH = Math.max(320, Math.min(780, window.innerHeight - 110));
+        let latest = startH;
+        const onMove = (moveEvent: PointerEvent) => {
+            latest = Math.round(Math.min(maxH, Math.max(260, startH + (startY - moveEvent.clientY))));
+            setDrawerHeight(latest);
+        };
+        const onUp = () => {
+            window.removeEventListener("pointermove", onMove, true);
+            window.removeEventListener("pointerup", onUp, true);
+            window.removeEventListener("pointercancel", onUp, true);
+            try {
+                window.localStorage.setItem("canvas:assets-drawer-height", String(latest));
+            } catch {}
+        };
+        window.addEventListener("pointermove", onMove, true);
+        window.addEventListener("pointerup", onUp, true);
+        window.addEventListener("pointercancel", onUp, true);
+    };
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
     const personalAssetCount = useAssetStore((state) => state.assets.length);
     const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
@@ -140,18 +175,24 @@ export function CanvasZoomControls({
                 <div ref={drawerRootRef} className="relative">
                     {assetsOpen ? (
                         <div
+                            ref={drawerPanelRef}
                             className="absolute bottom-14 left-0 z-[70] flex h-[min(58dvh,470px)] w-[min(304px,calc(100vw-32px))] flex-col rounded-2xl border p-3.5 shadow-2xl backdrop-blur-xl"
                             style={{
+                                ...(drawerHeight ? { height: `${drawerHeight}px` } : {}),
                                 background: `color-mix(in srgb, ${theme.toolbar.panel} 95%, transparent)`,
                                 borderColor: theme.toolbar.border,
                                 color: theme.node.text,
                             }}
                         >
                             {/* Top grab handle + collapse chevron */}
-                            <div className="relative mb-2.5 flex h-7 shrink-0 items-center justify-center">
-                                <span aria-hidden className="h-1 w-9 rounded-full opacity-25" style={{ background: theme.node.text }} />
+                            <div
+                                className="group/grab relative mb-2.5 flex h-7 shrink-0 cursor-ns-resize touch-none select-none items-center justify-center"
+                                onPointerDown={handleDrawerResizeStart}
+                            >
+                                <span aria-hidden className="h-1 w-10 rounded-full opacity-30 transition-opacity group-hover/grab:opacity-65" style={{ background: theme.node.text }} />
                                 <button
                                     type="button"
+                                    onPointerDown={(e) => e.stopPropagation()}
                                     onClick={() => setAssetsOpen(false)}
                                     aria-label={t("common.close")}
                                     className="absolute right-0 top-1/2 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-full transition hover:bg-[var(--surface-card-hover)]"
@@ -197,7 +238,7 @@ export function CanvasZoomControls({
                                                 className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
                                             />
                                         </label>
-                                        <div className="thin-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
+                                        <div className="thin-scrollbar flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
                                             {canvasImages
                                                 .filter((node) => !canvasKeyword.trim() || (node.title || "").toLowerCase().includes(canvasKeyword.trim().toLowerCase()))
                                                 .map((node, index) => {
@@ -206,8 +247,8 @@ export function CanvasZoomControls({
                                                         <button
                                                             key={node.id}
                                                             type="button"
-                                                            className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-[var(--surface-card-hover)]"
-                                                            style={{ background: theme.node.fill }}
+                                                            className="flex w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2.5 text-left transition hover:bg-[var(--surface-card-hover)]"
+                                                            style={{ background: theme.node.fill, borderColor: theme.toolbar.border }}
                                                             onClick={() => {
                                                                 setAssetsOpen(false);
                                                                 onFocusImage(node.id);

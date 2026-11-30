@@ -97,7 +97,7 @@ export const CanvasAssetsTab = memo(function CanvasAssetsTab({ onInsert, theme }
                 <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => void handleFiles(e.target.files)} />
             </div>
 
-            <div className="thin-scrollbar min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+            <div className="thin-scrollbar flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
                 {filtered.length ? (
                     filtered.map((asset) => (
                         <div
@@ -107,8 +107,8 @@ export const CanvasAssetsTab = memo(function CanvasAssetsTab({ onInsert, theme }
                                 e.dataTransfer.setData("application/x-intx-asset", JSON.stringify(buildInsertPayload(asset)));
                                 e.dataTransfer.effectAllowed = "copy";
                             }}
-                            className="group flex cursor-grab items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-[var(--surface-card-hover)] active:cursor-grabbing"
-                            style={{ background: theme.node.fill }}
+                            className="group flex shrink-0 cursor-grab items-center gap-2.5 rounded-xl border px-2.5 py-2.5 transition hover:bg-[var(--surface-card-hover)] active:cursor-grabbing"
+                            style={{ background: theme.node.fill, borderColor: theme.toolbar.border }}
                         >
                             <AssetThumb asset={asset} theme={theme} />
                             <span className="min-w-0 flex-1 truncate text-xs font-semibold" style={{ color: theme.node.text }} title={asset.title}>

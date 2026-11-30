@@ -277,9 +277,9 @@ function InfiniteCanvasPage() {
     const [backgroundMode, setBackgroundMode] = useState<CanvasBackgroundMode>("dots");
     const [gridSpotlight, setGridSpotlight] = useState<boolean>(() => {
         try {
-            return window.localStorage.getItem("canvas:grid-spotlight") !== "0";
+            return window.localStorage.getItem("canvas:grid-spotlight") === "1";
         } catch {
-            return true;
+            return false;
         }
     });
     const [showImageInfo, setShowImageInfo] = useState(false);
