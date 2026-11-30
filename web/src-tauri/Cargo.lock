@@ -1651,7 +1651,7 @@ dependencies = [
 
 [[package]]
 name = "intx"
-version = "0.2.4-beta.17"
+version = "0.2.4"
 dependencies = [
  "keyring",
  "serde",
