@@ -2461,8 +2461,11 @@ function InfiniteCanvasPage() {
                                 from={from}
                                 to={to}
                                 active={selectedConnectionId === connection.id || relatedHighlight.connectionIds.has(connection.id)}
+                                scale={viewport.k}
+                                screenToCanvas={screenToCanvas}
                                 onReconnectStart={(event, endpoint) => { if (event.button !== 0) return; reconnectingConnectionIdRef.current = connection.id; setReconnectingConnectionId(connection.id); handleConnectStart(event, endpoint === "end" ? connection.fromNodeId : connection.toNodeId, endpoint === "end" ? "source" : "target"); }}
                                 onSelect={() => { setSelectedConnectionId(connection.id); setSelectedNodeIds(new Set()); setContextMenu(null); }}
+                                onDelete={referencePickerNodeId ? undefined : () => deleteConnection(connection.id)}
                                 onContextMenu={(event) => {
                                     if (referencePickerNodeId) return;
                                     setSelectedConnectionId(connection.id);
