@@ -62,23 +62,32 @@ export function snapshotCurrentNodeVersion(node: CanvasNodeData, id: string, lab
     const { seed, workflowParams } = extractWorkflowParamSnapshot(meta.workflowValues, meta.model);
     const primaryImage = meta.images?.find((img) => img.id === meta.primaryImageId) || meta.images?.find((img) => Boolean(img.content));
     const primaryText = meta.texts?.find((txt) => txt.id === meta.primaryTextId) || meta.texts?.find((txt) => Boolean(txt.content));
+    const storageKey = meta.storageKey ?? primaryImage?.storageKey;
+    const naturalWidth = meta.naturalWidth ?? primaryImage?.naturalWidth;
+    const naturalHeight = meta.naturalHeight ?? primaryImage?.naturalHeight;
+    const bytes = meta.bytes ?? primaryImage?.bytes;
+    const mimeType = meta.mimeType ?? primaryImage?.mimeType;
+    const cleanImage = (img: NonNullable<CanvasNodeMetadata["images"]>[number]) =>
+        Object.fromEntries(Object.entries(img).filter(([, v]) => v !== undefined)) as NonNullable<CanvasNodeMetadata["images"]>[number];
+    const cleanText = (txt: NonNullable<CanvasNodeMetadata["texts"]>[number]) =>
+        Object.fromEntries(Object.entries(txt).filter(([, v]) => v !== undefined)) as NonNullable<CanvasNodeMetadata["texts"]>[number];
     return {
         id,
         label,
         createdAt: new Date().toISOString(),
         content: meta.content || primaryImage?.content || primaryText?.content || "",
-        storageKey: meta.storageKey ?? primaryImage?.storageKey,
-        naturalWidth: meta.naturalWidth ?? primaryImage?.naturalWidth,
-        naturalHeight: meta.naturalHeight ?? primaryImage?.naturalHeight,
-        bytes: meta.bytes ?? primaryImage?.bytes,
-        mimeType: meta.mimeType ?? primaryImage?.mimeType,
-        durationMs: meta.durationMs,
-        ...(meta.images?.length ? { images: meta.images.map((img) => ({ ...img })), primaryImageId: meta.primaryImageId } : {}),
-        ...(meta.texts?.length ? { texts: meta.texts.map((txt) => ({ ...txt })), primaryTextId: meta.primaryTextId } : {}),
-        prompt: meta.prompt,
-        inputPrompt: meta.inputPrompt,
-        model: meta.model,
-        size: meta.size,
+        ...(storageKey !== undefined ? { storageKey } : {}),
+        ...(naturalWidth !== undefined ? { naturalWidth } : {}),
+        ...(naturalHeight !== undefined ? { naturalHeight } : {}),
+        ...(bytes !== undefined ? { bytes } : {}),
+        ...(mimeType !== undefined ? { mimeType } : {}),
+        ...(meta.durationMs !== undefined ? { durationMs: meta.durationMs } : {}),
+        ...(meta.images?.length ? { images: meta.images.map(cleanImage), ...(meta.primaryImageId !== undefined ? { primaryImageId: meta.primaryImageId } : {}) } : {}),
+        ...(meta.texts?.length ? { texts: meta.texts.map(cleanText), ...(meta.primaryTextId !== undefined ? { primaryTextId: meta.primaryTextId } : {}) } : {}),
+        ...(meta.prompt !== undefined ? { prompt: meta.prompt } : {}),
+        ...(meta.inputPrompt !== undefined ? { inputPrompt: meta.inputPrompt } : {}),
+        ...(meta.model !== undefined ? { model: meta.model } : {}),
+        ...(meta.size !== undefined ? { size: meta.size } : {}),
         ...(seed !== undefined ? { seed } : {}),
         ...(workflowParams ? { workflowParams } : {}),
     };

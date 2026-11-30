@@ -90,7 +90,8 @@ function jsonCopy(v: unknown, ancestors = new Set<object>(), path: string[] = []
     const assetMetadata = path.length === 3 && path[0] === 'assets' && path[2] === 'metadata';
     const nodeMetadata = path.length === 5 && path[0] === 'projects' && path[2] === 'nodes' && path[4] === 'metadata';
     const unknownPayload = path.includes('metadata') || path.includes('detail');
-    const typedResult = path.length === 7 && path[0] === 'projects' && path[2] === 'nodes' && path[4] === 'metadata' && ['texts', 'images'].includes(path[5]);
+    const typedResult = (path.length === 7 && path[0] === 'projects' && path[2] === 'nodes' && path[4] === 'metadata' && ['texts', 'images', 'versions'].includes(path[5]))
+      || (path.length === 9 && path[0] === 'projects' && path[2] === 'nodes' && path[4] === 'metadata' && path[5] === 'versions' && ['texts', 'images'].includes(path[7]));
     if (unknownPayload && !assetMetadata && !nodeMetadata && !typedResult && Object.values(descriptors).some((d) => d.value === undefined)) throw new Error('non-json');
     copy = Object.fromEntries(Object.entries(descriptors).filter(([, d]) => d.value !== undefined)
       .map(([k, d]) => [k, jsonCopy(d.value, ancestors, [...path, k])]));

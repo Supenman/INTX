@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { projectSnapshotCodec } from "@/infrastructure/storage/snapshot-storage";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import {
     appendGeneratedNodeVersion,
@@ -127,5 +128,31 @@ describe("domain/node/node-versions", () => {
         expect(kept.metadata?.activeVersionId).toBeUndefined();
         expect(kept.metadata?.content).toBe("blob:v1");
         expect(kept.metadata?.storageKey).toBe("image:k1");
+    });
+
+    it("produces snapshot-codec-valid metadata with no illegal nested undefined fields", () => {
+        const sparseNode: CanvasNodeData = {
+            id: "node-sparse",
+            type: CanvasNodeType.Image,
+            title: "Sparse",
+            position: { x: 0, y: 0 },
+            width: 300,
+            height: 400,
+            metadata: {
+                content: "blob:v1",
+                status: "success",
+                images: [{ id: "img-1", status: "success", content: "blob:v1", naturalWidth: 512, naturalHeight: 512, bytes: 100, mimeType: "image/png", errorDetails: undefined }],
+            },
+        };
+        const archived = archiveNodeBeforeRegenerate(sparseNode, "ver-1");
+        const withTwo = appendGeneratedNodeVersion(
+            { ...sparseNode, metadata: { ...sparseNode.metadata, versions: archived.versions, activeVersionId: archived.activeVersionId, content: "blob:v2" } },
+            "ver-2",
+        );
+        const encoded = projectSnapshotCodec.copy({
+            projects: [{ id: "p1", title: "Demo", nodes: [withTwo], connections: [], chatSessions: [], activeChatId: null, backgroundMode: "dots", showImageInfo: false, viewport: { x: 0, y: 0, k: 1 }, createdAt: "2026-01-01", updatedAt: "2026-01-01" }],
+            deletedProjects: [],
+        });
+        expect(encoded.ok).toBe(true);
     });
 });
