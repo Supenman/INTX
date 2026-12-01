@@ -220,4 +220,31 @@ describe("domain/comfyui", () => {
             }),
         ).toThrow(/参考图/);
     });
+
+    it("traces prompt through SamplerCustomAdvanced -> CFGGuider -> Switch/Rewriter subgraph into Text (user_prompt) and parses colon subgraph IDs", () => {
+        const subgraphWorkflow: ComfyPromptGraph = {
+            "12:1": { class_type: "PrimitiveStringMultiline", inputs: { value: "default plush fox prompt" }, _meta: { title: "Text (user_prompt)" } },
+            "12:2": { class_type: "QwenCoRewriter", inputs: { user_prompt: ["12:1", 0], system_prompt: "rewrite carefully" }, _meta: { title: "Co-Rewriter" } },
+            "12:3": { class_type: "SwitchAny", inputs: { condition: true, on_true: ["12:2", 0], on_false: ["12:1", 0] }, _meta: { title: "enable_rf switch" } },
+            "12:4": { class_type: "CLIPTextEncode", inputs: { text: ["12:3", 0], clip: ["12:9", 0] } },
+            "12:5": { class_type: "ConditioningZeroOut", inputs: { conditioning: ["12:4", 0] } },
+            "12:6": { class_type: "CFGGuider", inputs: { positive: ["12:4", 0], negative: ["12:5", 0] } },
+            "12:7": { class_type: "SamplerCustomAdvanced", inputs: { guider: ["12:6", 0], noise_seed: 47 } },
+            "10": { class_type: "SaveImage", inputs: { images: ["12:7", 0], filename_prefix: "minimax_h3" } },
+        };
+
+        const inspected = inspectComfyWorkflow(subgraphWorkflow);
+        const promptBinding = inspected.contract.bindings?.find((b) => b.key === "prompt");
+        expect(promptBinding?.nodeId).toBe("12:1");
+        expect(promptBinding?.inputKey).toBe("value");
+
+        const compiled = compileComfyPromptGraph(inspected.contract, {
+            prompt: "雨夜城市天台上的兜帽男子",
+            values: { [makeNodeParamKey("12:3", "condition")]: false },
+            randomSeed: () => 777777,
+        });
+        expect(compiled["12:1"].inputs.value).toBe("雨夜城市天台上的兜帽男子");
+        expect(compiled["12:3"].inputs.condition).toBe(false);
+        expect(compiled["12:7"].inputs.noise_seed).toBe(777777);
+    });
 });
