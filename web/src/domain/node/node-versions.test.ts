@@ -9,6 +9,7 @@ import {
     extractNodeVersionAsNewNode,
     getNodeVersionsInfo,
     keepOnlyNodeVersion,
+    restoreNodeVersionOnFailure,
     stepNodeVersion,
     switchNodeVersion,
 } from "./node-versions";
@@ -154,5 +155,27 @@ describe("domain/node/node-versions", () => {
             deletedProjects: [],
         });
         expect(encoded.ok).toBe(true);
+    });
+
+    it("restores archived v1 content when v2 generation fails so the node never goes blank", () => {
+        const node = makeImageNode();
+        const archived = archiveNodeBeforeRegenerate(node, "ver-1");
+        const failedNode: CanvasNodeData = {
+            ...node,
+            metadata: {
+                ...node.metadata,
+                versions: archived.versions,
+                activeVersionId: archived.activeVersionId,
+                content: undefined,
+                storageKey: undefined,
+                status: "error",
+                errorDetails: "CUDA out of memory",
+            },
+        };
+        const restored = restoreNodeVersionOnFailure(failedNode);
+        expect(restored.metadata?.status).toBe("success");
+        expect(restored.metadata?.content).toBe("blob:v1");
+        expect(restored.metadata?.storageKey).toBe("image:k1");
+        expect(restored.metadata?.versions).toBeUndefined();
     });
 });

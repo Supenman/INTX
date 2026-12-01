@@ -13,7 +13,7 @@ import { fitNodeSize, nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { buildNodeGenerationContext, buildNodeResponseMessages, hydrateNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
 import { CanvasNodePromptPanel, type CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
-import { appendGeneratedNodeVersion, archiveNodeBeforeRegenerate } from "@/domain/node/node-versions";
+import { appendGeneratedNodeVersion, archiveNodeBeforeRegenerate, restoreNodeVersionOnFailure } from "@/domain/node/node-versions";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { missingWorkflowFields, placeCanvasSubgraph, readCanvasWorkflow, selectWorkflow, type CanvasSubgraph } from "@/lib/canvas/canvas-workflow";
 import { applyNodeConfigPatch, audioMetadata, buildAudioGenerationMetadata, buildImageGenerationMetadata, createCanvasNode, imageMetadata, videoMetadata } from "@/lib/canvas/canvas-node-factory";
@@ -361,6 +361,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                     }
                     setNodes((prev) => prev.map((node) => {
                         if (node.id !== rootId) return node;
+                        if (!hasSuccess && node.metadata?.versions?.length) return restoreNodeVersionOnFailure(node);
                         const updated: CanvasNodeData = { ...node, metadata: { ...node.metadata, status: hasSuccess ? NODE_STATUS_SUCCESS : NODE_STATUS_ERROR, errorDetails: hasSuccess ? undefined : firstError || t("canvas.projectPage.allFailed"), retryBlocked: hasSuccess ? undefined : hasConfirm || undefined } };
                         return hasSuccess ? appendGeneratedNodeVersion(updated, nanoid()) : updated;
                     }));
@@ -554,23 +555,12 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                 if (isGenerationCanceled(error)) return;
                 const errorDetails = error instanceof Error ? error.message : t("canvas.projectPage.generationFailed");
                 message.error(errorDetails);
-                setNodes((prev) =>
-                    prev.map((node) =>
-                        pendingChildIds.includes(node.id)
-                            ? {
-                                  ...node,
-                                  metadata: {
-                                      ...node.metadata,
-                                      status: NODE_STATUS_ERROR,
-                                      errorDetails,
-                                      retryBlocked: retryBlockedByError(error) || undefined,
-                                      ...(error instanceof ComfyImageTaskFailed ? { imageTaskId: undefined } : {}),
-                                      ...(isVideoTaskFailed(error) && node.type === CanvasNodeType.Video ? { videoTaskId: undefined } : {}),
-                                  },
-                              }
-                            : node,
-                    ),
-                );
+                setNodes((prev) => prev.map((node) => pendingChildIds.includes(node.id)
+                    ? (node.metadata?.versions?.length ? restoreNodeVersionOnFailure(node) : {
+                          ...node,
+                          metadata: { ...node.metadata, status: NODE_STATUS_ERROR, errorDetails, retryBlocked: retryBlockedByError(error) || undefined, ...(error instanceof ComfyImageTaskFailed ? { imageTaskId: undefined } : {}), ...(isVideoTaskFailed(error) && node.type === CanvasNodeType.Video ? { videoTaskId: undefined } : {}) },
+                      })
+                    : node));
             } finally {
                 finishGenerationRequest(nodeId, runController);
                 setRunningNodeId((current) => current === nodeId ? null : current);
@@ -638,8 +628,9 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
             }
             const retryImages = retryReferenceImages || [];
 
+            const retryArchive = !imageId ? archiveNodeBeforeRegenerate(node, nanoid()) : null;
             setRunningNodeId(node.id);
-            setNodes((prev) => prev.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_LOADING, errorDetails: undefined, images: item.metadata?.images?.map((image) => (image.id === imageId ? { ...image, status: NODE_STATUS_LOADING, errorDetails: undefined } : image)) } } : item)));
+            setNodes((prev) => prev.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, ...(retryArchive?.versions.length ? { versions: retryArchive.versions, activeVersionId: retryArchive.activeVersionId } : {}), status: NODE_STATUS_LOADING, errorDetails: undefined, images: item.metadata?.images?.map((image) => (image.id === imageId ? { ...image, status: NODE_STATUS_LOADING, errorDetails: undefined } : image)) } } : item)));
             const controller = startGenerationRequest(node.id, sourceNode.id, node.id);
 
             try {
@@ -655,7 +646,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                         },
                         { signal: controller.signal },
                     );
-                    setNodes((prev) => prev.map((item) => (item.id === node.id ? { ...item, type: CanvasNodeType.Text, metadata: { ...item.metadata, content: answer || streamed, prompt, status: NODE_STATUS_SUCCESS } } : item)));
+                    setNodes((prev) => prev.map((item) => (item.id === node.id ? appendGeneratedNodeVersion({ ...item, type: CanvasNodeType.Text, metadata: { ...item.metadata, content: answer || streamed, prompt, status: NODE_STATUS_SUCCESS } }, nanoid()) : item)));
                     return;
                 }
                 if (node.type === CanvasNodeType.Video) {
@@ -671,7 +662,7 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                 }
                 if (node.type === CanvasNodeType.Audio) {
                     const audio = await storeGeneratedAudio(await requestAudioGeneration(generationConfig, prompt, { signal: controller.signal }), generationConfig.audioFormat);
-                    setNodes((prev) => prev.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, ...audioMetadata(audio), prompt, ...buildAudioGenerationMetadata(generationConfig) } } : item)));
+                    setNodes((prev) => prev.map((item) => (item.id === node.id ? appendGeneratedNodeVersion({ ...item, metadata: { ...item.metadata, ...audioMetadata(audio), prompt, ...buildAudioGenerationMetadata(generationConfig) } }, nanoid()) : item)));
                     return;
                 }
 
@@ -705,19 +696,12 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                         const makePrimary = !imageId || !item.metadata?.content;
                         const edge = imageId ? Math.max(item.width, item.height) : 0;
                         const imageSize = imageId && item.metadata?.freeResize ? { width: item.width, height: item.height } : imageId ? fitNodeSize(uploadedImage.width, uploadedImage.height, edge, edge) : fitNodeSize(uploadedImage.width, uploadedImage.height, imageConfig.width, imageConfig.height);
-                        return {
-                            ...item,
-                            type: CanvasNodeType.Image,
+                        const nextItem: CanvasNodeData = {
+                            ...item, type: CanvasNodeType.Image,
                             ...(makePrimary ? { width: imageSize.width, height: imageSize.height, ...(imageId ? { position: { x: item.position.x + item.width / 2 - imageSize.width / 2, y: item.position.y + item.height / 2 - imageSize.height / 2 } } : {}) } : {}),
-                            metadata: {
-                                ...item.metadata,
-                                ...(makePrimary ? imageMetadata(uploadedImage) : { status: NODE_STATUS_SUCCESS }),
-                                images: item.metadata?.images?.map((current) => (current.id === retryImage.id ? retryImage : current)),
-                                primaryImageId: makePrimary ? retryImage.id : item.metadata?.primaryImageId,
-                                prompt,
-                                ...generationMetadata,
-                            },
+                            metadata: { ...item.metadata, ...(makePrimary ? imageMetadata(uploadedImage) : { status: NODE_STATUS_SUCCESS }), images: item.metadata?.images?.map((current) => (current.id === retryImage.id ? retryImage : current)), primaryImageId: makePrimary ? retryImage.id : item.metadata?.primaryImageId, prompt, ...generationMetadata },
                         };
+                        return !imageId ? appendGeneratedNodeVersion(nextItem, nanoid()) : nextItem;
                     }),
                 );
             } catch (error) {

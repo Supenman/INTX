@@ -7,7 +7,7 @@ import { isBrokenVideoContent } from "@/lib/media-blob";
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
 import type { CanvasImageAngleParams } from "@/components/canvas/canvas-node-angle-dialog";
 import type { ReferenceImage } from "@/types/image";
-import { CanvasNodeType, type CanvasAssistantSession, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
+import { CanvasNodeType, type CanvasAssistantSession, type CanvasNodeData, type CanvasNodeMetadata, type CanvasNodeVersion } from "@/types/canvas";
 
 export function imageExtension(dataUrl: string) {
     return dataUrl.match(/^data:image[/]([^;]+)/)?.[1] || dataUrl.match(/image[/]([^;]+)/)?.[1] || "png";
@@ -42,13 +42,46 @@ export async function resolveMetadataReferences(metadata: CanvasNodeMetadata) {
     return references.every(Boolean) ? (references as ReferenceImage[]) : null;
 }
 
+async function hydrateNodeVersions(nodeType: CanvasNodeData["type"], versions: CanvasNodeVersion[] | undefined): Promise<CanvasNodeVersion[] | undefined> {
+    if (!versions?.length) return versions;
+    return Promise.all(
+        versions.map(async (ver) => {
+            if (nodeType === CanvasNodeType.Video || nodeType === CanvasNodeType.Audio) {
+                if (!ver.storageKey) return ver;
+                return { ...ver, content: await resolveMediaUrl(ver.storageKey, ver.content) };
+            }
+            if (nodeType !== CanvasNodeType.Image) return ver;
+            const images = ver.images
+                ? await Promise.all(
+                      ver.images.map(async (img) => {
+                          if (!img.storageKey) return img;
+                          void ensureImagePreview(img.storageKey);
+                          return { ...img, content: await resolveImageUrl(img.storageKey, img.content) };
+                      }),
+                  )
+                : undefined;
+            if (ver.storageKey) {
+                void ensureImagePreview(ver.storageKey);
+                return { ...ver, content: await resolveImageUrl(ver.storageKey, ver.content), ...(images ? { images } : {}) };
+            }
+            return images ? { ...ver, images } : ver;
+        }),
+    );
+}
+
 export async function hydrateCanvasImages(nodes: CanvasNodeData[]) {
     return Promise.all(
         nodes.map(async (node) => {
             const metadata = node.metadata;
             const content = metadata?.content;
-            if ((node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio) && metadata?.storageKey) return { ...node, metadata: { ...metadata, content: await resolveMediaUrl(metadata.storageKey, content) } };
-            if (node.type !== CanvasNodeType.Image || !metadata || !content) return node;
+            const versions = await hydrateNodeVersions(node.type, metadata?.versions);
+            const versionsPatch = versions ? { versions } : {};
+            if ((node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio) && metadata?.storageKey) {
+                return { ...node, metadata: { ...metadata, ...versionsPatch, content: await resolveMediaUrl(metadata.storageKey, content) } };
+            }
+            if (node.type !== CanvasNodeType.Image || !metadata || !content) {
+                return versions && metadata ? { ...node, metadata: { ...metadata, ...versionsPatch } } : node;
+            }
             const images = await Promise.all(
                 (metadata.images || []).map(async (image) => {
                     if (!image.content) return image;
@@ -58,10 +91,10 @@ export async function hydrateCanvasImages(nodes: CanvasNodeData[]) {
             );
             if (metadata.storageKey) {
                 void ensureImagePreview(metadata.storageKey);
-                return { ...node, metadata: { ...metadata, content: await resolveImageUrl(metadata.storageKey, content), images } };
+                return { ...node, metadata: { ...metadata, ...versionsPatch, content: await resolveImageUrl(metadata.storageKey, content), images } };
             }
-            if (!content.startsWith("data:image/")) return node;
-            return { ...node, metadata: { ...metadata, ...imageMetadata(await uploadImage(content)) } };
+            if (!content.startsWith("data:image/")) return versions ? { ...node, metadata: { ...metadata, ...versionsPatch, images } } : node;
+            return { ...node, metadata: { ...metadata, ...versionsPatch, ...imageMetadata(await uploadImage(content)) } };
         }),
     );
 }

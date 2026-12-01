@@ -255,5 +255,12 @@ describe("domain/comfyui", () => {
         };
         const healed = compileComfyPromptGraph(staleContract, { prompt: "自动自愈的中文提示词" });
         expect(healed["12:1"].inputs.value).toBe("自动自愈的中文提示词");
+
+        // 即使节点 values 里残留了之前手改的 node:12:1:value，也不能反盖主提示词框的新输入
+        const protectedGraph = compileComfyPromptGraph(staleContract, {
+            prompt: "全新的主提示词",
+            values: { [makeNodeParamKey("12:1", "value")]: "上次手填的旧提示词" },
+        });
+        expect(protectedGraph["12:1"].inputs.value).toBe("全新的主提示词");
     });
 });

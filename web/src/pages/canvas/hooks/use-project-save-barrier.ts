@@ -88,5 +88,5 @@ export function useProjectSaveBarrier(projectId: string, ready: boolean, patch: 
             if (useCanvasStore.getState().hydrated) void useCanvasStore.getState().flush().catch(() => {});
         };
     }, [handOff]);
-    return { error, retry: () => leave(true), stay: () => { setError(null); if (blocker.state === "blocked") blocker.reset(); } };
+    return { error, retry: () => leave(true), stay: () => { setError(null); if (blocker.state === "blocked") blocker.reset(); }, discardAndLeave: () => { setError(null); if (blocker.state === "blocked") blocker.proceed(); } };
 }

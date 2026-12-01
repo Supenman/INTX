@@ -1993,7 +1993,7 @@ function InfiniteCanvasPage() {
     return (
         <main className="flex h-full min-h-0 overflow-clip" style={{ background: theme.canvas.background, color: theme.node.text }}>
             <section className="@container relative flex min-w-0 flex-1 flex-col overflow-clip">
-                <Modal destroyOnHidden open={Boolean(saveBarrier.error)} title={t("storage.leaveFailed")} onCancel={saveBarrier.stay} footer={<><Button onClick={saveBarrier.stay}>{t("storage.stay")}</Button><Button onClick={() => void saveBarrier.retry()}>{t("storage.retrySave")}</Button></>}>
+                <Modal destroyOnHidden open={Boolean(saveBarrier.error)} title={t("storage.leaveFailed")} onCancel={saveBarrier.stay} footer={<><Button danger onClick={saveBarrier.discardAndLeave}>{t("storage.discardAndLeave")}</Button><Button onClick={saveBarrier.stay}>{t("storage.stay")}</Button><Button type="primary" onClick={() => void saveBarrier.retry()}>{t("storage.retrySave")}</Button></>}>
                     <p>{saveBarrier.error}</p>
                 </Modal>
                 {focusMode ? <CanvasFocusModeBar scale={viewport.k} onZoomIn={() => setZoomScale(Math.min(5, viewportRef.current.k * 1.15))} onZoomOut={() => setZoomScale(Math.max(0.05, viewportRef.current.k / 1.15))} onFitAll={fitCanvasViewport} onExit={() => setFocusMode(false)} /> : <CanvasTopBar

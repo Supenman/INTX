@@ -23,7 +23,7 @@ export default {
         exportDiagnostics: "Export diagnostics",
         nodeTitle: "Node render error",
     },
-    storage: { loading: "Loading local data", saving: "Saving locally", unsaved: "Unsaved changes", saved: "Saved", failed: "Local save failed", retrySave: "Retry local save", reload: "Reload", stay: "Stay in this project", leaveFailed: "Save failed; leaving was blocked and the draft remains here" },
+    storage: { loading: "Loading local data", saving: "Saving locally", unsaved: "Unsaved changes", saved: "Saved", failed: "Local save failed", retrySave: "Retry local save", reload: "Reload", stay: "Stay in this project", discardAndLeave: "Discard & leave", leaveFailed: "Save failed; leaving was blocked and the draft remains here" },
     common: {
         cancel: "Cancel",
         save: "Save",

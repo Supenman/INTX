@@ -266,3 +266,20 @@ export function extractNodeVersionAsNewNode(
         metadata: baseMeta,
     };
 }
+
+/**
+ * 原地重生成失败时：若节点内有归档的上一版且顶层媒体已被清空，
+ * 立即将画面恢复回上一版（避免好图变空白报错框且无入口切回）。
+ */
+export function restoreNodeVersionOnFailure(node: CanvasNodeData): CanvasNodeData {
+    const versions = node.metadata?.versions;
+    if (!versions || versions.length === 0) return node;
+    const active = versions.find((item) => item.id === node.metadata?.activeVersionId) || versions[versions.length - 1];
+    if (!active) return node;
+    const nextVersions = versions.length === 1 ? undefined : versions;
+    const nextActiveId = versions.length === 1 ? undefined : active.id;
+    return {
+        ...node,
+        metadata: applyVersionToMetadata(node.metadata, active, nextVersions, nextActiveId),
+    };
+}

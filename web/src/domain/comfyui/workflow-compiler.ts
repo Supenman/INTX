@@ -61,6 +61,7 @@ export function compileComfyPromptGraph(
     let seedInjected = false;
     let promptInjected = false;
     const handledValueKeys = new Set<string>();
+    const promptWrittenSlots = new Set<string>();
 
     for (const binding of bindings) {
         if (binding.enabled === false) continue;
@@ -71,6 +72,7 @@ export function compileComfyPromptGraph(
         if (binding.key === "prompt" && typeof input.prompt === "string" && input.prompt.trim().length > 0) {
             targetNode.inputs[binding.inputKey] = input.prompt;
             promptInjected = true;
+            promptWrittenSlots.add(`${binding.nodeId}::${binding.inputKey}`);
             continue;
         }
         if (binding.key === "negative" && typeof input.negative === "string") {
@@ -119,6 +121,7 @@ export function compileComfyPromptGraph(
         const recovered = reinspected.contract.bindings?.find((b) => b.key === "prompt" && b.enabled !== false);
         if (recovered && graph[recovered.nodeId]) {
             graph[recovered.nodeId].inputs[recovered.inputKey] = input.prompt;
+            promptWrittenSlots.add(`${recovered.nodeId}::${recovered.inputKey}`);
         }
     }
 
@@ -126,7 +129,7 @@ export function compileComfyPromptGraph(
     for (const [key, override] of Object.entries(values)) {
         if (handledValueKeys.has(key) || override === undefined || override === "") continue;
         const parsed = parseNodeParamKey(key);
-        if (!parsed) continue;
+        if (!parsed || promptWrittenSlots.has(`${parsed.nodeId}::${parsed.inputKey}`)) continue;
         const targetNode = graph[parsed.nodeId];
         if (!targetNode || !(parsed.inputKey in targetNode.inputs)) continue;
         if (/seed/i.test(parsed.inputKey)) {

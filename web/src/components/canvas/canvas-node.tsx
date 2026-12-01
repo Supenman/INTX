@@ -141,7 +141,9 @@ export const CanvasNode = React.memo(function CanvasNode({
     const TitleIcon = nodeTitleIcons[data.type];
     const hasTitleIcon = Boolean(TitleIcon || definition?.icon);
     const expandedTitle = data.type !== CanvasNodeType.Image && (isActive || hovered || isEditingTitle);
-    const titleHeaderWidth = expandedTitle ? Math.max(160, Math.min(320, data.width * scale)) : Math.min(240, Math.max(112, data.width * scale));
+    const hasInlineVersions = (data.metadata?.versions?.length ?? 0) > 1;
+    const rawTitleWidth = expandedTitle ? Math.max(160, Math.min(320, data.width * scale)) : Math.min(240, Math.max(112, data.width * scale));
+    const titleHeaderWidth = hasInlineVersions ? Math.max(68, rawTitleWidth - 84) : rawTitleWidth;
     const imageBorderColor = isActive ? theme.node.activeStroke : isRelated ? theme.node.muted : "transparent";
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const titleInputRef = useRef<HTMLInputElement>(null);
