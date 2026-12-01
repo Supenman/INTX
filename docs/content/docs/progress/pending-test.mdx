@@ -560,7 +560,7 @@ description: Implemented changes that still need manual verification
 
 ## In-app updater (pending signing setup + Windows desktop acceptance)
 
-- 前置：按 `UPDATE-MECHANISM-REFERENCE.md` 发布清单做完——仓库公开、生成签名密钥并填入 `updater.pubkey`、签名打包、发 GitHub Release 上传 `latest.json` 与 `.sig`。
+- 前置：按 `.github/workflows/release-desktop.yml` 自动发版流程完成——仓库公开、生成签名密钥并填入 `updater.pubkey`、签名打包、发 GitHub Release 上传 `latest.json` 与 `.sig`。
 - 未配置签名/未发布时：版本弹窗仍能看更新日志，「下载更新」按钮不出现（静默降级），应用照常用。
 - 装旧版 → 打开版本弹窗 → 检测到新版并显示「下载更新」→ 二次确认 → 下载有进度 → 安装成功 → 重启是新版。
 - 从 v0.2.2 保持内置 Agent 运行，分别走应用内更新和手动安装，确认新版安装器无需手动结束进程即可覆盖 `node.exe`。

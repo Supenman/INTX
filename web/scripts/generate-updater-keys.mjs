@@ -40,4 +40,4 @@ console.log("   $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = '<你设置的密码>'
 console.log("   pnpm tauri:build\n");
 console.log("3. 产物在 src-tauri/target/release/bundle/，含安装包与 .sig 文件。");
 console.log("   连同 latest.json 一起传到 GitHub Release v<版本号>；格式见");
-console.log("   UPDATE-MECHANISM-REFERENCE.md 的「发布清单」一节。");
+console.log("   .github/workflows/release-desktop.yml 中的密钥环境变量配置。");
