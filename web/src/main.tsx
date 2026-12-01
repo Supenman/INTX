@@ -5,6 +5,7 @@ import "streamdown/styles.css";
 import "./styles/globals.css";
 import { RouterProvider } from "react-router-dom";
 
+import { AppErrorBoundary } from "@/components/layout/app-error-boundary";
 import { AppProviders } from "@/components/layout/app-providers";
 import { installBuiltinTools } from "@/domain";
 import "@/i18n";
@@ -43,8 +44,10 @@ document.body.style.fontFamily = '"SF Pro Display","SF Pro Text","PingFang SC","
 
 createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
-        <AppProviders>
-            <RouterProvider router={router} />
-        </AppProviders>
+        <AppErrorBoundary>
+            <AppProviders>
+                <RouterProvider router={router} />
+            </AppProviders>
+        </AppErrorBoundary>
     </React.StrictMode>,
 );

@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 
+import { planAgentOps, type AgentPermissionMode } from "@/lib/canvas/agent-permissions";
 import type { CanvasAgentOp, CanvasAgentSnapshot } from "@/lib/canvas/canvas-agent-ops";
 import { getNodeSpec } from "@/lib/canvas/node-registry";
 import type { NativeAgentToolSchema } from "@/services/api/agent-chat";
@@ -9,6 +10,7 @@ import { buildCanvasDigest } from "./canvas-digest";
 export type CanvasBridge = {
     getSnapshot: () => CanvasAgentSnapshot | null;
     applyOps: (ops: CanvasAgentOp[]) => CanvasAgentSnapshot | null;
+    getPermission?: () => AgentPermissionMode;
 };
 
 export type ToolExecutionOutcome = {
@@ -478,7 +480,18 @@ export function executeNativeCanvasTool(
         }
         const mode: "text" | "image" | "video" | "audio" = target.type === CanvasNodeType.Video ? "video" : target.type === CanvasNodeType.Audio ? "audio" : target.type === CanvasNodeType.Text ? "text" : "image";
         const prompt = typeof args.prompt === "string" ? args.prompt : target.metadata?.prompt;
-        bridge.applyOps([{ type: "run_generation", nodeId, mode, prompt }]);
+        const op: CanvasAgentOp = { type: "run_generation", nodeId, mode, prompt };
+        const permission = bridge.getPermission?.() ?? "automatic";
+        const awaitingConfirmation = planAgentOps([op], permission).pending.length > 0;
+        bridge.applyOps([op]);
+        if (awaitingConfirmation) {
+            return {
+                ok: true,
+                mutated: true,
+                summary: `已请求对「${target.title}」发起生成（等待用户确认）`,
+                result: { started: false, awaitingConfirmation: true, nodeId, mode, note: "画布已弹出扣费确认框，请提示用户点击「确认执行」后才会真正开始生成，切勿说已生成完成。" },
+            };
+        }
         return { ok: true, mutated: true, summary: `已对「${target.title}」发起生成`, result: { started: true, nodeId, mode } };
     }
 

@@ -970,6 +970,7 @@ function InfiniteCanvasPage() {
         return map;
     }, [connections, nodeById]);
     const referenceConnectedNodeIds = useMemo(() => new Set([referencePickerNodeId, ...(referencePickerNodeId ? connectedNodesByNodeId.get(referencePickerNodeId)?.flatMap((node) => node.type === CanvasNodeType.Group ? [node.id, ...getGroupResourceNodes(node.id, nodes).map((child) => child.id)] : [node.id]) || [] : [])].filter((id): id is string => Boolean(id))), [connectedNodesByNodeId, nodes, referencePickerNodeId]);
+    const handleAgentPlanPending = useCallback((plan: AgentPlanVerdict, proceed: () => void) => setPendingAgentPlan({ plan, proceed }), []);
     const { applyAgentOps } = useAgentBridge({
         projectId,
         title: currentProject?.title,
@@ -989,7 +990,7 @@ function InfiniteCanvasPage() {
         setViewport,
         setContextMenu,
         agentPermission,
-        onAgentPlanPending: (plan, proceed) => setPendingAgentPlan({ plan, proceed }),
+        onAgentPlanPending: handleAgentPlanPending,
     });
 
     const { pluginHost, renderPluginPanel, buildNodeToolbarItems } = usePluginHost({

@@ -80,10 +80,11 @@ export function useAgentBridge(params: AgentBridgeParams) {
      */
     const commitAgentOps = useCallback(
         (safeOps: CanvasAgentOp[], origin?: CanvasAgentSnapshot) => {
-            const before = origin ?? currentSnapshot();
+            const current = currentSnapshot();
+            const before = origin ?? current;
             const generationOps = safeOps.filter((op): op is Extract<CanvasAgentOp, { type: "run_generation" }> => op.type === "run_generation" && Boolean(op.nodeId));
             const next = applyCanvasAgentOps(
-                before,
+                current,
                 safeOps.filter((op) => op.type !== "run_generation"),
             );
             nodesRef.current = next.nodes;

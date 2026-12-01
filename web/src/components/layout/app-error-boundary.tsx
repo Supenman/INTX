@@ -12,8 +12,8 @@ type AppBoundaryState = { error: Error | null };
 export class AppErrorBoundary extends Component<{ children: ReactNode }, AppBoundaryState> {
     state: AppBoundaryState = { error: null };
 
-    static getDerivedStateFromError(error: Error): AppBoundaryState {
-        return { error };
+    static getDerivedStateFromError(error: unknown): AppBoundaryState {
+        return { error: error instanceof Error ? error : new Error(String(error ?? "Unknown error")) };
     }
 
     componentDidCatch(error: Error, info: ErrorInfo) {

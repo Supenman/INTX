@@ -197,4 +197,24 @@ describe("native canvas agent harness", () => {
         expect(images[1].position.x).toBeGreaterThan(images[0].position.x);
         expect(images[1].position.y).toBe(images[0].position.y);
     });
+
+    it("marks trigger_generation as awaitingConfirmation under automatic permission and started under full", () => {
+        const state = createTestSnapshot();
+        let permission: "automatic" | "full" = "automatic";
+        const bridge: CanvasBridge = {
+            getSnapshot: () => state,
+            applyOps: () => state,
+            getPermission: () => permission,
+        };
+
+        const pending = executeNativeCanvasTool("trigger_generation", JSON.stringify({ nodeId: "img-1" }), bridge);
+        expect(pending.ok).toBe(true);
+        expect(pending.summary).toContain("等待用户确认");
+        expect(pending.result).toMatchObject({ started: false, awaitingConfirmation: true, nodeId: "img-1", mode: "image" });
+
+        permission = "full";
+        const immediate = executeNativeCanvasTool("trigger_generation", JSON.stringify({ nodeId: "img-1" }), bridge);
+        expect(immediate.ok).toBe(true);
+        expect(immediate.result).toMatchObject({ started: true, nodeId: "img-1", mode: "image" });
+    });
 });

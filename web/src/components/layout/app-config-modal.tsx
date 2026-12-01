@@ -568,9 +568,13 @@ export function AppConfigModal() {
     const isConfigOpen = useConfigStore((state) => state.isConfigOpen);
     const configTab = useConfigStore((state) => state.configTab);
     const setConfigDialogOpen = useConfigStore((state) => state.setConfigDialogOpen);
+    const prevPathnameRef = useRef(pathname);
 
     useEffect(() => {
-        setConfigDialogOpen(false);
+        if (prevPathnameRef.current !== pathname) {
+            prevPathnameRef.current = pathname;
+            setConfigDialogOpen(false);
+        }
     }, [pathname, setConfigDialogOpen]);
 
     return (
@@ -615,6 +619,10 @@ function withChannels(config: AiConfig, channels: ModelChannel[]): AiConfig {
 function pickDefaultModel(config: AiConfig, capability: ModelCapability, current: string) {
     const options = selectableModelsByCapability(config, capability);
     const normalized = normalizeModelOptionValue(current, config.channels);
+    const ready = useConfigStore.getState().isAiConfigReady;
+    if (options.includes(normalized) && ready(config, normalized)) return normalized;
+    const readyOption = options.find((option) => ready(config, option));
+    if (readyOption) return readyOption;
     return options.includes(normalized) ? normalized : options[0] || "";
 }
 
