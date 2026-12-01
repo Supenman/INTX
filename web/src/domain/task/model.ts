@@ -317,14 +317,45 @@ export function setProgress(task: Task, value: number | null): Result<Task, Task
   return ok({ ...task, upstreamProgress: value });
 }
 
+/** 对上游原始报错做基础脱敏，避免密钥、Token 或带凭据的链接被写入任务记录。 */
+export function redactErrorDetail(text: string, maxLen = 300): string {
+  return text
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, 'sk-[REDACTED]')
+    .replace(/([?&](?:api[_-]?key|(?:access|refresh)[_-]?token|token|ticket|secret|key|password)=)[^&\s"'<>}]+/gi, '$1[REDACTED]')
+    .replace(/("(?:authorization|api[_-]?key|(?:access|refresh)[_-]?token|token|ticket|secret|password)"\s*:\s*")(?:[^"\\]|\\.)*"/gi, '$1[REDACTED]"')
+    .trim()
+    .slice(0, maxLen);
+}
+
+/**
+ * 优先读取错误对象上的结构化 HTTP 状态码；其次仅匹配报错开头的 HTTP 状态前缀
+ * （例如 `HTTP 502: ...` / `403 Forbidden`），避免把响应体中的 `request-id=403` 误判为状态码。
+ */
+function extractHttpStatus(e: unknown, statusFromMessage: number | null): number | null {
+  if (e && typeof e === 'object' && 'status' in e) {
+    const status = (e as { status?: unknown }).status;
+    if (typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599) {
+      return status;
+    }
+  }
+  return statusFromMessage;
+}
+
 /** 把任意异常归一化成 TaskError。适配器抛什么都能收敛到可展示的结构。 */
 export function normalizeError(e: unknown, stage?: TaskPhase | null): TaskError {
   const raw = e instanceof Error ? e.message : String(e);
-  const classified = classifyErrorText(raw);
-  if (stage === 'submitting' && mayHaveLeftLocal(classified, raw)) {
+  const prefix = /^\s*(?:HTTP(?:\/\d(?:\.\d)?)?\s+|status[:=\s]+)?([1-5]\d\d)\b/i.exec(raw);
+  const statusFromMessage = prefix ? Number(prefix[1]) : null;
+  const httpStatus = extractHttpStatus(e, statusFromMessage);
+  const detail = redactErrorDetail(httpStatus !== null && httpStatus !== statusFromMessage ? 'HTTP ' + httpStatus + ': ' + raw : raw);
+  const classified = classifyErrorText(raw, httpStatus, detail);
+  if (stage === 'submitting' && mayHaveLeftLocal(classified, raw, httpStatus)) {
     return {
       code: 'submission_uncertain',
-      message: '可能已提交（没等到回复）。先去厂商后台确认有没有出图，直接重试可能扣两次钱',
+      message: detail
+        ? `可能已提交（没等到回复）。先去厂商后台确认有没有出图，直接重试可能扣两次钱（原始报错：${detail}）`
+        : '可能已提交（没等到回复）。先去厂商后台确认有没有出图，直接重试可能扣两次钱',
     };
   }
   return classified;
@@ -334,69 +365,57 @@ export function normalizeError(e: unknown, stage?: TaskPhase | null): TaskError 
  * 这些信号说明请求**根本没离开本机**：端口没开、域名解析不了、路由不可达。
  * 只有这几种情况下，提交阶段失败才是可以放心重试的。
  */
-const NEVER_LEFT_LOCAL = /econnrefused|econnreset|enotfound|eai_again|getaddrinfo|network is unreachable|dns/i;
+const NEVER_LEFT_LOCAL = /\b(?:econnrefused|enotfound|eai_again|getaddrinfo)\b|network is unreachable/i;
 
 /**
  * 提交阶段（`stage === 'submitting'`）的这个错误，有没有可能是「上游收到了、
  * 只是响应没回来」？
  *
  * 判断依据是**上游有没有明确表态过**：
- *  - 401/429/451 这类 4xx 是上游明确拒绝，它收到并处理了，不是不确定；
+ *  - 401/403/404/422/429/451 这类明确 4xx 是上游明确拒绝，它收到并处理了，不是不确定；
  *  - 超时、5xx（含 Cloudflare 524）、连接中途断开、未知异常，上游可能已经在跑；
  *  - 连接被拒/解析失败，请求没出去，安全。
  *  - `provider_result_pending` / `local_save_failed` 是**上游已经收单、钱已经花了**
- *    的最强表态。这两个若被降级成 `submission_uncertain`（「可能没收到」），
- *    语义就退化了：用户会以为「再试一次也许没事」，任务号也不再被当回事。
- *    两者都判 confirm，但只有保留原码才能把「去后台查那一单」说清楚。
+ *    的最强表态，绝不降级成 `submission_uncertain`。
  */
-function mayHaveLeftLocal(classified: TaskError, raw: string): boolean {
+function mayHaveLeftLocal(classified: TaskError, raw: string, httpStatus: number | null): boolean {
+  if (classified.code === 'upstream_5xx') return true;
   if (classified.code === 'auth_failed' || classified.code === 'rate_limited' || classified.code === 'content_rejected') {
     return false;
   }
   if (classified.code === 'invalid_params') return false;
   if (classified.code === 'provider_result_pending' || classified.code === 'local_save_failed') return false;
-  return !NEVER_LEFT_LOCAL.test(raw.toLowerCase());
+  return httpStatus !== null || !NEVER_LEFT_LOCAL.test(raw);
 }
 
-function classifyErrorText(raw: string): TaskError {
+function classifyErrorText(raw: string, httpStatus: number | null, safeRaw: string): TaskError {
   const lower = raw.toLowerCase();
+  const is5xx = httpStatus !== null && httpStatus >= 500 && httpStatus <= 599;
 
-  /**
-   * 只认两类 invalid_params 来源，都不按裸 400 / "invalid" 字样猜——
-   * BeefTV v2.2.1 明确把裸状态码判为非权威，厂商常用 400 包住网络失败、
-   * 下载失败、余额不足等真实原因：
-   *  1. 适配器**显式**打上的标记（提交前的本地参数校验）；
-   *  2. 上游返回文案里的**可操作具体原因**（语义识别，见下方）。
-   */
-  /**
-   * ProviderResultPendingError 若被跨层转成普通 Error，只剩这段文案。
-   * 兜住它，别让「已经扣费」掉回 unknown → allowed。
-   */
+  // HTTP 5xx 的正文描述的是上游故障，不能据此认定本机没送出请求。
+  if (is5xx) {
+    return { code: 'upstream_5xx', message: safeRaw ? `上游服务异常，可稍后重试（${safeRaw}）` : '上游服务异常，可稍后重试' };
+  }
   if (raw.includes('上游已经收单')) {
-    return { code: 'provider_result_pending', message: raw };
+    return { code: 'provider_result_pending', message: redactErrorDetail(raw, 600) };
   }
   if (lower.startsWith('invalid_params:') || lower.includes('invalid_params：')) {
+    const stripped = redactErrorDetail(raw.replace(/^\s*invalid_params[:：]\s*/, ''));
     return {
       code: 'invalid_params',
-      message: raw.replace(/^\s*invalid_params[:：]\s*/, '') || '参数不被上游接受，请调整后重试',
+      message: stripped || '参数不被上游接受，请调整后重试',
     };
   }
-  if (lower.includes('401') || lower.includes('unauthorized') || lower.includes('api key')) {
+  if (httpStatus === 401 || lower.includes('unauthorized') || lower.includes('api key')) {
     return { code: 'auth_failed', message: '鉴权失败，请检查 API Key 配置' };
   }
-  if (lower.includes('429') || lower.includes('rate limit')) {
+  if (httpStatus === 403 || (httpStatus === null && lower.includes('forbidden'))) {
+    return { code: 'auth_failed', message: safeRaw ? `无权限或鉴权被拒：${safeRaw}` : '无权限或鉴权被拒（HTTP 403）' };
+  }
+  if (httpStatus === 429 || lower.includes('rate limit')) {
     return { code: 'rate_limited', message: '请求过于频繁，请稍后重试' };
   }
-  /**
-   * HTTP 451 / unsafe：上游的安全审核拦下了**生成出来的图**，不是请求没发出去。
-   * 第一次真机出图就撞上这条：原文是「The generated images appear to be unsafe.
-   * Try modifying the prompt or seeds.」旧代码不认识它，落进 unknown，于是卡片上
-   * 糊着一段英文原文加 request id，用户既读不懂也不知道下一步该做什么。
-   *
-   * 不能归成 5xx 或 network：那不是「过一会儿再试」能解决的，原样重试大概率
-   * 还是同一张被拦的图。UI 按 outcome 的 `regenerate: confirm` 引导去改提示词。
-   */
-  if (/\b451\b/.test(raw) || lower.includes('unsafe') || lower.includes('moderation')) {
+  if (httpStatus === 451 || lower.includes('unsafe') || lower.includes('moderation')) {
     return {
       code: 'content_rejected',
       message: '上游安全审核拦下了这次出图（HTTP 451），改一下提示词或换个 seed 再试',
@@ -409,32 +428,28 @@ function classifyErrorText(raw: string): TaskError {
     return { code: 'timeout', message: '请求超时，可重试' };
   }
   if (/\b5\d\d\b/.test(raw)) {
-    return { code: 'upstream_5xx', message: '上游服务异常，可稍后重试' };
+    return { code: 'upstream_5xx', message: safeRaw ? `上游服务异常，可稍后重试（${safeRaw}）` : '上游服务异常，可稍后重试' };
   }
   if (lower.includes('network') || lower.includes('fetch failed') || lower.includes('econnrefused')) {
     return { code: 'network', message: '网络不可达，请检查连接' };
   }
-  /**
-   * 语义识别「上游明确拒绝参数/素材」的中文文案（照 BeefTV v2.2.1 的
-   * isActionableParameterCopy 思路独立实现，不搬它的 50 行脱敏白名单）。
-   * 放在 timeout / 5xx / network 之后：网络类和超时优先，避免把网络抖动
-   * 误归参数错。命中条件收紧到两类，宁漏勿错——漏了顶多落到 unknown，
-   * 错了会把真实失败伪装成「改参数就行」。
-   *  1. 明确的不支持表述（不支持 / 仅支持 / 最多支持）；
-   *  2. 参数/素材话题 + 可操作动作同时出现（如「分辨率不符合要求，请更换」）。
-   * 展示仍用固定中文人话（451/unsafe 的老教训：不把英文原文糊给用户），
-   * 「第几张参考图」的结构化诊断等真机撞到需求再做。
-   */
   const explicitUnsupported = /不支持|仅支持|最多支持/.test(raw);
   const paramTopic = /参数|参考(图|素材)|图片|尺寸|分辨率|比例|时长|格式|模型/.test(raw);
   const actionVerb = /更换|调整|减少|修改|去掉|缩短/.test(raw);
-  if (explicitUnsupported || (paramTopic && actionVerb)) {
+  const explicitHttpParamRejection =
+    httpStatus === 404 ||
+    httpStatus === 422 ||
+    ((httpStatus === null || (httpStatus >= 400 && httpStatus < 500)) &&
+      /\b(not supported|unsupported|does not support|model\s+not\s+found|invalid[_\s]+(size|resolution|param|parameter|aspect|ratio|dimension|model))\b/i.test(raw));
+  if (explicitUnsupported || (paramTopic && actionVerb) || explicitHttpParamRejection) {
     return {
       code: 'invalid_params',
-      message: '上游拒绝了请求中的参数或素材（尺寸、分辨率、参考图等），调整后可直接重发',
+      message: safeRaw
+        ? `上游拒绝了请求中的参数或模型（调整后可重发）：${safeRaw}`
+        : '上游拒绝了请求中的参数或素材（尺寸、分辨率、参考图等），调整后可直接重发',
     };
   }
-  return { code: 'unknown', message: raw || '未知错误' };
+  return { code: 'unknown', message: safeRaw || '未知错误' };
 }
 
 /**

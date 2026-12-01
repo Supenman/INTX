@@ -111,12 +111,12 @@ describe("request 模式：所有改动都问", () => {
     });
 });
 
-describe("full 模式：连扣费也不问", () => {
-    it("生成直接执行——这是三档里唯一会自己花钱的一档", () => {
-        const plan = planAgentOps([gen()], "full");
-        expect(plan.pending).toHaveLength(0);
-        expect(plan.requiresConfirmation).toBe(false);
-        expect(executableOps(plan)).toHaveLength(1);
+describe("full 模式：自动编辑，生成仍需确认", () => {
+    it("四种生成都交给用户确认", () => {
+        const ops = (["image", "video", "audio", "text"] as const).map((mode): CanvasAgentOp => ({ type: "run_generation", nodeId: mode, mode }));
+        const plan = planAgentOps([...ops, addNode], "full");
+        expect(confirmedOps(plan)).toEqual(ops);
+        expect(executableOps(plan)).toEqual([addNode]);
     });
 
     it("删除也不问", () => {

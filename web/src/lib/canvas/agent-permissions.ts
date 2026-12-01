@@ -12,7 +12,7 @@
  * 映射关系：
  * - `request`   每次都问 → 除了纯只读（视口/选中），其余全部 confirm
  * - `automatic` 常规自动、花钱和删除仍问 → 本层默认
- * - `full`      全自动 → 连扣费也不问
+ * - `full`      画布改动自动执行，生成仍确认参数
  *
  * 判定只看 op 类型，不看提示词内容——解析文案判意图很脆，
  * 上游模型换个说法就绕过去了。类型是契约，文案不是。
@@ -63,8 +63,8 @@ function decideOne(op: CanvasAgentOp, mode: AgentPermissionMode): AgentOpVerdict
     // 用户被烦到之后会条件反射地点「确认」，那比不问更危险。
     if (opIsReadOnly(op)) return { op, decision: "auto", reason: "reversible" };
 
-    if (mode === "full") return { op, decision: "auto", reason: "reversible" };
     if (opCostsMoney(op)) return { op, decision: "confirm", reason: "costs_money" };
+    if (mode === "full") return { op, decision: "auto", reason: "reversible" };
     if (opIsDestructive(op)) return { op, decision: "confirm", reason: "destructive" };
     // request：任何会改画面的操作都要点头
     if (mode === "request") return { op, decision: "confirm", reason: "any_change" };

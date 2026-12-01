@@ -1,5 +1,5 @@
 /** 任务写入完成才进入下一阶段；此层从不重试付费请求。 */
-import { normalizeError, type GenerationParams, type Task, type TaskError } from '@/domain/task/model';
+import { normalizeError, redactErrorDetail, type GenerationParams, type Task, type TaskError } from '@/domain/task/model';
 import { readTaskOutcome, type TaskOutcome } from '@/domain/task/outcome';
 import { evidenceStore } from './taskEvidence';
 import { ProviderResultPendingError, readTaskIdFromMessage } from './pendingResult';
@@ -81,7 +81,7 @@ export async function inspectRunWithTask<T>(input: RunWithTaskInput<T>): Promise
     if (!submitted) throw error;
     const pending = error instanceof ProviderResultPendingError ? error : task.upstreamRef && isAbort(error, input.signal)
       ? new ProviderResultPendingError({ taskId: task.upstreamRef, detail: '本地已取消轮询，但上游任务仍在跑，可能会计费' }) : null;
-    const normalized = pending ? { code: 'provider_result_pending' as const, message: pending.message } : normalizeError(error, task.phase);
+    const normalized = pending ? { code: 'provider_result_pending' as const, message: redactErrorDetail(pending.message, 600) } : normalizeError(error, task.phase);
     const ref = pending?.taskId ?? (normalized.code === 'provider_result_pending' ? readTaskIdFromMessage(error instanceof Error ? error.message : String(error)) : null);
     try {
       task = await commit(log, task, 'failed', { error: normalized, ...(ref ? { upstreamRef: ref } : {}) });

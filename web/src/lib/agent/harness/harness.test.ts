@@ -200,13 +200,12 @@ describe("native canvas agent harness", () => {
         expect(images[1].position.y).toBe(images[0].position.y);
     });
 
-    it("marks trigger_generation as awaitingConfirmation under automatic permission and started under full", () => {
+    it("uses the bridge's actual approval result for an existing node", () => {
         const state = createTestSnapshot();
-        let permission: "automatic" | "full" = "automatic";
+        const applyOps = vi.fn<CanvasBridge["applyOps"]>().mockReturnValueOnce({ ...state, pendingGenerationNodeIds: ["img-1"] }).mockReturnValue(state);
         const bridge: CanvasBridge = {
             getSnapshot: () => state,
-            applyOps: () => state,
-            getPermission: () => permission,
+            applyOps,
         };
 
         const pending = executeNativeCanvasTool("trigger_generation", JSON.stringify({ nodeId: "img-1" }), bridge);
@@ -214,9 +213,24 @@ describe("native canvas agent harness", () => {
         expect(pending.summary).toContain("等待用户确认");
         expect(pending.result).toMatchObject({ started: false, awaitingConfirmation: true, nodeId: "img-1", mode: "image" });
 
-        permission = "full";
-        const immediate = executeNativeCanvasTool("trigger_generation", JSON.stringify({ nodeId: "img-1" }), bridge);
-        expect(immediate.ok).toBe(true);
-        expect(immediate.result).toMatchObject({ started: true, nodeId: "img-1", mode: "image" });
+        const blocked = executeNativeCanvasTool("trigger_generation", JSON.stringify({ nodeId: "img-1" }), bridge);
+        expect(blocked.ok).toBe(false);
+        expect(blocked.result).toMatchObject({ started: false });
+    });
+
+    it("passes a new image's size and count into a single batch and stops the turn at approval", async () => {
+        const snapshot = createTestSnapshot();
+        const applyOps = vi.fn<CanvasBridge["applyOps"]>((ops) => ({ ...snapshot, pendingGenerationNodeIds: ops.flatMap((op) => op.type === "run_generation" ? [op.nodeId] : []) }));
+        const requestTurn = vi.fn(async () => ({ content: "", toolCalls: [{ id: "create-1", name: "create_nodes", arguments: JSON.stringify({ nodes: [{ type: "image", prompt: "肖像", aspectRatio: "3:4", count: 2 }], requestGeneration: true }) }] }));
+        const outcome = await runNativeAgentTurn({
+            config: {} as AiConfig, modelValue: "mock", history: [], userMessage: { role: "user", content: "生成两张竖版肖像" },
+            bridge: { getSnapshot: () => snapshot, applyOps }, requestTurn,
+        });
+        expect(requestTurn).toHaveBeenCalledTimes(1);
+        expect(applyOps).toHaveBeenCalledTimes(1);
+        const [create, generate] = applyOps.mock.calls[0][0];
+        expect(create).toMatchObject({ type: "add_node", metadata: { size: "3:4", count: 2 } });
+        expect(generate).toMatchObject({ type: "run_generation", nodeId: "id" in create ? create.id : null });
+        expect(outcome.finalText).toContain("确认后才会提交");
     });
 });

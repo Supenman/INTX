@@ -101,6 +101,7 @@ export async function runNativeAgentTurn({
         if (!toolCalls.length) break;
 
         let circuitBroken = false;
+        let awaitingConfirmation = false;
         for (const call of toolCalls) {
             if (signal?.aborted) break;
             onToolUpdate?.({
@@ -113,6 +114,7 @@ export async function runNativeAgentTurn({
 
             const outcome: ToolExecutionOutcome = executeNativeCanvasTool(call.name, call.arguments, bridge);
             if (outcome.mutated) mutated = true;
+            if (outcome.awaitingConfirmation) awaitingConfirmation = true;
 
             onToolUpdate?.({
                 id: call.id,
@@ -148,6 +150,13 @@ export async function runNativeAgentTurn({
             }
         }
 
+        if (awaitingConfirmation) {
+            const notice = "生成参数已准备好。请在画布上查看并确认，确认后才会提交。";
+            finalText = notice;
+            conversation.push({ role: "assistant", content: notice });
+            onTextDelta?.(notice);
+            break;
+        }
         if (circuitBroken) {
             const notice = "工具连续执行失败，已自动触发熔断停止重试。";
             finalText = finalText ? `${finalText}\n\n${notice}` : notice;

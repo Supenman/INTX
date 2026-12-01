@@ -289,7 +289,6 @@ export function NativeAgentPanel() {
             const bridge = {
                 getSnapshot: () => useAgentStore.getState().canvasContext?.snapshot ?? null,
                 applyOps: (ops: Parameters<NonNullable<typeof canvasContext>["applyOps"]>[0]) => useAgentStore.getState().canvasContext?.applyOps(ops) ?? null,
-                getPermission: () => useAgentStore.getState().permission,
             };
             const result = await runNativeAgentTurn({
                 config: useConfigStore.getState().config,

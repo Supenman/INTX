@@ -4,6 +4,7 @@ import { App, Button, Modal, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 
 import { ModelPicker } from "@/components/model-picker";
+import { isWorkflowImageFieldRequired } from "@/domain/comfyui/workflow-compiler";
 import { modelWorkflowOf, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
 import { missingWorkflowFields } from "@/lib/canvas/canvas-workflow";
 import { CanvasWorkflowSettings } from "./canvas-workflow-settings";
@@ -117,7 +118,12 @@ export function CanvasNodePromptPanel({
     if (mode === "video") for (const field of workflow?.fields ?? []) {
         if (field.frameRole && field.media === "image") frameRoles.set(field.imageIndex ?? 0, field.frameRole);
     }
-    const requiredMedia = workflow?.fields.filter((field) => field.media && (field.required || (field.array && (field.min ?? 0) > 0))) ?? [];
+    const requiredMedia = workflow?.fields.filter((field) => {
+        if (!field.media) return false;
+        if (field.array && (field.min ?? 0) > 0) return true;
+        if (field.media === "image" && (mode === "image" || mode === "video")) return isWorkflowImageFieldRequired(workflow, field.key);
+        return field.required;
+    }) ?? [];
     const context = requiredMedia.length ? buildNodeGenerationContext(node.id, nodes, connections, "") : undefined;
     const imageIds = new Set(context?.referenceImages.map((image) => image.id));
     if (mode === "image" && hasImageContent && globalConfig.nodeRegenerateBehavior !== "overwrite" && (!workflow || !imageIds.size)) imageIds.add(node.id);

@@ -1,16 +1,16 @@
 import type { NavigateFunction } from "react-router-dom";
+import { nanoid } from "nanoid";
 
 import i18n from "@/i18n";
 import { uploadImage } from "@/services/image-storage";
 import { imageAspectOptions, imageQualityOptions, imageScaleOptions } from "@/components/image-settings-panel";
 import { videoResolutionOptions, videoSecondsRange, videoSizeOptions } from "@/components/video-settings-panel";
-import type { CanvasAgentSnapshot } from "@/lib/canvas/canvas-agent-ops";
 import { clampVideoSeconds } from "@/lib/media-size";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { modelOptionLabel, modelOptionName, normalizeModelOptionValue, selectableModelsByCapability, useConfigStore } from "@/stores/use-config-store";
-import { launchAgentImageGeneration, launchAgentVideoGeneration } from "@/lib/agent/agent-canvas-generation";
-import { useWorkbenchAgentStore } from "@/stores/use-workbench-agent-store";
+import type { AgentCanvasContext } from "@/stores/use-agent-store";
+import type { CanvasNodeMetadata } from "@/types/canvas";
 
 // Execute site-level Agent tools in the browser, including canvas lists, workbench generation, and asset operations.
 // Their data lives locally in the browser through localforage and Zustand, so this module accesses the relevant stores directly.
@@ -48,24 +48,24 @@ export const SITE_TOOL_LABELS: Record<SiteToolName, string> = {
 };
 
 type SiteToolInput = Record<string, unknown>;
-type SiteToolContext = { canvasSnapshot?: CanvasAgentSnapshot | null };
-type GenerationStatus = "idle" | "queued" | "running" | "succeeded" | "failed";
-type GenerationStatusItem = { id: string; source: "canvas" | "image" | "video"; status: GenerationStatus; kind?: string; title?: string; prompt?: string; projectId?: string; createdAt?: string; updatedAt?: string; successCount?: number; failCount?: number; error?: string };
+type SiteToolContext = { canvasContext?: AgentCanvasContext | null };
+type GenerationStatus = "idle" | "queued" | "awaiting_confirmation" | "running" | "succeeded" | "failed";
+type GenerationStatusItem = { id: string; source: "canvas"; status: GenerationStatus; kind?: string; title?: string; prompt?: string; projectId?: string; error?: string };
 
-export async function runSiteTool(name: SiteToolName, input: SiteToolInput, navigate: NavigateFunction, context: SiteToolContext = {}): Promise<unknown> {
+export async function runSiteTool(name: SiteToolName, input: SiteToolInput, _navigate: NavigateFunction, { canvasContext }: SiteToolContext = {}): Promise<unknown> {
     switch (name) {
         case "canvas_list_projects":
             return listCanvasProjects(input);
         case "generation_get_status":
-            return getGenerationStatus(input, context.canvasSnapshot);
+            return getGenerationStatus(input, canvasContext);
         case "workbench_image_get_config":
             return getImageConfig();
         case "workbench_image_generate":
-            return runImageWorkbench(input, navigate);
+            return runImageWorkbench(input, canvasContext);
         case "workbench_video_get_config":
             return getVideoConfig();
         case "workbench_video_generate":
-            return runVideoWorkbench(input, navigate);
+            return runVideoWorkbench(input, canvasContext);
         case "assets_list":
             return listAssets(input);
         case "assets_add":
@@ -75,41 +75,30 @@ export async function runSiteTool(name: SiteToolName, input: SiteToolInput, navi
     }
 }
 
-function getGenerationStatus(input: SiteToolInput, canvasSnapshot?: CanvasAgentSnapshot | null) {
-    const scope = input.scope === "canvas" || input.scope === "image" || input.scope === "video" ? input.scope : "all";
-    const taskId = typeof input.taskId === "string" ? input.taskId : "";
+function getGenerationStatus(input: SiteToolInput, canvas?: AgentCanvasContext | null) {
     const nodeIds = new Set(Array.isArray(input.nodeIds) ? input.nodeIds.filter((id): id is string => typeof id === "string") : []);
+    if (typeof input.taskId === "string" && input.taskId) nodeIds.add(input.taskId);
     const limit = Math.max(1, Math.min(100, Math.floor(Number(input.limit)) || 20));
     const tasks: GenerationStatusItem[] = [];
-    const includeCanvas = (scope === "all" || scope === "canvas") && (!taskId || nodeIds.size > 0);
-    const includeWorkbench = !nodeIds.size || Boolean(taskId);
+    canvas?.snapshot.nodes.forEach((node) => {
+        const waiting = canvas.isGenerationPending?.(node.id);
+        const status = waiting ? "awaiting_confirmation" : normalizeCanvasGenerationStatus(node.metadata?.status);
+        if (!status || (nodeIds.size && !nodeIds.has(node.id))) return;
+        const metadata = node.metadata || {};
+        const kind = metadata.generationMode || node.type;
+        if ((input.scope === "image" || input.scope === "video") && kind !== input.scope) return;
+        if (!nodeIds.size && !waiting && status !== "running" && status !== "failed" && !metadata.generationMode && !metadata.generationType && !metadata.model) return;
+        tasks.push({ id: node.id, source: "canvas", status, kind, title: node.title, prompt: compactPrompt(metadata.prompt || metadata.composerContent), projectId: canvas.snapshot.projectId, error: metadata.errorDetails });
+    });
 
-    if (includeCanvas && canvasSnapshot) {
-        canvasSnapshot.nodes.forEach((node) => {
-            const status = normalizeCanvasGenerationStatus(node.metadata?.status);
-            if (!status || (nodeIds.size && !nodeIds.has(node.id))) return;
-            const metadata = node.metadata || {};
-            if (!nodeIds.size && status !== "running" && status !== "failed" && !metadata.generationMode && !metadata.generationType && !metadata.model) return;
-            tasks.push({ id: node.id, source: "canvas", status, kind: metadata.generationMode || node.type, title: node.title, prompt: compactPrompt(metadata.prompt || metadata.composerContent), projectId: canvasSnapshot.projectId, error: metadata.errorDetails });
-        });
-    }
-
-    if (includeWorkbench) {
-        useWorkbenchAgentStore.getState().tasks.forEach((task) => {
-            if ((scope === "image" || scope === "video") && task.kind !== scope) return;
-            if (scope === "canvas" || (taskId && task.id !== taskId)) return;
-            tasks.push({ ...task, source: task.kind, prompt: compactPrompt(task.prompt) });
-        });
-    }
-
-    tasks.sort((a, b) => generationStatusOrder(a.status) - generationStatusOrder(b.status) || (b.updatedAt || "").localeCompare(a.updatedAt || ""));
-    const summary: Record<GenerationStatus, number> = { idle: 0, queued: 0, running: 0, succeeded: 0, failed: 0 };
+    tasks.sort((a, b) => generationStatusOrder(a.status) - generationStatusOrder(b.status));
+    const summary: Record<GenerationStatus, number> = { idle: 0, queued: 0, awaiting_confirmation: 0, running: 0, succeeded: 0, failed: 0 };
     tasks.forEach((task) => (summary[task.status] += 1));
     return { total: tasks.length, summary, tasks: tasks.slice(0, limit) };
 }
 
 function generationStatusOrder(status: GenerationStatus) {
-    return status === "running" ? 0 : status === "queued" ? 1 : 2;
+    return status === "running" ? 0 : status === "awaiting_confirmation" || status === "queued" ? 1 : 2;
 }
 
 function normalizeCanvasGenerationStatus(status: unknown): GenerationStatus | null {
@@ -155,36 +144,46 @@ function getImageConfig() {
     };
 }
 
-async function runImageWorkbench(input: SiteToolInput, navigate: NavigateFunction) {
-    void navigate;
+function requestWorkbenchGeneration(canvas: AgentCanvasContext | null | undefined, mode: "image" | "video", prompt: string, metadata: CanvasNodeMetadata) {
+    if (!canvas) throw new Error(i18n.t("agent.runtime.openCanvasFirst"));
+    const nodeId = `${mode}-${nanoid()}`;
+    const x = Math.max(0, ...canvas.snapshot.nodes.map((node) => node.position.x + node.width)) + 96;
+    const result = canvas.applyOps([
+        { type: "add_node", id: nodeId, nodeType: mode, title: prompt.slice(0, 32), x, metadata: { ...metadata, prompt, generationMode: mode, status: "idle" } },
+        { type: "run_generation", nodeId, mode },
+    ]);
+    if (!result.pendingGenerationNodeIds?.includes(nodeId)) throw new Error(siteText("generationFailed"));
+    return { ok: true, started: false, awaitingConfirmation: true, pendingGenerationNodeIds: [nodeId], nodeId, projectId: result.projectId };
+}
+
+function runImageWorkbench(input: SiteToolInput, canvas: SiteToolContext["canvasContext"]) {
     const configStore = useConfigStore.getState();
-    const applied: Record<string, unknown> = {};
+    const run = input.run !== false;
+    const applied: CanvasNodeMetadata = {};
     if (typeof input.model === "string" && input.model.trim()) {
         const value = normalizeModelOptionValue(input.model, configStore.config.channels) || input.model;
-        configStore.updateConfig("imageModel", value);
+        if (!run) configStore.updateConfig("imageModel", value);
         applied.model = value;
     }
     if (typeof input.quality === "string" && input.quality.trim()) {
-        configStore.updateConfig("quality", input.quality);
+        if (!run) configStore.updateConfig("quality", input.quality);
         applied.quality = input.quality;
     }
     if (typeof input.size === "string" && input.size.trim()) {
-        configStore.updateConfig("size", input.size);
+        if (!run) configStore.updateConfig("size", input.size);
         applied.size = input.size;
     }
     if (input.count != null) {
         const count = String(Math.max(1, Math.min(15, Math.floor(Number(input.count)) || 1)));
-        configStore.updateConfig("count", count);
-        applied.count = count;
+        if (!run) configStore.updateConfig("count", count);
+        applied.count = Number(count);
     }
     const prompt = typeof input.prompt === "string" ? input.prompt : undefined;
-    const run = input.run !== false;
     if (!run) {
-        return { ok: true, prompt, run, applied, note: siteText("imageConfigApplied") };
+        return { ok: true, prompt, run, applied: { ...applied, ...(applied.count !== undefined && { count: String(applied.count) }) }, note: siteText("imageConfigApplied") };
     }
     if (!prompt) throw new Error(siteText("promptRequired"));
-    const launched = await launchAgentImageGeneration({ prompt, count: Number(applied.count) || undefined });
-    return { ok: true, prompt, run, taskId: launched.taskId, projectId: launched.projectId, applied, note: siteText("imageGenerationStarted") };
+    return requestWorkbenchGeneration(canvas, "image", prompt, applied);
 }
 
 function getVideoConfig() {
@@ -212,48 +211,47 @@ function getVideoConfig() {
     };
 }
 
-async function runVideoWorkbench(input: SiteToolInput, navigate: NavigateFunction) {
-    void navigate;
+function runVideoWorkbench(input: SiteToolInput, canvas: SiteToolContext["canvasContext"]) {
     const configStore = useConfigStore.getState();
-    const applied: Record<string, unknown> = {};
+    const run = input.run !== false;
+    const applied: CanvasNodeMetadata = {};
     if (typeof input.model === "string" && input.model.trim()) {
         const value = normalizeModelOptionValue(input.model, configStore.config.channels) || input.model;
-        configStore.updateConfig("videoModel", value);
+        if (!run) configStore.updateConfig("videoModel", value);
         applied.model = value;
     }
     if (typeof input.size === "string" && input.size.trim()) {
-        configStore.updateConfig("size", input.size);
+        if (!run) configStore.updateConfig("size", input.size);
         applied.size = input.size;
     }
     if (input.seconds != null && String(input.seconds).trim()) {
         const seconds = clampVideoSeconds(String(input.seconds));
-        configStore.updateConfig("videoSeconds", seconds);
+        if (!run) configStore.updateConfig("videoSeconds", seconds);
         applied.seconds = seconds;
     }
     if (typeof input.resolution === "string" && input.resolution.trim()) {
-        configStore.updateConfig("vquality", input.resolution);
-        applied.resolution = input.resolution;
+        if (!run) configStore.updateConfig("vquality", input.resolution);
+        applied.vquality = input.resolution;
     }
     if (typeof input.generateAudio === "boolean") {
-        configStore.updateConfig("videoGenerateAudio", String(input.generateAudio));
-        applied.generateAudio = input.generateAudio;
+        if (!run) configStore.updateConfig("videoGenerateAudio", String(input.generateAudio));
+        applied.generateAudio = String(input.generateAudio);
     }
     if (typeof input.watermark === "boolean") {
-        configStore.updateConfig("videoWatermark", String(input.watermark));
-        applied.watermark = input.watermark;
+        if (!run) configStore.updateConfig("videoWatermark", String(input.watermark));
+        applied.watermark = String(input.watermark);
     }
     if (input.mode === "frames" || input.mode === "reference") {
-        configStore.updateConfig("videoMode", input.mode);
-        applied.mode = input.mode;
+        if (!run) configStore.updateConfig("videoMode", input.mode);
+        applied.videoMode = input.mode;
     }
     const prompt = typeof input.prompt === "string" ? input.prompt : undefined;
-    const run = input.run !== false;
     if (!run) {
-        return { ok: true, prompt, run, applied, note: siteText("videoConfigApplied") };
+        const { vquality, videoMode, generateAudio, watermark, ...parameters } = applied;
+        return { ok: true, prompt, run, applied: { ...parameters, resolution: vquality, mode: videoMode, ...(generateAudio !== undefined && { generateAudio: generateAudio === "true" }), ...(watermark !== undefined && { watermark: watermark === "true" }) }, note: siteText("videoConfigApplied") };
     }
     if (!prompt) throw new Error(siteText("promptRequired"));
-    const launched = await launchAgentVideoGeneration({ prompt });
-    return { ok: true, prompt, run, taskId: launched.taskId, projectId: launched.projectId, applied, note: siteText("videoGenerationStarted") };
+    return requestWorkbenchGeneration(canvas, "video", prompt, applied);
 }
 
 function listAssets(input: SiteToolInput) {

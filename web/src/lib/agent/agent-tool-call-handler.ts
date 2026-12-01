@@ -66,7 +66,7 @@ export async function executeAgentToolCall(params: {
         try {
             onLog?.(payload.name, payload);
             const result = await runSiteTool(payload.name, payload.input || {}, navigate, {
-                canvasSnapshot: getCanvasContext()?.snapshot || null,
+                canvasContext: getCanvasContext(),
             });
             await postToolResult(endpoint, token, clientId, { requestId, result });
         } catch (error) {
@@ -88,8 +88,17 @@ export async function executeAgentToolCall(params: {
         } else if (payload.name === "canvas_apply_ops") {
             const context = getCanvasContext();
             if (!context) throw new Error(i18n.t("agent.runtime.openCanvasFirst", { defaultValue: "请先打开一个画布" }));
-            result = context.applyOps(Array.isArray(input.ops) ? input.ops : []);
-            void postState(endpoint, token, clientId, result as CanvasAgentSnapshot);
+            const ops = Array.isArray(input.ops) ? input.ops : [];
+            const { pendingGenerationNodeIds = [], ...snapshot } = context.applyOps(ops);
+            const generationIds = ops.flatMap((op) => op?.type === "run_generation" ? [op.nodeId] : []);
+            result = generationIds.length ? {
+                ...snapshot,
+                started: false,
+                awaitingConfirmation: pendingGenerationNodeIds.length > 0,
+                pendingGenerationNodeIds,
+                skippedGenerationNodeIds: [...new Set(generationIds.filter((id) => !pendingGenerationNodeIds.includes(id)))],
+            } : snapshot;
+            void postState(endpoint, token, clientId, snapshot);
         } else if (payload.name === "canvas_create_attachment_nodes") {
             const context = getCanvasContext();
             if (!context) throw new Error(i18n.t("agent.runtime.openCanvasFirst", { defaultValue: "请先打开一个画布" }));

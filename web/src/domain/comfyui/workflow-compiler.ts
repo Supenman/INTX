@@ -1,4 +1,4 @@
-import type { ComfyPromptGraph, ComfyWorkflowContract, WorkflowValue } from "@/types/comfy-workflow";
+import type { ComfyFieldBinding, ComfyPromptGraph, ComfyWorkflowContract, ComfyWorkflowField, WorkflowValue } from "@/types/comfy-workflow";
 import { inspectComfyWorkflow, parseNodeParamKey } from "./workflow-inspector";
 
 export type ComfyCompileInput = {
@@ -32,10 +32,47 @@ function defaultRandomSeed() {
     return Math.floor(Math.random() * 900719925474099) + 1;
 }
 
-/**
- * 将画布运行时输入（提示词、宽高、已上传参考图文件名、参数面板值）
- * 注入 ComfyUI API 工作流节点图，返回可直接发往 `POST /prompt` 的纯 JSON 图。
- */
+function requiresReferenceImage(graph: ComfyPromptGraph, binding: ComfyFieldBinding, field: ComfyWorkflowField | undefined, requireBoundImages: boolean) {
+    return binding.enabled !== false && field?.media === "image" && (requireBoundImages || field.required === true)
+        && Boolean(graph[binding.nodeId]) && isNodeReferencedInGraph(graph, binding.nodeId);
+}
+
+/** 参数面板与提交入口按实际启用并接到下游的绑定判断直连参考图。 */
+export function isWorkflowImageFieldRequired(
+    contract: ComfyWorkflowContract | undefined,
+    fieldKey: string,
+    requireBoundImages = true,
+): boolean {
+    if (!contract) return false;
+    const field = contract.fields.find((f) => f.key === fieldKey);
+    if (!field || field.media !== "image") return false;
+    const graph = contract.promptGraph;
+    if (!contract.direct || !graph) return field.required === true;
+    return contract.bindings?.some((binding) => binding.key === fieldKey && requiresReferenceImage(graph, binding, field, requireBoundImages)) ?? false;
+}
+
+/** 返回直连工作流中尚未提供的参考图槽位。 */
+export function missingWorkflowImageSlots(
+    contract: ComfyWorkflowContract | undefined,
+    providedImageCount: number,
+    requireBoundImages = true,
+): string[] {
+    if (!contract?.direct || !contract.promptGraph) return [];
+    const graph = contract.promptGraph;
+    const fieldByKey = new Map(contract.fields.map((f) => [f.key, f]));
+    const missing: string[] = [];
+    for (const binding of contract.bindings || []) {
+        const field = fieldByKey.get(binding.key);
+        if (!field || !requiresReferenceImage(graph, binding, field, requireBoundImages)) continue;
+        const idx = field.imageIndex ?? 0;
+        if (idx >= providedImageCount) {
+            missing.push(binding.label || field.label || `参考图 #${idx + 1}`);
+        }
+    }
+    return missing;
+}
+
+/** 把画布输入注入 ComfyUI 可直接提交的工作流图。 */
 export function compileComfyPromptGraph(
     contract: ComfyWorkflowContract,
     input: ComfyCompileInput,
@@ -84,9 +121,9 @@ export function compileComfyPromptGraph(
             const filename = uploadedImages[idx];
             if (filename) {
                 targetNode.inputs[binding.inputKey] = filename;
-            } else if ((input.requireBoundImages || field.required) && isNodeReferencedInGraph(graph, binding.nodeId)) {
+            } else if (requiresReferenceImage(contract.promptGraph, binding, field, input.requireBoundImages === true)) {
                 const slotLabel = binding.label || field.label || `参考图 #${idx + 1}`;
-                throw new Error(`工作流「${slotLabel}」需要输入参考图，请先连接或上传参考图后再生成`);
+                throw new Error(`invalid_params: 工作流「${slotLabel}」需要输入参考图，请先连接或上传参考图后再生成`);
             }
             continue;
         }

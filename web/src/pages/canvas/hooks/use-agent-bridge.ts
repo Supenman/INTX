@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import i18n from "@/i18n";
 import { useAgentStore } from "@/stores/use-agent-store";
+import { useConfigStore } from "@/stores/use-config-store";
+import { matchesAgentGenerationReview, reviewAgentGeneration, type AgentGenerationReview } from "@/lib/canvas/agent-generation-review";
 import { popAgentUndoSnapshot, pushAgentUndoSnapshot } from "@/lib/agent/agent-undo-stack";
 import { applyCanvasAgentOps, type CanvasAgentOp, type CanvasAgentSnapshot } from "@/lib/canvas/canvas-agent-ops";
 import { confirmedOps, executableOps, planAgentOps, type AgentPermissionMode, type AgentPlanVerdict } from "@/lib/canvas/agent-permissions";
@@ -10,6 +12,13 @@ import { nodeGenerationMode } from "@/components/canvas/canvas-node-generation";
 import type { CanvasConnection, CanvasNodeData, ContextMenuState, ViewportTransform } from "@/types/canvas";
 
 type GenerateNodeRef = MutableRefObject<((nodeId: string, mode: CanvasNodeGenerationMode, prompt: string) => Promise<void>) | null>;
+
+export type PendingAgentPlan = {
+    plan: AgentPlanVerdict;
+    generations: AgentGenerationReview[];
+    proceed: () => boolean;
+    cancel: () => void;
+};
 
 type AgentBridgeParams = {
     projectId: string;
@@ -29,10 +38,8 @@ type AgentBridgeParams = {
     setSelectedConnectionId: Dispatch<SetStateAction<string | null>>;
     setViewport: Dispatch<SetStateAction<ViewportTransform>>;
     setContextMenu: Dispatch<SetStateAction<ContextMenuState | null>>;
-    /** 三档权限：request 每步问、automatic 只问花钱和删除、full 全自动。 */
     agentPermission: AgentPermissionMode;
-    /** 有需要用户点头的 op 时回调，由上层弹确认卡。 */
-    onAgentPlanPending: (plan: AgentPlanVerdict, proceed: () => void) => void;
+    onAgentPlanPending: (pending: PendingAgentPlan) => void;
 };
 
 /**
@@ -63,6 +70,8 @@ export function useAgentBridge(params: AgentBridgeParams) {
     } = params;
     const setAgentCanvasContext = useAgentStore((state) => state.setCanvasContext);
     const [agentUndoStack, setAgentUndoStack] = useState<CanvasAgentSnapshot[]>([]);
+    const pendingGenerationIds = useRef(new Set<string>());
+    const runningGenerationIds = useRef(new Set<string>());
     const projectTitle = title || i18n.t("canvas.project.untitled");
 
     const agentSnapshot = useMemo<CanvasAgentSnapshot>(() => ({ projectId, title: projectTitle, nodes, connections, selectedNodeIds: Array.from(selectedNodeIds), viewport }), [connections, projectTitle, nodes, projectId, selectedNodeIds, viewport]);
@@ -91,7 +100,7 @@ export function useAgentBridge(params: AgentBridgeParams) {
             connectionsRef.current = next.connections;
             selectedNodeIdsRef.current = new Set(next.selectedNodeIds);
             viewportRef.current = next.viewport;
-            setAgentUndoStack((prev) => pushAgentUndoSnapshot(prev, before));
+            if (safeOps.some((op) => op.type !== "run_generation")) setAgentUndoStack((prev) => pushAgentUndoSnapshot(prev, before));
             setNodes(next.nodes);
             setConnections(next.connections);
             setSelectedNodeIds(new Set(next.selectedNodeIds));
@@ -102,8 +111,11 @@ export function useAgentBridge(params: AgentBridgeParams) {
                 queueMicrotask(() =>
                     generationOps.forEach((op) => {
                         const target = nodesRef.current.find((node) => node.id === op.nodeId);
-                        const prompt = op.prompt?.trim() ? op.prompt : (target?.metadata?.composerContent ?? target?.metadata?.prompt ?? "");
-                        void generateNodeRef.current?.(op.nodeId, op.mode || target?.metadata?.generationMode || nodeGenerationMode(target?.type), prompt);
+                        const generate = generateNodeRef.current;
+                        if (!target || !generate || runningGenerationIds.current.has(op.nodeId)) return;
+                        const prompt = op.prompt?.trim() ? op.prompt : (target.metadata?.composerContent ?? target.metadata?.prompt ?? "");
+                        runningGenerationIds.current.add(op.nodeId);
+                        void generate(op.nodeId, op.mode || target.metadata?.generationMode || nodeGenerationMode(target.type), prompt).finally(() => runningGenerationIds.current.delete(op.nodeId));
                     }),
                 );
             }
@@ -119,18 +131,53 @@ export function useAgentBridge(params: AgentBridgeParams) {
     const applyAgentOps = useCallback(
         (ops?: CanvasAgentOp[]) => {
             const safeOps = Array.isArray(ops) ? ops.filter((op) => op?.type) : [];
-            const plan = planAgentOps(safeOps, agentPermission);
-            const runnable = executableOps(plan);
+            const permission = planAgentOps(safeOps, agentPermission);
+            const runnable = executableOps(permission);
             // 批次开始前的画面，两次提交共用，撤销时能一次收回整批。
             const origin = currentSnapshot();
             // 先把可直接跑的做掉：用户已经等着了，不该因为另一条要确认就全部卡住。
-            const result = runnable.length ? commitAgentOps(runnable, origin) : null;
-            if (plan.pending.length) {
-                // 只重放待确认的那几条。回放全量会让已执行的 op 再跑一遍（节点重复、重复下单）。
-                onAgentPlanPending(plan, () => void commitAgentOps(confirmedOps(plan), origin));
+            const result = runnable.length ? commitAgentOps(runnable, origin) : origin;
+            const draftOps = confirmedOps(permission).filter((op) => op.type !== "run_generation");
+            const draft = draftOps.length ? applyCanvasAgentOps(result, draftOps) : result;
+            const config = useConfigStore.getState().config;
+            const generations: AgentGenerationReview[] = [];
+            const pendingIds = new Set<string>();
+            const pending = permission.pending.filter(({ op }) => {
+                if (op.type !== "run_generation") return true;
+                if (pendingIds.has(op.nodeId) || runningGenerationIds.current.has(op.nodeId)) return false;
+                if (pendingGenerationIds.current.has(op.nodeId)) {
+                    pendingIds.add(op.nodeId);
+                    return false;
+                }
+                const review = reviewAgentGeneration(op, draft, config);
+                if (!review) return false;
+                generations.push(review);
+                pendingIds.add(op.nodeId);
+                pendingGenerationIds.current.add(op.nodeId);
+                return true;
+            });
+            if (pending.length) {
+                const plan = { ...permission, pending };
+                const opsToConfirm = confirmedOps(plan);
+                let settled = false;
+                const cancel = () => {
+                    settled = true;
+                    generations.forEach(({ nodeId }) => pendingGenerationIds.current.delete(nodeId));
+                };
+                onAgentPlanPending({ plan, generations, cancel, proceed: () => {
+                    if (settled) return true;
+                    cancel();
+                    if (generations.length) {
+                        const current = useConfigStore.getState().config;
+                        const preview = applyCanvasAgentOps(currentSnapshot(), draftOps);
+                        const updated = opsToConfirm.flatMap((op) => op.type === "run_generation" ? [reviewAgentGeneration(op, preview, current)] : []);
+                        if (current !== config || !generations.every((review, index) => matchesAgentGenerationReview(review, updated[index]))) return false;
+                    }
+                    commitAgentOps(opsToConfirm, origin);
+                    return true;
+                } });
             }
-            // 没有任何可执行内容时也要回传当前快照，否则上层拿不到 projectId。
-            return result ?? { projectId, title: projectTitle, nodes: nodesRef.current, connections: connectionsRef.current, selectedNodeIds: Array.from(selectedNodeIdsRef.current), viewport: viewportRef.current };
+            return { ...result, ...(pendingIds.size ? { pendingGenerationNodeIds: [...pendingIds] } : {}) };
         },
         [agentPermission, commitAgentOps, currentSnapshot, onAgentPlanPending],
     );
@@ -152,7 +199,7 @@ export function useAgentBridge(params: AgentBridgeParams) {
     }, [agentUndoStack, projectTitle, projectId]);
 
     useEffect(() => {
-        setAgentCanvasContext({ snapshot: agentSnapshot, applyOps: applyAgentOps, undoOps: undoAgentOps, canUndo: agentUndoStack.length > 0 });
+        setAgentCanvasContext({ snapshot: agentSnapshot, applyOps: applyAgentOps, isGenerationPending: (nodeId) => pendingGenerationIds.current.has(nodeId), undoOps: undoAgentOps, canUndo: agentUndoStack.length > 0 });
         return () => setAgentCanvasContext(null);
     }, [agentSnapshot, applyAgentOps, agentUndoStack.length, setAgentCanvasContext, undoAgentOps]);
 

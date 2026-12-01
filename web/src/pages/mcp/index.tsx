@@ -18,7 +18,7 @@ import { useAgentStore, type AgentPermissionMode } from "@/stores/use-agent-stor
 const PERMISSION_OPTIONS: Array<{ value: AgentPermissionMode; label: string }> = [
     { value: "automatic", label: "智能确认（推荐：生成与删除需确认）" },
     { value: "request", label: "逐步确认（所有写操作均需确认）" },
-    { value: "full", label: "全自动（无需确认，适合批处理）" },
+    { value: "full", label: "自动编辑（生成仍需确认）" },
 ];
 
 export default function McpPage() {

@@ -1,3 +1,4 @@
+import { redactErrorDetail } from "@/domain/task/model";
 import { createProviderTransport } from "@/services/api/provider-transport";
 import { defaultConfig, findChannelModel, type AiConfig } from "@/stores/use-config-store";
 
@@ -186,7 +187,7 @@ async function requestGeminiAgentTurn(
     });
     if (!response.ok) {
         const errText = await response.text().catch(() => "");
-        throw new Error(`模型请求失败 (HTTP ${response.status})${errText ? `: ${errText.slice(0, 240)}` : ""}`);
+        throw new Error(`模型请求失败 (HTTP ${response.status})${errText ? `: ${redactErrorDetail(errText, 800)}` : ""}`);
     }
 
     let content = "";
@@ -269,7 +270,7 @@ async function requestOpenAiAgentTurn(
     });
     if (!response.ok) {
         const errText = await response.text().catch(() => "");
-        throw new Error(`模型请求失败 (HTTP ${response.status})${errText ? `: ${errText.slice(0, 240)}` : ""}`);
+        throw new Error(`模型请求失败 (HTTP ${response.status})${errText ? `: ${redactErrorDetail(errText, 800)}` : ""}`);
     }
 
     let content = "";

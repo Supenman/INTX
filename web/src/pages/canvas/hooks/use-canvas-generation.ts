@@ -15,6 +15,7 @@ import { buildNodeGenerationContext, buildNodeResponseMessages, hydrateNodeGener
 import { CanvasNodePromptPanel, type CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
 import { appendGeneratedNodeVersion, archiveNodeBeforeRegenerate, restoreNodeVersionOnFailure } from "@/domain/node/node-versions";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { missingWorkflowImageSlots } from "@/domain/comfyui/workflow-compiler";
 import { missingWorkflowFields, placeCanvasSubgraph, readCanvasWorkflow, selectWorkflow, type CanvasSubgraph } from "@/lib/canvas/canvas-workflow";
 import { applyNodeConfigPatch, audioMetadata, buildAudioGenerationMetadata, buildImageGenerationMetadata, createCanvasNode, imageMetadata, videoMetadata } from "@/lib/canvas/canvas-node-factory";
 import {
@@ -219,6 +220,11 @@ export function useCanvasGeneration(params: UseCanvasGenerationParams) {
                             ? [{ id: sourceNode.id, name: `${sourceNode.title || sourceNode.id}.png`, type: sourceNode.metadata.mimeType || "image/png", dataUrl: sourceNode.metadata.content, storageKey: sourceNode.metadata.storageKey }]
                             : [];
                     const referenceImages = [...new Map([...sourceReference, ...generationContext.referenceImages].map((image) => [image.id, image])).values()];
+                    const missingImages = missingWorkflowImageSlots(modelWorkflowOf(generationConfig, generationConfig.model), referenceImages.length);
+                    if (missingImages.length) {
+                        message.warning(t("settingsPanels.missingWorkflowImages", { fields: missingImages.join(", ") }));
+                        return;
+                    }
                     const generationType = referenceImages.length ? ("edit" as const) : ("generation" as const);
                     const generationMetadata = buildImageGenerationMetadata(generationType, generationConfig, count, referenceImages);
                     const parentSize = { width: sourceNode?.width || NODE_DEFAULT_SIZE[CanvasNodeType.Image].width, height: sourceNode?.height || NODE_DEFAULT_SIZE[CanvasNodeType.Image].height };

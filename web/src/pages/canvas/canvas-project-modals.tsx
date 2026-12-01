@@ -15,7 +15,7 @@ import { CanvasNodeSuperResolveDialog } from "@/components/canvas/canvas-node-su
 import type { SuperResolvePayload } from "@/services/api/comfyui-upscale";
 import { CanvasPluginManagerModal } from "@/components/canvas/canvas-plugin-manager-modal";
 import { CanvasVersionCompareModal } from "@/components/canvas/canvas-version-compare-modal";
-import { type AgentPlanVerdict } from "@/lib/canvas/agent-permissions";
+import type { PendingAgentPlan } from "./hooks/use-agent-bridge";
 import { focusNodeElement, restoreCanvasFocus } from "@/lib/canvas/canvas-node-focus";
 import { type ImagePresetId } from "@/lib/canvas/image-presets";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -48,8 +48,7 @@ export type CanvasProjectModalsProps = {
     angleNode: CanvasNodeData | null;
     onCloseAngle: () => void;
     onConfirmAngle: (node: CanvasNodeData, params: CanvasImageAngleParams) => void;
-    pendingAgentPlan: { plan: AgentPlanVerdict; proceed: () => void } | null;
-    pendingAgentCost: string | null;
+    pendingAgentPlan: PendingAgentPlan | null;
     onCancelAgentPlan: () => void;
     onConfirmAgentPlan: () => void;
     presetNode: CanvasNodeData | null;
@@ -112,7 +111,6 @@ export function CanvasProjectModals(props: CanvasProjectModalsProps) {
         onCloseAngle,
         onConfirmAngle,
         pendingAgentPlan,
-        pendingAgentCost,
         onCancelAgentPlan,
         onConfirmAgentPlan,
         presetNode,
@@ -226,7 +224,7 @@ export function CanvasProjectModals(props: CanvasProjectModalsProps) {
             <AgentConfirmDialog
                 plan={pendingAgentPlan?.plan ?? null}
                 open={Boolean(pendingAgentPlan)}
-                costText={pendingAgentCost}
+                generations={pendingAgentPlan?.generations ?? []}
                 onCancel={onCancelAgentPlan}
                 onConfirm={onConfirmAgentPlan}
             />

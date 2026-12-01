@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import i18n from "@/i18n";
 
-import type { CanvasAgentOp, CanvasAgentSnapshot } from "@/lib/canvas/canvas-agent-ops";
+import type { CanvasAgentApplyResult, CanvasAgentOp, CanvasAgentSnapshot } from "@/lib/canvas/canvas-agent-ops";
 import { isAgentPermissionMode } from "@/lib/canvas/agent-permissions";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { readLocalAgentConfig } from "@/services/api/canvas-agent";
@@ -11,7 +11,8 @@ export type AgentEventLog = { id: string; time: string; title: string; text: str
 export type AgentPermissionMode = "request" | "automatic" | "full";
 export type AgentCanvasContext = {
     snapshot: CanvasAgentSnapshot;
-    applyOps: (ops?: CanvasAgentOp[]) => CanvasAgentSnapshot;
+    applyOps: (ops?: CanvasAgentOp[]) => CanvasAgentApplyResult;
+    isGenerationPending?: (nodeId: string) => boolean;
     undoOps: () => CanvasAgentSnapshot | null;
     canUndo: boolean;
 };

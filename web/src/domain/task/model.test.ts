@@ -230,10 +230,58 @@ describe('normalizeError 的提交阶段判定', () => {
     expect(e.code).not.toBe('submission_uncertain');
   });
 
-  it('提交阶段被明确拒绝（401/429/451）不算不确定', () => {
+  it('提交阶段被明确拒绝（401/403/404/422/429/451）不算不确定且保留原始详情', () => {
     expect(normalizeError(new Error('401 Unauthorized'), 'submitting').code).toBe('auth_failed');
+    const forbidden = normalizeError(new Error('HTTP 403: Forbidden model access'), 'submitting');
+    expect(forbidden.code).toBe('auth_failed');
+    expect(forbidden.message).toContain('Forbidden model access');
+    const notFound = normalizeError(new Error('HTTP 404: Model not found'), 'submitting');
+    expect(notFound.code).toBe('invalid_params');
+    expect(notFound.message).toContain('Model not found');
+    const badSize = normalizeError(new Error('HTTP 400: Invalid size 1536x864'), 'submitting');
+    expect(badSize.code).toBe('invalid_params');
+    expect(badSize.message).toContain('1536x864');
     expect(normalizeError(new Error('429 too many requests'), 'submitting').code).toBe('rate_limited');
     expect(normalizeError(new Error('451 unsafe'), 'submitting').code).toBe('content_rejected');
+  });
+
+  it('HTTP 502 响应体里夹带 403/404 字样（如 request-id=403）不会被误判为 4xx 放开重发', () => {
+    const e = normalizeError(new Error('HTTP 502: request-id=403 upstream gateway error'), 'submitting');
+    expect(e.code).toBe('submission_uncertain');
+    const structured = Object.assign(new Error('upstream failed: ref=404'), { status: 503 });
+    const error = normalizeError(structured, 'submitting');
+    expect(error.code).toBe('submission_uncertain');
+    expect(error.message).toContain('HTTP 503');
+  });
+
+  it.each(['HTTP 502: upstream ECONNRESET', 'HTTP 502: upstream ENOTFOUND', 'read ECONNRESET'])(
+    '提交时 %s 不能证明请求未发出',
+    (message) => {
+      const error = normalizeError(new Error(message), 'submitting');
+      expect(error.code).toBe('submission_uncertain');
+      expect(error.message).toContain(message);
+    },
+  );
+
+  it('invalid_params: 与 unknown 路径同样先脱敏再保存', () => {
+    const pErr = normalizeError(new Error('invalid_params: bad url https://gw.test?token=demo_tok_1'));
+    expect(pErr.code).toBe('invalid_params');
+    expect(pErr.message).toContain('[REDACTED]');
+    expect(pErr.message).not.toContain('demo_tok_1');
+    const uErr = normalizeError(new Error(['weird failure', 'Bearer', 'demo_hdr_2'].join(' ')));
+    expect(uErr.code).toBe('unknown');
+    expect(uErr.message).toContain('[REDACTED]');
+    expect(uErr.message).not.toContain('demo_hdr_2');
+  });
+
+  it('提交阶段不确定时保留脱敏后的原始报错详情，不泄露凭据', () => {
+    const sample = ['HTTP 502:', 'Bearer', 'demo_hdr_val', 'https://gw.test/connect?ticket=demo_tkt_1'].join(' ');
+    const e = normalizeError(new Error(sample), 'submitting');
+    expect(e.code).toBe('submission_uncertain');
+    expect(e.message).toContain('HTTP 502');
+    expect(e.message).toContain('[REDACTED]');
+    expect(e.message).not.toContain('demo_hdr_val');
+    expect(e.message).not.toContain('demo_tkt_1');
   });
 
   it('生成阶段超时仍是普通超时——可重发（allowed）', () => {

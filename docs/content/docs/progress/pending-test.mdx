@@ -3,6 +3,17 @@ title: Pending Tests
 description: Implemented changes that still need manual verification
 ---
 
+## Agent generation parameter review
+
+- In the native Agent and via MCP, request text, image, video, and audio generation. Check the model, quantity, reference assets, prompt and estimated cost, plus settings specific to each type. Generation must wait for approval in all three permission modes.
+- Cancel one request and confirm another. Verify that repeated requests for the same pending node share one approval, and that changed settings or references require a fresh review. A missing required ComfyUI reference must prevent confirmation.
+- Check that the legacy image and video tools request approval on the open canvas. Before approval, the tool response should report `awaitingConfirmation` and the node status query should show `awaiting_confirmation` for nodes already on the canvas. Verify the Windows desktop dialog and real provider submission separately.
+
+## Image generation diagnostics and retry protection
+
+- In Windows desktop, open a direct ComfyUI workflow with a required image input. Confirm both the composer and workflow settings show the requirement. A generation triggered through the canvas Agent or MCP should stop before creating a task when the image is missing. Connect the image and confirm the same node can generate.
+- Use a mock provider to check failures during image submission and ModelScope polling. Confirm the UI shows useful HTTP status and error details with credentials redacted. An explicit parameter rejection with no evidence of acceptance can be corrected on the same node. Ambiguous timeouts, 5xx responses that mention a connection reset, moderation failures, upstream task IDs, and partial results should keep retry protection. Live ModelScope generation and size support remain to be verified separately.
+
 ## 声明式模型协议插件体系验收
 
 - **插件中心四模态协议管理**：打开侧边栏「插件」，切换「文本协议 / 图片协议 / 视频协议 / 音频协议」分类，验证 16 套内置协议均可独立启停、导出 `.protocol.json` 清单，并通过「安装插件」导入自定义 JSON 协议包或配置远程清单 URL 热更新。

@@ -11,6 +11,8 @@
  * ModelScope 适配器移植负责，别在这里偷偷再发一次请求。
  */
 
+import { redactErrorDetail } from '@/domain/task/model';
+
 /** 上游明确收单但本地没拿到产物。message 以固定前缀开头，供 normalizeError 兜底识别。 */
 export class ProviderResultPendingError extends Error {
   readonly code = 'provider_result_pending' as const;
@@ -19,7 +21,7 @@ export class ProviderResultPendingError extends Error {
 
   constructor(opts: { taskId?: string | null; rawResponse?: string; detail?: string }) {
     const taskId = opts.taskId?.trim() || null;
-    const detail = opts.detail || '异步服务只回了任务号，图要轮询取';
+    const detail = redactErrorDetail(opts.detail ?? '') || '异步服务只回了任务号，图要轮询取';
     super(
       taskId
         ? `上游已经收单，这次可能已经计费，但本地没拿到图。别直接重试，那会再买一张；先拿任务号 ${taskId} 去厂商后台确认那次有没有出图。上游说：${detail}`

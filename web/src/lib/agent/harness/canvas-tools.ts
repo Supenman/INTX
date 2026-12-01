@@ -1,16 +1,14 @@
 import { nanoid } from "nanoid";
 
-import { planAgentOps, type AgentPermissionMode } from "@/lib/canvas/agent-permissions";
-import type { CanvasAgentOp, CanvasAgentSnapshot } from "@/lib/canvas/canvas-agent-ops";
+import type { CanvasAgentApplyResult, CanvasAgentOp, CanvasAgentSnapshot } from "@/lib/canvas/canvas-agent-ops";
 import { getNodeSpec } from "@/lib/canvas/node-registry";
 import type { NativeAgentToolSchema } from "@/services/api/agent-chat";
-import { CanvasNodeType, type CanvasNodeTypeId, type Position } from "@/types/canvas";
+import { CanvasNodeType, type CanvasGenerationMode, type CanvasNodeMetadata, type CanvasNodeTypeId, type Position } from "@/types/canvas";
 import { buildCanvasDigest } from "./canvas-digest";
 
 export type CanvasBridge = {
     getSnapshot: () => CanvasAgentSnapshot | null;
-    applyOps: (ops: CanvasAgentOp[]) => CanvasAgentSnapshot | null;
-    getPermission?: () => AgentPermissionMode;
+    applyOps: (ops: CanvasAgentOp[]) => CanvasAgentApplyResult | null;
 };
 
 export type ToolExecutionOutcome = {
@@ -18,6 +16,7 @@ export type ToolExecutionOutcome = {
     summary: string;
     result: unknown;
     mutated?: boolean;
+    awaitingConfirmation?: boolean;
 };
 
 const VALID_NODE_TYPES = new Set<string>([
@@ -50,6 +49,10 @@ export const NATIVE_CANVAS_TOOLS: NativeAgentToolSchema[] = [
                             prompt: { type: "string", description: "提示词（图片/视频/音频/文本生成提示）" },
                             content: { type: "string", description: "文本节点的正文内容" },
                             aspectRatio: { type: "string", enum: ["1:1", "16:9", "9:16", "4:3", "3:4"], description: "可选：图片/视频节点画面比例（如 16:9 横屏、9:16 短剧竖屏）" },
+                            model: { type: "string", description: "用户指定的生成模型；省略时用当前类型的默认模型" },
+                            count: { type: "integer", description: "图片张数或文本份数" },
+                            seconds: { type: "string", description: "视频时长（秒）" },
+                            audioVoice: { type: "string", description: "音频音色" },
                             x: { type: "number", description: "可选世界坐标 X；留空则自动在视口内排布" },
                             y: { type: "number", description: "可选世界坐标 Y；留空则自动在视口内排布" },
                             connect_from: {
@@ -62,6 +65,7 @@ export const NATIVE_CANVAS_TOOLS: NativeAgentToolSchema[] = [
                     },
                 },
                 focus: { type: "boolean", description: "创建后是否自动平滑移动视口聚焦到新节点，默认 true" },
+                requestGeneration: { type: "boolean", description: "仅在用户明确要求生成时设为 true，把新节点的参数交给用户确认。默认只建节点。" },
             },
             required: ["nodes"],
         },
@@ -144,7 +148,7 @@ export const NATIVE_CANVAS_TOOLS: NativeAgentToolSchema[] = [
     },
     {
         name: "trigger_generation",
-        description: "对指定节点立即发起 AI 生成（仅在用户明确要求立即生图/生视频/生文本/生音频时调用）。",
+        description: "为指定节点提交生成参数供用户确认。仅在用户明确请求生成时调用，返回等待确认并不代表已下单。",
         parameters: {
             type: "object",
             properties: {
@@ -317,13 +321,17 @@ export function executeNativeCanvasTool(
             return { ok: false, summary: "未提供要创建的节点", result: { error: "nodes 数组不能为空" } };
         }
         const normalized = rawItems.slice(0, 12).map((item) => {
-            const typeStr = typeof item.type === "string" && VALID_NODE_TYPES.has(item.type) ? (item.type as CanvasNodeTypeId) : CanvasNodeType.Image;
+            const typeStr: CanvasGenerationMode = typeof item.type === "string" && VALID_NODE_TYPES.has(item.type) ? (item.type as CanvasGenerationMode) : CanvasNodeType.Image;
             const spec = getNodeSpec(typeStr);
             return {
                 id: `${typeStr}-${nanoid(8)}`,
                 type: typeStr,
                 title: typeof item.title === "string" && item.title.trim() ? item.title.trim() : spec.title,
                 prompt: typeof item.prompt === "string" ? item.prompt : undefined,
+                model: typeof item.model === "string" ? item.model.trim() : undefined,
+                count: typeof item.count === "number" && Number.isInteger(item.count) && item.count > 0 ? item.count : undefined,
+                seconds: typeof item.seconds === "string" ? item.seconds : undefined,
+                audioVoice: typeof item.audioVoice === "string" ? item.audioVoice : undefined,
                 content: typeof item.content === "string" ? item.content : undefined,
                 x: typeof item.x === "number" && Number.isFinite(item.x) ? item.x : undefined,
                 y: typeof item.y === "number" && Number.isFinite(item.y) ? item.y : undefined,
@@ -351,10 +359,15 @@ export function executeNativeCanvasTool(
 
         normalized.forEach((item, idx) => {
             const pos = { x: item.x ?? autoPositions[idx].x, y: item.y ?? autoPositions[idx].y };
-            const metadata: Record<string, unknown> = {};
+            const metadata: CanvasNodeMetadata = {};
             if (item.prompt) metadata.prompt = item.prompt;
             if (item.size) metadata.size = item.size;
             if (item.content && item.type === CanvasNodeType.Text) metadata.content = item.content;
+            if (item.model) metadata.model = item.model;
+            if (item.count && item.type === CanvasNodeType.Image) metadata.count = item.count;
+            if (item.count && item.type === CanvasNodeType.Text) metadata.textCount = item.count;
+            if (item.seconds && item.type === CanvasNodeType.Video) metadata.seconds = item.seconds;
+            if (item.audioVoice && item.type === CanvasNodeType.Audio) metadata.audioVoice = item.audioVoice;
             ops.push({
                 type: "add_node",
                 id: item.id,
@@ -369,6 +382,7 @@ export function executeNativeCanvasTool(
             for (const fromId of item.connectFrom) {
                 ops.push({ type: "connect_nodes", fromNodeId: fromId, toNodeId: item.id });
             }
+            if (args.requestGeneration === true) ops.push({ type: "run_generation", nodeId: item.id, mode: item.type });
         });
 
         const createdIds = createdSummary.map((n) => n.id);
@@ -380,6 +394,12 @@ export function executeNativeCanvasTool(
             if (focusOp) bridge.applyOps([focusOp]);
         }
 
+        if (args.requestGeneration === true) {
+            const pendingIds = nextSnapshot?.pendingGenerationNodeIds ?? [];
+            const created = createdSummary.filter(({ id }) => nextSnapshot?.nodes.some((node) => node.id === id));
+            if (!pendingIds.length) return { ok: false, mutated: created.length > 0, summary: "未能准备生成确认", result: { created, started: false } };
+            return { ok: true, mutated: created.length > 0, awaitingConfirmation: true, summary: `已准备 ${pendingIds.length} 项待确认生成`, result: { created, started: false, awaitingConfirmation: true, pendingGenerationNodeIds: pendingIds } };
+        }
         return {
             ok: true,
             mutated: true,
@@ -480,20 +500,18 @@ export function executeNativeCanvasTool(
             return { ok: false, summary: `找不到要生成的节点：${nodeId}`, result: { error: `节点 ${nodeId} 不存在` } };
         }
         const mode: "text" | "image" | "video" | "audio" = target.type === CanvasNodeType.Video ? "video" : target.type === CanvasNodeType.Audio ? "audio" : target.type === CanvasNodeType.Text ? "text" : "image";
-        const prompt = typeof args.prompt === "string" ? args.prompt : target.metadata?.prompt;
+        const prompt = typeof args.prompt === "string" ? args.prompt : undefined;
         const op: CanvasAgentOp = { type: "run_generation", nodeId, mode, prompt };
-        const permission = bridge.getPermission?.() ?? "automatic";
-        const awaitingConfirmation = planAgentOps([op], permission).pending.length > 0;
-        bridge.applyOps([op]);
-        if (awaitingConfirmation) {
-            return {
-                ok: true,
-                mutated: true,
-                summary: `已请求对「${target.title}」发起生成（等待用户确认）`,
-                result: { started: false, awaitingConfirmation: true, nodeId, mode, note: "画布已弹出扣费确认框，请提示用户点击「确认执行」后才会真正开始生成，切勿说已生成完成。" },
-            };
+        const result = bridge.applyOps([op]);
+        if (!result?.pendingGenerationNodeIds?.includes(nodeId)) {
+            return { ok: false, summary: `「${target.title}」当前无法提交生成确认`, result: { started: false, nodeId, mode, error: "请检查节点是否仍在生成、需取回原任务或存在重发保护。" } };
         }
-        return { ok: true, mutated: true, summary: `已对「${target.title}」发起生成`, result: { started: true, nodeId, mode } };
+        return {
+            ok: true,
+            awaitingConfirmation: true,
+            summary: `「${target.title}」等待用户确认`,
+            result: { started: false, awaitingConfirmation: true, nodeId, mode },
+        };
     }
 
     if (toolName === "focus_viewport") {

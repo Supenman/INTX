@@ -22,6 +22,9 @@
 
 ## Unreleased
 
+- [优化] INTX Agent 与 MCP 生成统一先确认参数，展示实际模型、参考素材和费用预估，并阻止重复提交或用已变更的草稿直接生成。
+- [修复] ComfyUI 生成前检查必填参考图。生图与 Agent 失败显示脱敏诊断，并保留可能已收单任务的重发保护。
+
 - [功能/插件] 集成开源 3DStudio（MIT）为随包离线的「3D 导演台（`3d-director`）」官方画布插件节点（3.6 MB 离线 WebGL 运行时、IndexedDB 虚拟文件系统与场景 JSON 独立落盘、WebP 定格输出、全屏模态编辑、上游参考图叠层与一键连线下游生图/存资产），并在全站 6 处入口统一所有画布插件的单色 Lucide 图标，在插件中心顶部新增「官方插件」标签页。
 
 - [功能/Agent & MCP] 全面升级 INTX 原生画布 Agent 与首页入口（支持 `@` 节点引用、`/` 技能模板与技能管理、Streamdown Markdown 渲染、节点打组与自动整理、首页模型/技能/预设直选与入画布自动执行）；新增独立「INTX MCP」管理页（自动检测本机 Codex / Claude Code / Claude Desktop / Cursor 并支持一键配置与断开）。

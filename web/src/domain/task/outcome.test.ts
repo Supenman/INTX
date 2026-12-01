@@ -54,8 +54,8 @@ describe('readTaskOutcome · 必须先确认的失败', () => {
     expect(readTaskOutcome(src({ error: err('auth_failed') }))?.reason).toBe('config_required');
   });
 
-  it('审核拒绝 / 参数非法 → 先改提示词', () => {
-    expect(readTaskOutcome(src({ error: err('content_rejected') }))?.reason).toBe('input_rejected');
+  it('审核拒绝须核对原单，参数非法则提示修正输入', () => {
+    expect(readTaskOutcome(src({ error: err('content_rejected') }))).toMatchObject({ regenerate: 'confirm', reason: 'moderation_rejected' });
     expect(readTaskOutcome(src({ error: err('invalid_params') }))?.reason).toBe('input_rejected');
   });
 
@@ -96,6 +96,11 @@ describe('readTaskOutcome · 优先级', () => {
   it('明确的确认码优先于上游任务号', () => {
     const o = readTaskOutcome(src({ error: err('submission_uncertain'), upstreamRef: 'req-42' }));
     expect(o?.reason).toBe('submission_unknown');
+  });
+
+  it.each(['invalid_params', 'auth_failed'])('已有上游任务号时，%s 不能覆盖收单证据', (code) => {
+    const o = readTaskOutcome(src({ error: err(code), upstreamRef: 'req-42' }));
+    expect(o).toMatchObject({ regenerate: 'confirm', reason: 'provider_result_pending' });
   });
 });
 

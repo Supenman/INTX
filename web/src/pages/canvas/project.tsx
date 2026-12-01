@@ -30,7 +30,6 @@ import { focusNodeElement, restoreCanvasFocus } from "@/lib/canvas/canvas-node-f
 import { fitNodeSize, nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { resolveImagePreset, type ImagePresetId } from "@/lib/canvas/image-presets";
 import { estimateGenerationCost } from "@/domain/cost";
-import { type AgentPlanVerdict } from "@/lib/canvas/agent-permissions";
 import { captureVideoFrame, type VideoFramePosition } from "@/lib/canvas/canvas-video-frame";
 import { extractVideoAudio } from "@/lib/canvas/extract-video-audio";
 import { App, Button, Modal } from "antd";
@@ -60,7 +59,7 @@ import { CanvasZoomControls } from "@/components/canvas/canvas-zoom-controls";
 import { useAgentStore } from "@/stores/use-agent-store";
 import { buildAgentReferencesFromNodes } from "@/lib/agent/canvas-reference-handoff";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
-import { useAgentBridge } from "@/pages/canvas/hooks/use-agent-bridge";
+import { useAgentBridge, type PendingAgentPlan } from "@/pages/canvas/hooks/use-agent-bridge";
 import { useCanvasViewport } from "./hooks/use-canvas-viewport";
 import { useCanvasPointerGestures } from "./hooks/use-canvas-pointer-gestures";
 import { useCanvasKeyboardShortcuts } from "./hooks/use-canvas-keyboard-shortcuts";
@@ -306,7 +305,7 @@ function InfiniteCanvasPage() {
     // 存进 store 并落 localStorage，否则每次进画布都要重选一遍，用户会烦到直接选 full 图省事。
     // 用 store 而不是本地 state：输入框右下角的三档菜单（PermissionModeMenu）要改同一个值。
     const agentPermission = useAgentStore((state) => state.permission);
-    const [pendingAgentPlans, setPendingAgentPlans] = useState<Array<{ plan: AgentPlanVerdict; proceed: () => void }>>([]);
+    const [pendingAgentPlans, setPendingAgentPlans] = useState<PendingAgentPlan[]>([]);
     const pendingAgentPlan = pendingAgentPlans[0] ?? null;
     const [previewNodeId, setPreviewNodeId] = useState<string | null>(null);
     const [hoverPreviewNodeId, setHoverPreviewNodeId] = useState<string | null>(null);
@@ -971,7 +970,7 @@ function InfiniteCanvasPage() {
         return map;
     }, [connections, nodeById]);
     const referenceConnectedNodeIds = useMemo(() => new Set([referencePickerNodeId, ...(referencePickerNodeId ? connectedNodesByNodeId.get(referencePickerNodeId)?.flatMap((node) => node.type === CanvasNodeType.Group ? [node.id, ...getGroupResourceNodes(node.id, nodes).map((child) => child.id)] : [node.id]) || [] : [])].filter((id): id is string => Boolean(id))), [connectedNodesByNodeId, nodes, referencePickerNodeId]);
-    const handleAgentPlanPending = useCallback((plan: AgentPlanVerdict, proceed: () => void) => setPendingAgentPlans((prev) => [...prev, { plan, proceed }]), []);
+    const handleAgentPlanPending = useCallback((plan: PendingAgentPlan) => setPendingAgentPlans((prev) => [...prev, plan]), []);
     const { applyAgentOps } = useAgentBridge({
         projectId,
         title: currentProject?.title,
@@ -1762,28 +1761,6 @@ function InfiniteCanvasPage() {
         setPresetNodeId,
     });
 
-    const pendingAgentCost = useMemo(() => {
-        const spend = pendingAgentPlan?.plan.pending.filter((verdict) => verdict.reason === "costs_money") ?? [];
-        if (!spend.length) return null;
-        let amount = 0;
-        let currency: string | null = null;
-        for (const verdict of spend) {
-            const op = verdict.op;
-            if (op.type !== "run_generation") continue;
-            const target = nodes.find((node) => node.id === op.nodeId);
-            const kind = op.mode ?? "image";
-            // 音频没有按张计价的单价模型，估不出来就老实返回 null，不编号码。
-            if (kind === "audio") return null;
-            const config = buildGenerationConfig(effectiveConfig, target, kind);
-            const pricing = findChannelModelPricing(config, config.model || config.imageModel);
-            const count = Math.max(1, Number(config.count) || 1);
-            const cost = estimateGenerationCost({ pricing, kind, outputCount: count, modelId: config.model });
-            if (!cost) return null;
-            amount += cost.amount;
-            currency = currency ?? cost.currency;
-        }
-        return currency ? `${currency} ${amount.toFixed(2)}` : null;
-    }, [pendingAgentPlan, nodes, effectiveConfig]);
     const handleFontSizeChange = useCallback((nodeId: string, fontSize: number) => {
         setNodes((prev) => prev.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, fontSize } } : node)));
     }, []);
@@ -2457,12 +2434,13 @@ function InfiniteCanvasPage() {
                     onCloseAngle={() => setAngleNodeId(null)}
                     onConfirmAngle={(node, params) => void generateAngleNode(node, params)}
                     pendingAgentPlan={pendingAgentPlan}
-                    pendingAgentCost={pendingAgentCost}
-                    onCancelAgentPlan={() => setPendingAgentPlans((prev) => prev.slice(1))}
+                    onCancelAgentPlan={() => {
+                        pendingAgentPlan?.cancel();
+                        setPendingAgentPlans((prev) => prev.filter((item) => item !== pendingAgentPlan));
+                    }}
                     onConfirmAgentPlan={() => {
-                        const run = pendingAgentPlan?.proceed;
-                        setPendingAgentPlans((prev) => prev.slice(1));
-                        run?.();
+                        setPendingAgentPlans((prev) => prev.filter((item) => item !== pendingAgentPlan));
+                        if (pendingAgentPlan && !pendingAgentPlan.proceed()) message.warning(t("canvas.agentPermission.draftChanged"));
                     }}
                     presetNode={presetNode}
                     onClosePreset={() => setPresetNodeId(null)}

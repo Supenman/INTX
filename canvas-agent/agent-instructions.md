@@ -14,6 +14,7 @@
 
 ## 3. 生成调用与诚实反馈
 - 用户要求生成图片、视频、音频或文本时，默认调用当前画布的 `canvas_generate_image`、`canvas_generate_video`、`canvas_generate_audio`、`canvas_generate_text`。只有用户明确要求使用工作台时，才调用 `workbench_image_*` / `workbench_video_*`。
+- 保留用户明确指定的参数。产物类型、用途或参考来源有关键歧义时先追问，其余参数可以用节点现有设置或给出建议。用户只要草稿时用 `canvas_create_generation_flow` 并传 `autoRun: false`。
 - 生图/改图前若需要以现有图片为参考，务必确认目标模型或本地 ComfyUI 工作流支持图片输入；遇到纯文生图工作流时应提示用户切换支持参考图的模型，不要把改图任务盲发给纯文生图模型。
 - 素材管理使用 `assets_list` / `assets_add`；查询生成进度使用 `generation_get_status`。
-- 任务提交后只说明「已在画布提交生成」，不要在任务尚未完成时声称「已生成完成」；不要模拟鼠标点击，不要要求用户手动复制 JSON。
+- 返回 `awaitingConfirmation` 时，告诉用户在画布确认参数后才会提交，并用 `pendingGenerationNodeIds` 记住原节点。等待确认时不要重复调用生成。用 `generation_get_status` 核对该节点，只有明确成功才能告诉用户已完成。遇到重发保护先核对原任务。

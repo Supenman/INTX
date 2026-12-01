@@ -35,6 +35,7 @@ export type OutcomeReason =
   | 'already_charged_save_failed'
   | 'config_required'
   | 'input_rejected'
+  | 'moderation_rejected'
   | 'partial_results'
   | 'provider_result_pending'
   | 'transient_failure';
@@ -64,7 +65,7 @@ const CONFIRM_BY_CODE: Readonly<Record<string, OutcomeReason>> = {
   submission_uncertain: 'submission_unknown',
   local_save_failed: 'already_charged_save_failed',
   auth_failed: 'config_required',
-  content_rejected: 'input_rejected',
+  content_rejected: 'moderation_rejected',
   invalid_params: 'input_rejected',
   provider_result_pending: 'provider_result_pending',
 };
@@ -101,12 +102,14 @@ export function readTaskOutcome(source: OutcomeSource | null | undefined): TaskO
     if (hasResults) return ok('failed', 'confirm', 'partial_results');
 
     const confirmReason = CONFIRM_BY_CODE[code];
-    if (confirmReason) return ok('failed', 'confirm', confirmReason);
+    const canCorrectInputs = confirmReason === 'input_rejected' || confirmReason === 'config_required';
+    if (confirmReason && !canCorrectInputs) return ok('failed', 'confirm', confirmReason);
 
     // 上游给过任务号却没拿到产物：先去厂商后台确认，别直接再买一张
     if (typeof source.upstreamRef === 'string' && source.upstreamRef.trim()) {
       return ok('failed', 'confirm', 'provider_result_pending');
     }
+    if (confirmReason) return ok('failed', 'confirm', confirmReason);
 
     // 剩下都是限流 / 超时 / 5xx / 网络 / 未知：原样重试是合理的
     return ok('failed', 'allowed', 'transient_failure');

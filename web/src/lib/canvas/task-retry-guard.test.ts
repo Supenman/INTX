@@ -42,4 +42,20 @@ describe("retryBlockedByError", () => {
         expect(retryBlockedByError(new Error("upload failed"))).toBe(false);
         expect(retryBlockedByError(null)).toBe(false);
     });
+
+    it("参数或鉴权失败且无收单证据时可在原节点修正", () => {
+        expect(retryBlockedByError(errorFor(failedTask("invalid_params")))).toBe(false);
+        expect(retryBlockedByError(errorFor(failedTask("auth_failed")))).toBe(false);
+    });
+
+    it("内容审核可能发生在生成后，即使无任务号也不直接重发", () => {
+        expect(retryBlockedByError(errorFor(failedTask("content_rejected")))).toBe(true);
+    });
+
+    it("已有部分产物（partial_results）或已拿到上游任务号时，即使归类为参数/审核拒绝仍禁止直接重发", () => {
+        const partial = { id: "task-p", status: "failed", error: { code: "invalid_params", message: "" }, resultAssetIds: ["asset-1"], upstreamRef: null } as unknown as Task;
+        expect(retryBlockedByError(errorFor(partial))).toBe(true);
+        expect(retryBlockedByError(errorFor(failedTask("invalid_params", "upstream-42")))).toBe(true);
+        expect(retryBlockedByError(errorFor(failedTask("content_rejected", "upstream-43")))).toBe(true);
+    });
 });

@@ -3,6 +3,7 @@ import { Input, InputNumber, Select, Tooltip } from "antd";
 import { BookmarkPlus, Check, ChevronDown, ChevronRight, Dices, ExternalLink, Lock, Pin, RefreshCw, RotateCcw, Search, Settings2, Trash2, Unlock, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { isWorkflowImageFieldRequired } from "@/domain/comfyui/workflow-compiler";
 import { extractComfyGraphParamGroups, type ComfyGraphParamItem } from "@/domain/comfyui/workflow-inspector";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -17,7 +18,7 @@ import {
 } from "@/lib/comfyui/workflow-presets";
 import { DEFAULT_COMFYUI_BASE_URL } from "@/services/api/comfyui-direct";
 import { getCachedComfyObjectInfo, resolveLiveFieldSpec } from "@/services/api/comfyui-object-info-cache";
-import { findChannelModel, LOCAL_COMFY_CHANNEL_ID, modelWorkflowOf, resolveModelChannel, useConfigStore, type AiConfig } from "@/stores/use-config-store";
+import { findChannelModel, LOCAL_COMFY_CHANNEL_ID, modelCapabilityOf, modelWorkflowOf, resolveModelChannel, useConfigStore, type AiConfig } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import type { ComfyWorkflowContract, ComfyWorkflowField, WorkflowValue, WorkflowValues } from "@/types/comfy-workflow";
 
@@ -44,6 +45,7 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const { buttonRef, panelRef, panelProps, open, setOpen, buttonRect, anchorRect, buttonWidth, panelHeight, layer } = useAnchoredPopover({ onOpenChange, label: t("settingsPanels.workflow.title") });
     const workflow = modelWorkflowOf(config, config.model);
+    const capability = modelCapabilityOf(config, config.model);
     const channel = resolveModelChannel(config, config.model);
     const isDirectComfy = Boolean(workflow?.direct || channel?.id === LOCAL_COMFY_CHANNEL_ID);
     const hasPromptGraph = Boolean(isDirectComfy && workflow?.promptGraph);
@@ -567,7 +569,11 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                     {workflow?.fields.filter((field) => field.media).map((field) => {
                         const index = field.media === "video" ? field.videoIndex : field.imageIndex;
                         const inputName = index === undefined ? field.key : `${index + 1}`;
-                        const requirement = field.required || (field.array && (field.min ?? 0) > 0)
+                        const isRequiredMedia = (field.array && (field.min ?? 0) > 0)
+                            || (field.media === "image" && (capability === "image" || capability === "video")
+                                ? isWorkflowImageFieldRequired(workflow, field.key)
+                                : field.required);
+                        const requirement = isRequiredMedia
                             ? "required"
                             : field.array
                                 ? "optionalArray"

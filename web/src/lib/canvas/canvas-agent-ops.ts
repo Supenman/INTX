@@ -23,6 +23,8 @@ export type CanvasAgentSnapshot = {
     viewport: ViewportTransform;
 };
 
+export type CanvasAgentApplyResult = CanvasAgentSnapshot & { pendingGenerationNodeIds?: string[] };
+
 export function summarizeCanvasAgentOps(ops?: CanvasAgentOp[]) {
     const counts = (Array.isArray(ops) ? ops : []).reduce<Record<string, number>>((acc, op) => {
         if (!op?.type) return acc;

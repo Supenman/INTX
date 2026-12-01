@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { extractComfyWorkflowFromPng, parseComfyWorkflowJson } from "./png-workflow";
 import { extractComfyGraphParamGroups, inspectComfyWorkflow, makeNodeParamKey } from "./workflow-inspector";
-import { compileComfyPromptGraph } from "./workflow-compiler";
+import { compileComfyPromptGraph, isWorkflowImageFieldRequired, missingWorkflowImageSlots } from "./workflow-compiler";
 import type { ComfyPromptGraph } from "@/types/comfy-workflow";
 
 function buildMinimalPngWithText(chunks: Array<{ type: "tEXt" | "iTXt"; keyword: string; value: string }>): Uint8Array {
@@ -203,7 +203,7 @@ describe("domain/comfyui", () => {
         expect(compiled["7"].inputs.filename_prefix).toBe("CustomPrefix");
     });
 
-    it("throws a clear error when requireBoundImages is enabled and a wired LoadImage slot has no uploaded image", () => {
+    it("uses the same reference requirement for panel, preflight, and compilation", () => {
         const wiredGraph: ComfyPromptGraph = {
             ...sampleImageGraph,
             "6": {
@@ -211,14 +211,23 @@ describe("domain/comfyui", () => {
                 inputs: { ...sampleImageGraph["6"].inputs, latent_image: ["5", 0] },
             },
         };
-        const inspected = inspectComfyWorkflow(wiredGraph);
+        const { contract } = inspectComfyWorkflow(wiredGraph);
+        expect(isWorkflowImageFieldRequired(contract, "image")).toBe(true);
+        expect(missingWorkflowImageSlots(contract, 0)).toEqual(["角色参考图"]);
+        expect(missingWorkflowImageSlots(contract, 1)).toEqual([]);
         expect(() =>
-            compileComfyPromptGraph(inspected.contract, {
+            compileComfyPromptGraph(contract, {
                 prompt: "portrait",
                 uploadedImages: [],
                 requireBoundImages: true,
             }),
-        ).toThrow(/参考图/);
+        ).toThrow(/invalid_params:.*角色参考图/);
+        expect(compileComfyPromptGraph(contract, { uploadedImages: ["input.png"], requireBoundImages: true })["5"].inputs.image).toBe("input.png");
+
+        const disabled = { ...contract, bindings: contract.bindings?.map((binding) => binding.key === "image" ? { ...binding, enabled: false } : binding) };
+        expect(isWorkflowImageFieldRequired(disabled, "image")).toBe(false);
+        expect(missingWorkflowImageSlots(disabled, 0)).toEqual([]);
+        expect(compileComfyPromptGraph(disabled, { requireBoundImages: true })["5"].inputs.image).toBe("ref.png");
     });
 
     it("traces prompt through SamplerCustomAdvanced -> CFGGuider -> Switch/Rewriter subgraph into Text (user_prompt) and parses colon subgraph IDs", () => {

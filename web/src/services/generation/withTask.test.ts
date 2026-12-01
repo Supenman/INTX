@@ -58,6 +58,23 @@ describe('已收单但没拿到图：confirm 是硬底线', () => {
     expect(readTaskOutcome(task)?.regenerate).toBe('confirm');
   });
 
+  it('查单错误在返回和落盘前脱敏，并保留原任务号', async () => {
+    const failure = new ProviderResultPendingError({
+      taskId: 'task-42',
+      detail: 'HTTP 403: https://gw.test/task?token=demo_poll_token {"api_key":"demo_json_value"}',
+    });
+    expect(failure.message).toContain('[REDACTED]');
+    expect(failure.message).not.toContain('demo_poll_token');
+
+    const { error, log } = await rejected(failure);
+    const task = await onlyTask(log);
+    expect(task.upstreamRef).toBe('task-42');
+    expect(task.error?.message).toContain('HTTP 403');
+    expect(task.error?.message).not.toContain('demo_poll_token');
+    expect(task.error?.message).not.toContain('demo_json_value');
+    expect((error as Error).message).toBe(task.error?.message);
+  });
+
   it('ProviderResultPendingError 被跨层转成普通 Error：码不退化、任务号不丢', async () => {
     const crossed = new Error(new ProviderResultPendingError({ taskId: 'tk-x' }).message);
     const { log } = await rejected(crossed);
