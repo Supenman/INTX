@@ -807,15 +807,10 @@ function isModelScopeRequest(requestConfig: AiConfig) {
 
 async function requestModelScopeImages(requestConfig: AiConfig, prompt: string, referenceCount: number, options: RequestOptions | undefined, hooks: SubmitHooks | undefined) {
     // 出网方式跟渠道走：渠道选「直连」就不套本地代理。
-    const transport = createModelScopeTransport(requestConfig.proxyMode);
-    const images = await generateModelScopeImages(transport, {
-        baseUrl: requestConfig.baseUrl,
-        apiKey: requestConfig.apiKey,
-        model: requestConfig.model,
-        prompt: withSystemPrompt(requestConfig, prompt),
-        referenceCount,
-        signal: options?.signal,
-        onSubmitted: (taskId) => hooks?.onSubmitted(taskId),
+    const size = resolveRequestSize(requestConfig.size || "");
+    const images = await generateModelScopeImages(createModelScopeTransport(requestConfig.proxyMode), {
+        baseUrl: requestConfig.baseUrl, apiKey: requestConfig.apiKey, model: requestConfig.model, prompt: withSystemPrompt(requestConfig, prompt),
+        ...(size ? { size } : {}), referenceCount, signal: options?.signal, onSubmitted: (taskId) => hooks?.onSubmitted(taskId),
     });
     return images.map((image) => ({ id: nanoid(), dataUrl: image.dataUrl }));
 }

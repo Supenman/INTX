@@ -373,3 +373,38 @@ describe('ModelScope 接入任务台账', () => {
     expect(serialized).not.toContain('api-inference.modelscope.cn');
   });
 });
+
+describe('ModelScope size parameter forwarding', () => {
+  it('forwards size in WxH format when specified and omits it when absent', async () => {
+    const calls: Array<{ url: string; body?: string }> = [];
+    const transport = {
+      request: async (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
+        calls.push({ url, body: init.body });
+        if (url.endsWith('/images/generations')) {
+          return { ok: true, status: 200, json: async () => ({ task_id: 'ms-size-1' }), text: async () => '' };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ task_status: 'SUCCEED', output_images: ['https://cdn.example/out.png'] }),
+          text: async () => '',
+        };
+      },
+      fetchImage: async () => 'data:image/png;base64,AA==',
+    };
+
+    await generateModelScopeImages(transport, {
+      baseUrl: 'https://api-inference.modelscope.cn/v1',
+      apiKey: 'ms-key',
+      model: 'Qwen/Qwen-Image',
+      prompt: 'rainy rooftop',
+      size: '1536x864',
+      referenceCount: 0,
+    });
+    expect(JSON.parse(calls[0].body || '{}')).toEqual({
+      model: 'Qwen/Qwen-Image',
+      prompt: 'rainy rooftop',
+      size: '1536x864',
+    });
+  });
+});

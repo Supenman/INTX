@@ -6,12 +6,12 @@ const openai = (baseUrl = 'https://api.openai.com/v1', hasScript = false) => ({ 
 const gemini = (hasScript = false) => ({ apiFormat: 'gemini' as const, baseUrl: 'https://generativelanguage.googleapis.com/v1beta', hasScript });
 
 describe('图片能力合同', () => {
-  it('ModelScope 官方端点：质量 / 尺寸 / 背景 / 参考图都不发', () => {
+  it('ModelScope 官方端点：支持尺寸，质量 / 背景 / 参考图不发', () => {
     for (const baseUrl of ['https://api-inference.modelscope.cn/v1', 'https://api-inference.modelscope.ai', ' https://API-INFERENCE.modelscope.cn/v1/ ']) {
       const profile = resolveImageCapabilities(openai(baseUrl));
       expect(profile.kind).toBe('modelscope-async');
       expect(profile.quality).toBe('unimplemented');
-      expect(profile.size).toBe('unimplemented');
+      expect(profile.size).toBe('supported');
       expect(profile.background).toBe('unimplemented');
       expect(profile.referenceImages).toBe('unimplemented');
       expect(profile.perRequestMax).toBe(1);
@@ -24,7 +24,7 @@ describe('图片能力合同', () => {
   it('端点优先于协议下拉框：Gemini 协议填 ModelScope 地址也走异步单图', () => {
     const profile = resolveImageCapabilities({ ...gemini(), baseUrl: 'https://api-inference.modelscope.cn/v1' });
     expect(profile.kind).toBe('modelscope-async');
-    expect(profile.size).toBe('unimplemented');
+    expect(profile.size).toBe('supported');
   });
 
   it('脚本优先于端点：有脚本就按脚本自己的参数能力算', () => {
@@ -68,7 +68,7 @@ describe('图片能力合同', () => {
   });
 
   it('未支持的项按 质量 → 尺寸 → 背景 排序，全支持时为空', () => {
-    expect(unsupportedImageFields(resolveImageCapabilities(openai('https://api-inference.modelscope.cn/v1')))).toEqual(['quality', 'size', 'background']);
+    expect(unsupportedImageFields(resolveImageCapabilities(openai('https://api-inference.modelscope.cn/v1')))).toEqual(['quality', 'background']);
     expect(unsupportedImageFields(resolveImageCapabilities(gemini()))).toEqual(['quality', 'background']);
     expect(unsupportedImageFields(resolveImageCapabilities(openai()))).toEqual([]);
   });

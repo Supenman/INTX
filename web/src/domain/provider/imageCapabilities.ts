@@ -59,13 +59,13 @@ export function resolveImageCapabilities(input: ImageCapabilityInput): ImageCapa
     });
   }
 
-  // ModelScope API-Inference 异步出图：当前只发 model + prompt。
-  // 参考图路径未实现（适配器会本地拒绝），不谎称已支持。
+  // ModelScope API-Inference 异步出图：支持 model + prompt + size（WxH），
+  // 质量、透明背景和参考图路径暂未接入。
   if (isModelScopeEndpoint(input.baseUrl)) {
     return {
       kind: 'modelscope-async',
       quality: 'unimplemented',
-      size: 'unimplemented',
+      size: 'supported',
       background: 'unimplemented',
       referenceImages: 'unimplemented',
       perRequestMax: 1,

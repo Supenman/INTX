@@ -57,6 +57,8 @@ export interface ModelScopeRequest {
   apiKey: string;
   model: string;
   prompt: string;
+  /** 可选输出像素尺寸（如 "1024x1024"、"1536x864"）；自动尺寸时省略。 */
+  size?: string;
   /** 参考图数量。协议未声明参考图字段，有就拒绝，不猜字段名。 */
   referenceCount: number;
   signal?: AbortSignal;
@@ -220,7 +222,7 @@ export async function generateModelScopeImages(
       Authorization: `Bearer ${req.apiKey}`,
       'X-ModelScope-Async-Mode': 'true',
     },
-    body: JSON.stringify({ model: req.model, prompt: req.prompt }),
+    body: JSON.stringify({ model: req.model, prompt: req.prompt, ...(req.size ? { size: req.size } : {}) }),
     signal: req.signal,
   });
   if (!res.ok) throw await httpFailure(res);
