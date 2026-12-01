@@ -54,7 +54,7 @@ export function getAntThemeConfig(dark: boolean): ThemeConfig {
             borderRadius: 8,
             borderRadiusSM: 6,
             borderRadiusLG: 12,
-            // 密度：控件高度只允许 28 / 32 / 36 三档（HANDOFF T2）。
+            // 密度：控件高度与 tokens.css 的 28 / 32 / 36 三档对齐。
             // SM 是画布面板里的紧凑控件，MD 是设置页常规控件，LG 是主操作。
             controlHeight: 32,
             controlHeightSM: 28,

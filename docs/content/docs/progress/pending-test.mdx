@@ -33,8 +33,8 @@ description: Implemented changes that still need manual verification
 
 ## 桌面端冷启动提速与启动动画验收
 
-- **双击秒开窗口**：完全退出 INTX 后重新双击桌面图标，主窗口应几乎立即弹出（不再阻塞等待 Canvas Agent 与 ComfyUI Gateway 端口监听），首帧先展示带流光动画的 INTX Logo，React 挂载后无缝切入首页且无白屏闪烁。
-- **后台进程并发拉起与退出回收**：启动后几秒内 Agent 与本地 ComfyUI 网关（8190）应自动就绪；快速打开又立即关闭窗口时，任务管理器中不应残留孤儿 `node.exe` 进程。
+- **双击秒开窗口**：完全退出 INTX 后重新双击桌面图标，主窗口应几乎立即弹出，无需等待 Canvas Agent 就绪。首帧先展示带流光动画的 INTX Logo，React 挂载后无缝切入首页且无白屏闪烁。
+- **后台进程启动与退出回收**：启动后几秒内 Canvas Agent 应自动就绪。快速打开又立即关闭窗口时，任务管理器中不应残留由 INTX 启动的 Agent `node.exe` 进程。
 
 ## 画布瘦身 + 画布↔Agent 联动 + 工作台体验验收
 
@@ -50,7 +50,7 @@ description: Implemented changes that still need manual verification
 
 ## v0.2.4 Windows 桌面端发版回归清单（汇总）
 
-- **Tauri 单实例锁**：已打开 INTX 时再次双击快捷方式或 exe，应唤起并聚焦现有窗口，不重复启动新进程或冲突占用 8190 网关端口。
+- **Tauri 单实例锁**：已打开 INTX 时再次双击快捷方式或 exe，应唤起并聚焦现有窗口，不重复启动 Canvas Agent。
 - **API Key 系统凭据库（Keyring）**：升级启动后，检查 Windows「凭据管理器 → Windows 凭据」出现 `app.intx.desktop` / `channel-api-keys`，DevTools `localStorage` 中非本地渠道的 `apiKey` 已清为空字符串，重启应用后渠道仍可正常生图/对话。
 - **剪辑室自动上轨道与 Skill 预设模板**：从画布导入素材到剪辑室时默认勾选「导入后自动追加到时间轴」，素材按顺序追加到轨道末尾并可预览播放；技能中心 3 个内置画布模板卡片可一键填充表单，已存在同名 Skill 时显示「已添加」。
 - **稳定性与完整备份**：节点/路由级 ErrorBoundary 正常兜底；诊断日志导出 JSON 已脱敏（无明文 Key/Bearer）；`.intx.zip` 导出与导入能完整恢复画布与 OpenCut 剪辑工程。
@@ -108,8 +108,9 @@ description: Implemented changes that still need manual verification
 
 ## Custom passwordless desktop updater (Scheme A)
 
-- On Windows desktop, run `cd web && pnpm tauri:build && node scripts/generate-update-manifest.mjs`: confirm the build succeeds with zero signing keys/passwords and outputs `update.json` with a 64-char SHA-256 alongside `*-setup.exe`.
-- Publish a test Release (or host `update.json` + `.exe` over HTTPS and set `localStorage['intx-update-manifest-url']`): open the Version modal in an older INTX desktop build, verify it detects the update, displays real-time download progress, verifies SHA-256, cleanly stops local Agent/ComfyUI sidecars, and launches the NSIS installer.
+- On Windows desktop, run `cd web && pnpm tauri:build && node scripts/generate-update-manifest.mjs`: confirm the build succeeds with zero signing keys/passwords and outputs `update.json` with a 64-character hexadecimal SHA-256 alongside `*-setup.exe`.
+- Publish a test Release (or host `update.json` + `.exe` over HTTPS and set `localStorage['intx-update-manifest-url']`): open the Version modal in an older INTX desktop build that supports `update.json`, verify it detects the update, displays download progress, verifies SHA-256, stops the bundled Canvas Agent, and launches the NSIS installer.
+- Confirm a checksum mismatch aborts installation. After a successful update and restart, confirm existing projects and assets still open.
 
 ## Agent-focused home hero, unified model/preferences hub & Agent panel UI overhaul
 
@@ -569,17 +570,9 @@ description: Implemented changes that still need manual verification
 - 自动检查：前端 897 个单测、网关 6 个回归用例通过；对生图参数接线做过破坏性自检（断开时用例失败，恢复后通过）。独立 Chrome 测试页完成真实组件的参数编辑、输出选择及模拟网关发布；五个页面在 1280 / 1440 / 1920 无横向溢出。Vite 构建通过（本机需将根路径盘符规范化）；全局类型、令牌与结构门禁仍有本轮未修改的剪辑台等文件问题，不记为全绿。
 
 
-## In-app updater (pending signing setup + Windows desktop acceptance)
+## Local ComfyUI status panel & auto channel (historical gateway checks)
 
-- 前置：按 `.github/workflows/release-desktop.yml` 自动发版流程完成——仓库公开、生成签名密钥并填入 `updater.pubkey`、签名打包、发 GitHub Release 上传 `latest.json` 与 `.sig`。
-- 未配置签名/未发布时：版本弹窗仍能看更新日志，「下载更新」按钮不出现（静默降级），应用照常用。
-- 装旧版 → 打开版本弹窗 → 检测到新版并显示「下载更新」→ 二次确认 → 下载有进度 → 安装成功 → 重启是新版。
-- 从 v0.2.2 保持内置 Agent 运行，分别走应用内更新和手动安装，确认新版安装器无需手动结束进程即可覆盖 `node.exe`。
-- 篡改安装包或换错公钥应导致签名校验失败、安装中止。
-- 更新后浏览器本地的 API Key 与画布数据不丢。
-- 沙箱为 Linux 且无签名/无 Release，未做端到端验证；链路按 Tauri updater 标准接入。
-
-## Local ComfyUI status panel & auto channel (pending Windows desktop acceptance)
+> 旧网关已退役。现行验收步骤见仓库 `docs/桌面端发版前最小冒烟清单.md` 的「本地 ComfyUI 直连出图」。
 
 **云端已验证（静态/逻辑，沙箱无 GPU、无 ComfyUI、无 node_modules）**
 

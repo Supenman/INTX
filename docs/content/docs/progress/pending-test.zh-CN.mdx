@@ -61,9 +61,9 @@ description: 当前版本已实现但仍需人工验证的变更项
 
 ## 发版 sidecar 资源准备与 CI 加固
 
-- 在 Windows CI 上手动触发 `release-desktop` 工作流：确认 `Prepare & verify bundled sidecar resources` 步骤先执行两个准备脚本，且 `canvas-agent/dist/index.js`、`comfyui-gateway/src/server.js` 校验通过后才有 `pnpm tauri:build`。
+- 在 Windows CI 上手动触发 `release-desktop` 工作流：确认 `Prepare & verify bundled sidecar resources` 步骤先运行 `prepare-agent-runtime.mjs`，检查 `canvas-agent/dist/index.js` 存在后再执行 `pnpm tauri:build`。
 - 用 nvm / 官方安装 / 便携版 Node 分别运行 `node scripts/prepare-agent-runtime.mjs`：确认均能定位到内嵌 npm 目录、解引用软链并产出 `node/node` 与 `canvas-agent` 运行时，不再报 `ENOENT .../node_modules/npm`。
-- Linux 沙箱已实测：干净环境（无临时软链）下准备脚本一次跑通、两个 sidecar 校验路径均存在、workflow YAML 语法与 11 个 step 正确。（Windows NSIS 打包仍需 Windows 环境验证。）
+- 历史 Linux 验证：当时的准备脚本可在无临时软链的干净环境运行。Windows NSIS 打包仍以 Windows CI 的结果为准。
 
 ## 纯桌面端清理（移除 Web 代理与 Web/Docker/npm 部署配置）
 
@@ -73,9 +73,9 @@ description: 当前版本已实现但仍需人工验证的变更项
 
 ## 自研免密码桌面更新器（方案 A）
 
-- 在 Windows 桌面执行 `cd web && pnpm tauri:build && node scripts/generate-update-manifest.mjs`：确认零签名密钥/密码即可打包成功，`update.json` 与 `*-setup.exe` 同目录产出且含 64 位 SHA-256。
+- 在 Windows 桌面执行 `cd web && pnpm tauri:build && node scripts/generate-update-manifest.mjs`：确认零签名密钥/密码即可打包成功，`update.json` 与 `*-setup.exe` 同目录产出，清单包含 64 个十六进制字符的 SHA-256 校验值。
 - 推送 `v*` Tag 或手动触发 Release 工作流：确认 Windows CI 自动编译 NSIS、生成清单并发布 Release；版本不一致（tag/VERSION/tauri.conf）时应明确报错退出。
-- 发布测试 Release（或用 HTTPS 托管 `update.json` + `.exe` 并设 `localStorage['intx-update-manifest-url']`）：用旧版桌面客户端打开版本弹窗，确认能检测到更新、实时显示下载进度、校验 SHA-256、干净回收本地 Agent/ComfyUI 子进程并拉起 NSIS 安装。校验失败时必须删除临时包且不安装。
+- 发布测试 Release（或用 HTTPS 托管 `update.json` + `.exe` 并设 `localStorage['intx-update-manifest-url']`）：用支持 `update.json` 的旧版桌面客户端打开版本弹窗，确认能检测到更新、实时显示下载进度、校验 SHA-256、回收内置 Canvas Agent 并拉起 NSIS 安装。校验失败时必须删除临时包且不安装。更新重启后，确认已有画布和资产可正常打开。
 - Linux 沙箱无法验证：真实 NSIS 打包、Release 发布、安装覆盖升级与子进程回收；SHA-256 实现已用 NIST 向量独立编译验证通过。
 
 ## 首页聚焦 Agent、设置入口收口与 Agent 面板 UI 升级

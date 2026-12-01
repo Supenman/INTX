@@ -5,7 +5,7 @@
  * 背景：同一套界面里 stone / slate / gray 与裸 text-[Npx] 混着写，明暗主题下表现不一致，
  * 而且改一次 token 要翻遍全项目。tsc / 单测 / 构建都抓不到这类问题。
  *
- * 规则来自 HANDOFF 第 3 节映射表：
+ * 样式规则（替换时参照 AGENTS.md 的画布 UI 规范与 src/styles/tokens.css）：
  *   - 禁止 stone / slate / gray / zinc / neutral 档位色
  *   - 禁止裸黑 / 裸白（AGENTS.md「不要硬编码黑白、stone、slate 等颜色」）
  *   - 禁止裸字号 text-[N px] / text-[N rem]
@@ -245,7 +245,7 @@ if (asJson) {
 } else if (regressions.length) {
     console.error("设计令牌收口回退：以下文件裸值比基线多\n");
     for (const r of regressions) console.error(`  ${r.file}  ${r.allowed} -> ${r.actual}（+${r.delta}）`);
-    console.error("\n按 HANDOFF 第 3 节映射表换成 token，或确属误报时补进脚本的 ALLOWED。");
+    console.error("\n参照 AGENTS.md 的画布 UI 规范和 src/styles/tokens.css 换成现有令牌，或确属误报时补进脚本的 ALLOWED。");
 } else {
     const saved = baseline.total - currentTotal;
     console.log(`设计令牌检查通过：${currentTotal} 处（基线 ${baseline.total}${saved > 0 ? `，已减少 ${saved}` : ""}）`);
