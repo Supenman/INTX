@@ -68,7 +68,7 @@ export function CanvasTopBar({
     const colorTheme = useThemeStore((state) => state.theme);
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const { projectId } = useParams<{ projectId: string }>();
+    const { id: projectId } = useParams<{ id: string }>();
     const theme = canvasThemes[colorTheme];
     const projects = useCanvasStore((state) => state.projects);
     const openConfigDialog = useConfigStore((state) => state.openConfigDialog);

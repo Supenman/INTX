@@ -178,8 +178,10 @@ describe("native canvas agent harness", () => {
         const createdNodes = state.nodes.filter((n) => n.title === "竖屏镜头1" || n.title === "横屏镜头2");
         expect(createdNodes[0].width).toBe(240);
         expect(createdNodes[0].height).toBe(426);
+        expect(createdNodes[0].metadata?.size).toBe("9:16");
         expect(createdNodes[1].width).toBe(400);
         expect(createdNodes[1].height).toBe(225);
+        expect(createdNodes[1].metadata?.size).toBe("16:9");
 
         const grouped = executeNativeCanvasTool(
             "group_nodes",

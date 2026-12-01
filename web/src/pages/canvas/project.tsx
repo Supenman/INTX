@@ -306,7 +306,8 @@ function InfiniteCanvasPage() {
     // 存进 store 并落 localStorage，否则每次进画布都要重选一遍，用户会烦到直接选 full 图省事。
     // 用 store 而不是本地 state：输入框右下角的三档菜单（PermissionModeMenu）要改同一个值。
     const agentPermission = useAgentStore((state) => state.permission);
-    const [pendingAgentPlan, setPendingAgentPlan] = useState<{ plan: AgentPlanVerdict; proceed: () => void } | null>(null);
+    const [pendingAgentPlans, setPendingAgentPlans] = useState<Array<{ plan: AgentPlanVerdict; proceed: () => void }>>([]);
+    const pendingAgentPlan = pendingAgentPlans[0] ?? null;
     const [previewNodeId, setPreviewNodeId] = useState<string | null>(null);
     const [hoverPreviewNodeId, setHoverPreviewNodeId] = useState<string | null>(null);
     const [previewImageId, setPreviewImageId] = useState<string | null>(null);
@@ -970,7 +971,7 @@ function InfiniteCanvasPage() {
         return map;
     }, [connections, nodeById]);
     const referenceConnectedNodeIds = useMemo(() => new Set([referencePickerNodeId, ...(referencePickerNodeId ? connectedNodesByNodeId.get(referencePickerNodeId)?.flatMap((node) => node.type === CanvasNodeType.Group ? [node.id, ...getGroupResourceNodes(node.id, nodes).map((child) => child.id)] : [node.id]) || [] : [])].filter((id): id is string => Boolean(id))), [connectedNodesByNodeId, nodes, referencePickerNodeId]);
-    const handleAgentPlanPending = useCallback((plan: AgentPlanVerdict, proceed: () => void) => setPendingAgentPlan({ plan, proceed }), []);
+    const handleAgentPlanPending = useCallback((plan: AgentPlanVerdict, proceed: () => void) => setPendingAgentPlans((prev) => [...prev, { plan, proceed }]), []);
     const { applyAgentOps } = useAgentBridge({
         projectId,
         title: currentProject?.title,
@@ -2457,10 +2458,10 @@ function InfiniteCanvasPage() {
                     onConfirmAngle={(node, params) => void generateAngleNode(node, params)}
                     pendingAgentPlan={pendingAgentPlan}
                     pendingAgentCost={pendingAgentCost}
-                    onCancelAgentPlan={() => setPendingAgentPlan(null)}
+                    onCancelAgentPlan={() => setPendingAgentPlans((prev) => prev.slice(1))}
                     onConfirmAgentPlan={() => {
                         const run = pendingAgentPlan?.proceed;
-                        setPendingAgentPlan(null);
+                        setPendingAgentPlans((prev) => prev.slice(1));
                         run?.();
                     }}
                     presetNode={presetNode}

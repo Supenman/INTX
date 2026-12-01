@@ -328,16 +328,16 @@ export function executeNativeCanvasTool(
                 x: typeof item.x === "number" && Number.isFinite(item.x) ? item.x : undefined,
                 y: typeof item.y === "number" && Number.isFinite(item.y) ? item.y : undefined,
                 ...(() => {
-                    const ratio = typeof item.aspectRatio === "string" ? item.aspectRatio : "";
+                    const ratio = typeof item.aspectRatio === "string" ? item.aspectRatio.trim() : "";
                     if (typeStr !== CanvasNodeType.Image && typeStr !== CanvasNodeType.Video) {
-                        return { width: spec.width, height: spec.height };
+                        return { width: spec.width, height: spec.height, size: undefined as string | undefined };
                     }
-                    if (ratio === "16:9") return { width: 400, height: 225 };
-                    if (ratio === "9:16") return { width: 240, height: 426 };
-                    if (ratio === "4:3") return { width: 360, height: 270 };
-                    if (ratio === "3:4") return { width: 270, height: 360 };
-                    if (ratio === "1:1") return { width: 320, height: 320 };
-                    return { width: spec.width, height: spec.height };
+                    if (ratio === "16:9") return { width: 400, height: 225, size: ratio };
+                    if (ratio === "9:16") return { width: 240, height: 426, size: ratio };
+                    if (ratio === "4:3") return { width: 360, height: 270, size: ratio };
+                    if (ratio === "3:4") return { width: 270, height: 360, size: ratio };
+                    if (ratio === "1:1") return { width: 320, height: 320, size: ratio };
+                    return { width: spec.width, height: spec.height, size: undefined as string | undefined };
                 })(),
                 connectFrom: Array.isArray(item.connect_from) ? item.connect_from.filter((id): id is string => typeof id === "string") : [],
             };
@@ -353,6 +353,7 @@ export function executeNativeCanvasTool(
             const pos = { x: item.x ?? autoPositions[idx].x, y: item.y ?? autoPositions[idx].y };
             const metadata: Record<string, unknown> = {};
             if (item.prompt) metadata.prompt = item.prompt;
+            if (item.size) metadata.size = item.size;
             if (item.content && item.type === CanvasNodeType.Text) metadata.content = item.content;
             ops.push({
                 type: "add_node",

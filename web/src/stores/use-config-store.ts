@@ -272,6 +272,15 @@ function isAiConfigReady(config: AiConfig, model: string) {
     return Boolean(match && match.channel.baseUrl.trim() && match.channel.apiKey.trim());
 }
 
+function resolveDefaultModelForChannels(config: AiConfig, capability: ModelCapability, current: string) {
+    const options = selectableModelsByCapability(config, capability);
+    const normalized = normalizeModelOptionValue(current, config.channels);
+    if (options.includes(normalized) && isAiConfigReady(config, normalized)) return normalized;
+    const readyOption = options.find((option) => isAiConfigReady(config, option));
+    if (readyOption) return readyOption;
+    return options.includes(normalized) ? normalized : options[0] || current;
+}
+
 export const useConfigStore = create<ConfigStore>()(
     persist(
         (set, get) => ({
@@ -280,12 +289,31 @@ export const useConfigStore = create<ConfigStore>()(
             configTab: "channels",
             shouldPromptContinue: false,
             updateConfig: (key, value) =>
-                set((state) => ({
-                    config: {
+                set((state) => {
+                    const next: AiConfig = {
                         ...state.config,
                         [key]: value,
-                    },
-                })),
+                    };
+                    if (key !== "channels") return { config: next };
+                    const channels = value as ModelChannel[];
+                    const synced: AiConfig = {
+                        ...next,
+                        channels,
+                        models: modelOptionsFromChannels(channels),
+                        baseUrl: channels[0]?.baseUrl || next.baseUrl,
+                        apiKey: channels[0]?.apiKey || next.apiKey,
+                        apiFormat: channels[0]?.apiFormat || next.apiFormat,
+                    };
+                    return {
+                        config: {
+                            ...synced,
+                            imageModel: resolveDefaultModelForChannels(synced, "image", next.imageModel),
+                            videoModel: resolveDefaultModelForChannels(synced, "video", next.videoModel),
+                            textModel: resolveDefaultModelForChannels(synced, "text", next.textModel),
+                            audioModel: resolveDefaultModelForChannels(synced, "audio", next.audioModel),
+                        },
+                    };
+                }),
             importChannelCredentials: (input) => {
                 const currentConfig = get().config;
                 const result = upsertChannelCredentials(currentConfig, input);
