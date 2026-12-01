@@ -501,6 +501,11 @@
         scroll-behavior: auto !important;
     }
 
+    /* Ant Design 临时修改坐标并立即测量，位置过渡会让它读到旧的屏幕外坐标。 */
+    :is(.ant-popover, .ant-dropdown, .ant-tooltip, .ant-select-dropdown, .ant-picker-dropdown) {
+        transition-property: none !important;
+    }
+
     .animate-spin,
     .motion-safe\:animate-spin {
         animation: intx-reduced-spin 2.4s linear infinite !important;

@@ -232,5 +232,16 @@ describe("native canvas agent harness", () => {
         expect(create).toMatchObject({ type: "add_node", metadata: { size: "3:4", count: 2 } });
         expect(generate).toMatchObject({ type: "run_generation", nodeId: "id" in create ? create.id : null });
         expect(outcome.finalText).toContain("确认后才会提交");
+        expect(outcome.inlineGenerationRequestIds).toEqual([]);
+    });
+
+    it("returns the native request identity to the owning turn for an existing generation node", async () => {
+        const snapshot = createTestSnapshot();
+        const applyOps = vi.fn<CanvasBridge["applyOps"]>().mockReturnValue({ ...snapshot, pendingGenerationNodeIds: ["img-1"], inlineGenerationRequestIds: ["generation-1"] });
+        const requestTurn = vi.fn(async () => ({ content: "", toolCalls: [{ id: "generate-1", name: "trigger_generation", arguments: '{"nodeId":"img-1"}' }] }));
+        const result = await runNativeAgentTurn({ config: {} as AiConfig, modelValue: "mock", history: [], userMessage: { role: "user", content: "生成" }, bridge: { getSnapshot: () => snapshot, applyOps }, requestTurn });
+        expect(result.inlineGenerationRequestIds).toEqual(["generation-1"]);
+        expect(applyOps).toHaveBeenCalledTimes(1);
+        expect(requestTurn).toHaveBeenCalledTimes(1);
     });
 });

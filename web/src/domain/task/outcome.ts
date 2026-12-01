@@ -118,6 +118,10 @@ export function readTaskOutcome(source: OutcomeSource | null | undefined): TaskO
   return null;
 }
 
+export function isUnconfirmedSubmission(source: OutcomeSource): boolean {
+  return !source.upstreamRef?.trim() && readTaskOutcome(source)?.reason === 'submission_unknown';
+}
+
 /** 任务还在跑，或者结果已经在了但不允许重发。store 层也用这条守住入口。 */
 export function isRegenerateBlocked(outcome: TaskOutcome | null): boolean {
   return outcome?.regenerate === 'blocked';

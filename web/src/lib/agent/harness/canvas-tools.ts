@@ -17,6 +17,7 @@ export type ToolExecutionOutcome = {
     result: unknown;
     mutated?: boolean;
     awaitingConfirmation?: boolean;
+    inlineGenerationRequestIds?: string[];
 };
 
 const VALID_NODE_TYPES = new Set<string>([
@@ -398,7 +399,7 @@ export function executeNativeCanvasTool(
             const pendingIds = nextSnapshot?.pendingGenerationNodeIds ?? [];
             const created = createdSummary.filter(({ id }) => nextSnapshot?.nodes.some((node) => node.id === id));
             if (!pendingIds.length) return { ok: false, mutated: created.length > 0, summary: "未能准备生成确认", result: { created, started: false } };
-            return { ok: true, mutated: created.length > 0, awaitingConfirmation: true, summary: `已准备 ${pendingIds.length} 项待确认生成`, result: { created, started: false, awaitingConfirmation: true, pendingGenerationNodeIds: pendingIds } };
+            return { ok: true, mutated: created.length > 0, awaitingConfirmation: true, inlineGenerationRequestIds: nextSnapshot?.inlineGenerationRequestIds, summary: `已准备 ${pendingIds.length} 项待确认生成`, result: { created, started: false, awaitingConfirmation: true, pendingGenerationNodeIds: pendingIds } };
         }
         return {
             ok: true,
@@ -509,6 +510,7 @@ export function executeNativeCanvasTool(
         return {
             ok: true,
             awaitingConfirmation: true,
+            inlineGenerationRequestIds: result.inlineGenerationRequestIds,
             summary: `「${target.title}」等待用户确认`,
             result: { started: false, awaitingConfirmation: true, nodeId, mode },
         };

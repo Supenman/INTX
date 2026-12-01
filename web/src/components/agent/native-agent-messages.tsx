@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Streamdown } from "streamdown";
+import { AgentGenerationCard } from "./agent-generation-card";
 
 import type { NativeAgentSkill } from "@/lib/agent/harness/native-skill-store";
 import type { NativeAgentSession, NativeUiMessage } from "@/lib/agent/harness/session-store";
@@ -358,6 +359,10 @@ export function NativeAgentMessages({
                                     )}
                                 </div>
                             ) : null}
+
+                            {msg.role === "assistant" && msg.generationRequestIds?.map((id) => (
+                                <AgentGenerationCard key={id} requestId={id} />
+                            ))}
 
                             {msg.role === "assistant" && msg.text && !(running && isLast) ? (
                                 <div className="flex items-center gap-2 px-1 text-xs opacity-60">

@@ -7,6 +7,7 @@ export type NativeUiMessage = {
     text: string;
     refLabels?: string[];
     tools?: NativeAgentToolTrace[];
+    generationRequestIds?: string[];
     usage?: { input: number; cached: number; output: number };
 };
 

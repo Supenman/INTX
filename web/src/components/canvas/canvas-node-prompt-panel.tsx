@@ -352,10 +352,9 @@ export function CanvasNodePromptPanel({
                 </div>
             </div>
 
-            {!waiting && (canQuery || retryBlocked || node.metadata?.status === "error") && (
+            {!waiting && canQuery && (
                 <div role="status" className="mt-2 space-y-1 rounded-[var(--r-md)] border border-border bg-[var(--surface-sunken)] px-2.5 py-2 text-[length:var(--fs-caption)]" style={{ color: theme.node.muted }}>
-                    <p className="font-medium">{t(canQueryImage ? "canvas.generationHistory.imageTaskPending" : canQuery ? "canvas.promptPanel.resumeVideo" : retryBlocked ? "canvas.node.retryBlockedHint" : "canvas.node.failed")}</p>
-                    {node.metadata?.errorDetails && <p className="max-h-14 overflow-y-auto wrap-break-word text-destructive" title={node.metadata.errorDetails}>{node.metadata.errorDetails}</p>}
+                    <p className="font-medium">{t(canQueryImage ? "canvas.generationHistory.imageTaskPending" : "canvas.promptPanel.resumeVideo")}</p>
                 </div>
             )}
 

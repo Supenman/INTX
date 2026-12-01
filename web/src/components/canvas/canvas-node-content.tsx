@@ -32,6 +32,7 @@ export type NodeContentRendererProps = {
     onStopEditing: () => void;
     mentionReferences: CanvasResourceReference[];
     onRetry?: (node: CanvasNodeData) => void;
+    onUnlockRetry?: (node: CanvasNodeData) => void;
     onToggleBatch?: () => void;
     onSetBatchPrimary?: (itemId: string) => void;
     onDuplicateBatchImage?: (imageId: string) => void;
@@ -60,13 +61,13 @@ export function NodeContent(props: NodeContentRendererProps) {
                     <span className="text-xs font-medium leading-none">{t("canvas.node.failed")}</span>
                 </div>
                 <div className="absolute inset-x-3 bottom-3 z-30 flex justify-center rounded-xl border p-1 shadow-lg backdrop-blur-md" style={{ background: props.theme.toolbar.panel, borderColor: "var(--destructive)", color: props.theme.node.text }}>
-                    <CanvasNodeErrorCard node={props.node} theme={props.theme} onRetry={props.onRetry} />
+                    <CanvasNodeErrorCard node={props.node} theme={props.theme} onRetry={props.onRetry} onUnlockRetry={props.onUnlockRetry} />
                 </div>
             </div>
         ) : null;
     }
     if (props.node.metadata?.status === "loading") return <CanvasNodeLoadingCard node={props.node} theme={props.theme} />;
-    if (props.node.metadata?.status === "error") return <CanvasNodeErrorCard node={props.node} theme={props.theme} onRetry={props.onRetry} />;
+    if (props.node.metadata?.status === "error") return <CanvasNodeErrorCard node={props.node} theme={props.theme} onRetry={props.onRetry} onUnlockRetry={props.onUnlockRetry} />;
 
     const Renderer = nodeContentRenderers[props.node.type as CanvasNodeType];
     if (Renderer) return <Renderer {...props} />;

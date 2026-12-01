@@ -56,6 +56,7 @@ export {
   type LoggedTask,
   type UnsavedTask,
   resumableTasks,
+  tasksNeedingVerification,
   useTaskLogStore,
   type TaskLog,
 } from './taskLog';

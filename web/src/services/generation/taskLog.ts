@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 
 import { createTask, recoverPendingResult, transition, type CreateTaskInput, type Task, type TaskTransitionError, type RecoveryError } from '@/domain/task/model';
-import { readTaskOutcome } from '@/domain/task/outcome';
+import { isUnconfirmedSubmission, readTaskOutcome } from '@/domain/task/outcome';
 import { err, ok, type Result } from '@/domain/shared/result';
 import type { StorageError, TaskRepository, Stored } from '@/application/ports/taskRepository';
 import { createIndexedDBTaskRepository } from '@/infrastructure/storage/indexeddb-task-repository';
@@ -301,4 +301,9 @@ export function resumableTasks(tasks: readonly Task[]): Task[] {
   return tasks.filter((task) => !inFlight.has(task.id) && Boolean(task.upstreamRef) && (
     task.status === 'running' || (task.status === 'failed' && task.error?.code === 'provider_result_pending')
   ));
+}
+
+export function tasksNeedingVerification(tasks: readonly Task[]): Task[] {
+  const resumableIds = new Set(resumableTasks(tasks).map((task) => task.id));
+  return tasks.filter((task) => resumableIds.has(task.id) || (!inFlight.has(task.id) && isUnconfirmedSubmission(task)));
 }

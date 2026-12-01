@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import type { AgentPlanVerdict } from "@/lib/canvas/agent-permissions";
 import type { AgentGenerationReview } from "@/lib/canvas/agent-generation-review";
+import { AgentGenerationSummary } from "./agent-generation-summary";
 
 export function AgentConfirmDialog({ plan, open, generations, onCancel, onConfirm }: { plan: AgentPlanVerdict | null; open: boolean; generations: AgentGenerationReview[]; onCancel: () => void; onConfirm: () => void }) {
     const { t } = useTranslation();
@@ -23,20 +24,7 @@ export function AgentConfirmDialog({ plan, open, generations, onCancel, onConfir
                 {generations.map((generation) => (
                     <div key={generation.nodeId} className="surface-card min-w-0 space-y-2 px-3 py-2.5">
                         <p className="typ-body-compact break-words font-medium text-foreground">{t(`canvas.agentPermission.kind.${generation.mode}`)} · {generation.title}</p>
-                        <dl className="typ-caption grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-muted-foreground">
-                            {Object.entries({ model: generation.model, count: generation.count, ...generation.parameters, references: generation.references.join(" · ") }).filter(([, value]) => value !== "").map(([key, value]) => (
-                                <div key={key} className="contents">
-                                    <dt>{t(`canvas.agentPermission.field.${key}`)}</dt>
-                                    <dd className="break-words text-foreground">{value === "true" || value === "false" ? t(`canvas.agentPermission.${value === "true" ? "enabled" : "disabled"}`) : value}</dd>
-                                </div>
-                            ))}
-                        </dl>
-                        {generation.prompt ? <details className="typ-caption text-muted-foreground">
-                            <summary className="cursor-pointer text-foreground">{t("canvas.agentPermission.prompt")}</summary>
-                            <p className="mt-1 whitespace-pre-wrap break-words">{generation.prompt}</p>
-                        </details> : null}
-                        <p className="typ-caption text-muted-foreground">{generation.cost ? t("canvas.agentPermission.estimatedCost", { cost: `${generation.cost.currency} ${generation.cost.amount.toLocaleString(undefined, { maximumFractionDigits: 6 })}` }) : t("canvas.agentPermission.costUnknown")}</p>
-                        {generation.problem ? <p className="typ-caption text-destructive">{generation.problem}</p> : null}
+                        <AgentGenerationSummary review={generation} />
                     </div>
                 ))}
 

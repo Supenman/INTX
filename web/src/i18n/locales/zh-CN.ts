@@ -471,8 +471,12 @@ export default {
             fromNode: "引用该节点生成", close: "关闭", text: "文本生成", textDescription: "脚本、广告词、品牌文案", image: "图片生成", video: "视频生成", audio: "音频参考", select: "选择节点",
         },
         node: {
+            unlockRetry: "已核对，解锁重试",
+            unlockRetryConfirmTitle: "确认解锁重新生成？",
+            unlockRetryConfirmContent: "请先在厂商后台核实上一单的状态。解锁后再次点击「生成」会提交新任务，可能产生新的费用。",
+            unlockRetryConfirmOk: "已确认，解锁",
             node: "节点",
-            untitled: "未命名节点", renameHint: "修改节点名称", group: "组", nodeCount: "{{count}} 个节点", generating: "生成中", inProgress: "处理中", locate: "定位到节点", failed: "生成失败", retry: "重试", copyError: "复制错误", errorCopied: "错误信息已复制", expandError: "展开详情", collapseError: "收起", retryBlockedHint: "这单可能已收单：先去任务中心核对任务号，别在这里直接重发", missingPlugin: "缺少插件", missingPluginDescription: "节点类型“{{type}}”的插件未安装或未启用", generateImage: "用文本生图", generate: "生图", editText: "双击编辑文字", emptyImage: "空图片节点", emptyVideo: "空视频节点", videoLoadFailed: "视频加载失败", videoRetryHint: "请用工具栏的「查询视频任务」重试", emptyAudio: "空音频节点", audio: "音频", batchExpanded: "图片组已展开", batchCollapsed: "图片组已收起", textBatchExpanded: "备选文本已展开", textBatchCollapsed: "备选文本已收起", createCopy: "创建副本", setPrimary: "设为主图", setPrimaryText: "设为主文本", versionBadge: "版本 {{label}}", versionBadgePrimary: "主版本", openVersions: "查看节点版本",
+            untitled: "未命名节点", renameHint: "修改节点名称", group: "组", nodeCount: "{{count}} 个节点", generating: "生成中", inProgress: "处理中", locate: "定位到节点", failed: "生成失败", retry: "重试", copyError: "复制错误", errorCopied: "错误信息已复制", expandError: "展开详情", collapseError: "收起", retryBlockedHint: "原任务还未核实，可在任务中心查看记录", missingPlugin: "缺少插件", missingPluginDescription: "节点类型“{{type}}”的插件未安装或未启用", generateImage: "用文本生图", generate: "生图", editText: "双击编辑文字", emptyImage: "空图片节点", emptyVideo: "空视频节点", videoLoadFailed: "视频加载失败", videoRetryHint: "请用工具栏的「查询视频任务」重试", emptyAudio: "空音频节点", audio: "音频", batchExpanded: "图片组已展开", batchCollapsed: "图片组已收起", textBatchExpanded: "备选文本已展开", textBatchCollapsed: "备选文本已收起", createCopy: "创建副本", setPrimary: "设为主图", setPrimaryText: "设为主文本", versionBadge: "版本 {{label}}", versionBadgePrimary: "主版本", openVersions: "查看节点版本",
         },
         videoFrames: { first: "截取首帧", last: "截取尾帧", current: "截取当前帧", extractAudio: "分离音频到新节点", audioExtracted: "已将视频音轨保存为音频节点", noAudioTrack: "该视频没有音轨", extractAudioFailed: "无法从视频中提取音频", firstTitle: "{{name}} 首帧", lastTitle: "{{name}} 尾帧", currentTitle: "{{name}} 当前帧", captured: "已生成图片节点", failed: "无法截取该画面，请重试" },
         sidePanel: {
@@ -489,6 +493,7 @@ export default {
             stopTitle: "停止生成？", stopDescription: "停止后，应用会结束等待，并保留已完成的内容。已发送的请求可能仍会在厂商侧继续处理并产生费用。", stop: "停止", continue: "继续生成", stopKeptPartial: "已停止，只保留了停止前收到的内容", notFound: "未找到当前画布", exporting: "正在导出当前画布…", exported: "已导出当前画布", clipboardText: "剪切板文本", clipboardImageAdded: "已从剪切板添加图片", clipboardTextAdded: "已从剪切板添加文本", noTextToSave: "没有可保存的文本", canvasText: "画布文本", noVideoToSave: "没有可保存的视频", canvasVideo: "画布视频", noImageToSave: "没有可保存的图片", canvasImage: "画布图片", archiveToAssets: "归档到资产库", archivedToAssets: "已归档 {{count}} 个素材到资产库", assetsAlreadyArchived: "{{count}} 个素材已在资产库中", noMediaToArchive: "画布上还没有可归档的图片或视频", emptyReverse: "图片节点为空，无法反推提示词", reverseTitle: "反推提示词", splitTitle: "{{name}} {{row}}-{{column}}", splitSuccess: "已切分为 {{count}} 个子节点", maskResult: "局部编辑结果", maskFailed: "局部修改失败", generationFailed: "生成失败", partialFailed: "部分图片生成失败", partialTextFailed: "部分文本生成失败", allFailed: "全部图片生成失败", retryPromptMissing: "找不到提示词，无法重试", referenceMissing: "参考图片已丢失，无法继续重试", emptyTextImage: "文本节点为空，无法生图", untitledCanvas: "未命名画布", superResolve: "AI 超分", notImplemented: "暂未实现", superResolveDescription: "将原图发送给当前图像模型进行细节增强。结果会作为新图片节点加入画布。此操作会调用模型接口并可能产生费用。", superResolveConfirmed: "确认 AI 超分并发送图片", superResolveCost: "预估费用：{{currency}} {{amount}}", superResolveCostUnknown: "未配置单价，实际费用以厂商账单为准", superResolveModel: "当前图像模型：{{model}}", superResolvePrompt: "请基于参考图片进行 AI 超分辨率细节增强：保留主体、构图、颜色、文字与内容，不新增元素或裁切，尽可能提升清晰度和纹理细节。", superResolveResult: "AI 超分", imageDetails: "图片详情", clearTitle: "清空画布？", clear: "清空", clearDescription: "这会删除当前画布上的所有节点和连线。", reversePreset: "请根据参考图片反推一段适合用于 AI 生图的提示词。\n\n要求：\n1. 只输出提示词正文，不要解释。\n2. 覆盖主体、构图、风格、光线、色彩、材质、镜头和氛围。\n3. 尽量写成可直接用于生图模型的完整提示词。", maskPrompt: "参考{{source}}为原图，{{mask}}是在原图上用蓝色半透明标注出的待修改区域。请只修改蓝色标注覆盖的区域，其余区域与原图保持完全一致，输出与原图相同尺寸的完整图片，并且结果中不要保留任何蓝色标注。修改要求：{{prompt}}", maskNodeTitle: "遮罩标注", editTextPrompt: "请根据要求修改以下文本。\n\n原文：\n{{source}}\n\n修改要求：\n{{prompt}}"
         },
         agentPermission: {
+            card: { reviewHint: "如需调整，请修改节点参数后刷新卡片。", refresh: "刷新参数", changed: "参数已变更或无法使用。请查看卡片后重新确认。", running: "正在生成", success: "生成完成", partial: "部分结果已生成", error: "生成失败", canceled: "已取消", stopped: "已停止等待", expired: "这张生成卡片已失效" },
             title: "Agent 准备改动画布",
             generationTitle: "确认生成参数",
             kind: { image: "图片", video: "视频", audio: "音频", text: "文本" },
@@ -818,8 +823,10 @@ export default {
             transient_failure: "限流、超时、上游异常或网络问题，稍后可以重试。",
         },
         detail: {
-            id: "任务 ID",
+            id: "本地任务 ID",
             upstreamRef: "上游任务号",
+            noUpstreamRef: "未获得上游任务号",
+            unconfirmedHint: "INTX 没有拿到上游任务号，无法在这里查原单，也无法确定渠道是否收单。可复制提交时间、模型和错误信息核对渠道记录，核对前请勿重发。",
             model: "模型",
             status: "状态",
             attempt: "尝试次数",
@@ -838,7 +845,7 @@ export default {
             resultIds: "产物引用",
         },
         viewMode: { label: "视图模式", list: "台账列表", grid: "媒体画廊" },
-        actions: { copied: "已复制", copyRef: "复制任务号", copyPrompt: "复制提示词", export: "导出诊断", reload: "重新加载" },
+        actions: { copied: "已复制", copyRef: "复制任务号", copyPrompt: "复制提示词", copyDiagnostics: "复制排查信息", export: "导出诊断", reload: "重新加载", openVerification: "查看核实操作", openDetails: "查看详情" },
         empty: {
             none: "还没有任务记录",
             noneHint: "在生图或视频工作台生成一次，这里就会出现记录。",
@@ -896,7 +903,7 @@ export default {
             localStorage: "本地存储",
         },
         tasks: {
-            description: "这些任务已提交到云端（可能已计费），但本地暂未取回结果。可按任务号重新查询并拉取，不会重复计费。",
+            description: "核对收单状态，或按已有上游任务号取回原单结果。",
             empty: "没有待核实的任务。",
             kind: { text: "文本", image: "图片", video: "视频" },
             unknownModel: "未知模型",

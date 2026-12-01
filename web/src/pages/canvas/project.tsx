@@ -48,7 +48,7 @@ import { CanvasSelectionToolbar } from "@/components/canvas/canvas-selection-too
 import { InfiniteCanvas } from "@/components/canvas/infinite-canvas";
 import { Minimap } from "@/components/canvas/canvas-mini-map";
 import { CanvasNode } from "@/components/canvas/canvas-node";
-import { CanvasNodePromptPanel, type CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
+import { CanvasNodePromptPanel } from "@/components/canvas/canvas-node-prompt-panel";
 import { CanvasToolbar } from "@/components/canvas/canvas-toolbar";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import type { Timeline } from "@/domain/timeline/model";
@@ -65,6 +65,7 @@ import { useCanvasPointerGestures } from "./hooks/use-canvas-pointer-gestures";
 import { useCanvasKeyboardShortcuts } from "./hooks/use-canvas-keyboard-shortcuts";
 import { useCanvasNodeMediaOps } from "./hooks/use-canvas-node-media-ops";
 import { useCanvasGeneration } from "./hooks/use-canvas-generation";
+import type { CanvasGenerateNode } from "@/lib/canvas/agent-generation-card";
 import { useCanvasChainRunner } from "./hooks/use-canvas-chain-runner";
 import { useCanvasMediaIngest } from "./hooks/use-canvas-media-ingest";
 import { useProjectSaveBarrier } from "@/pages/canvas/hooks/use-project-save-barrier";
@@ -329,7 +330,7 @@ function InfiniteCanvasPage() {
     const selectedNodeIdsRef = useRef(selectedNodeIds);
     const viewportRef = useRef(viewport);
     const focusAnimRef = useRef<number | null>(null);
-    const generateNodeRef = useRef<((nodeId: string, mode: CanvasNodeGenerationMode, prompt: string) => Promise<void>) | null>(null);
+    const generateNodeRef = useRef<CanvasGenerateNode | null>(null);
     const connectingParamsRef = useRef(connectingParams);
     const connectionTargetNodeIdRef = useRef(connectionTargetNodeId);
     const selectionBoxRef = useRef(selectionBox);
@@ -400,6 +401,7 @@ function InfiniteCanvasPage() {
                 },
             }, nanoid());
         }));
+        return first;
     }, []);
 
     const pollComfyImageNode = useCallback(async (node: CanvasNodeData) => {
@@ -990,7 +992,7 @@ function InfiniteCanvasPage() {
         setViewport,
         setContextMenu,
         agentPermission,
-        onAgentPlanPending: handleAgentPlanPending,
+        onAgentPlanPending: handleAgentPlanPending, focusNode,
     });
 
     const { pluginHost, renderPluginPanel, buildNodeToolbarItems } = usePluginHost({
@@ -1888,6 +1890,12 @@ function InfiniteCanvasPage() {
         },
         [handleRetryNode],
     );
+    const handleUnlockRetry = useCallback((target: CanvasNodeData) => {
+        setNodes((prev) => prev.map((node) => {
+            if (node.id !== target.id || node.metadata?.status !== NODE_STATUS_ERROR || !node.metadata.retryBlocked || hasResumableImageTask(node) || hasResumableVideoTask(node)) return node;
+            return applyNodeConfigPatch(node, { retryBlocked: undefined, errorDetails: undefined, status: node.metadata.content ? NODE_STATUS_SUCCESS : NODE_STATUS_IDLE });
+        }));
+    }, []);
     const handleNodeContextMenu = useCallback((event: ReactMouseEvent, nodeId: string) => {
         event.preventDefault();
         event.stopPropagation();
@@ -2118,6 +2126,7 @@ function InfiniteCanvasPage() {
                             onRetryBatchImage={retryBatchImage}
                             onDeleteBatchImage={deleteBatchImage}
                             onRetry={handleNodeRetry}
+                            onUnlockRetry={handleUnlockRetry}
                             onViewImage={handleNodeViewImage}
                             onOpenVersions={handleOpenNodeVersions}
                             onStepVersion={handleStepNodeVersion}

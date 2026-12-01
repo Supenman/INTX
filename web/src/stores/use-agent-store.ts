@@ -2,6 +2,7 @@ import { create } from "zustand";
 import i18n from "@/i18n";
 
 import type { CanvasAgentApplyResult, CanvasAgentOp, CanvasAgentSnapshot } from "@/lib/canvas/canvas-agent-ops";
+import type { AgentGenerationCardState } from "@/lib/canvas/agent-generation-card";
 import { isAgentPermissionMode } from "@/lib/canvas/agent-permissions";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { readLocalAgentConfig } from "@/services/api/canvas-agent";
@@ -12,6 +13,12 @@ export type AgentPermissionMode = "request" | "automatic" | "full";
 export type AgentCanvasContext = {
     snapshot: CanvasAgentSnapshot;
     applyOps: (ops?: CanvasAgentOp[]) => CanvasAgentApplyResult;
+    applyChatOps?: (ops: CanvasAgentOp[]) => CanvasAgentApplyResult;
+    generationCards?: ReadonlyMap<string, AgentGenerationCardState>;
+    confirmGenerationCard?: (id: string, revision: number) => boolean;
+    refreshGenerationCard?: (id: string) => void;
+    cancelGenerationCard?: (id: string) => void;
+    focusNode?: (id: string) => void;
     isGenerationPending?: (nodeId: string) => boolean;
     undoOps: () => CanvasAgentSnapshot | null;
     canUndo: boolean;

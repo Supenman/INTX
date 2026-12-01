@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, ChevronDown, ChevronUp, Copy, ExternalLink, LoaderCircle, Play, RefreshCw, Video } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { App } from "antd";
 import { Link } from "react-router-dom";
 
 import { useCopyText } from "@/hooks/use-copy-text";
@@ -102,12 +103,15 @@ export function CanvasNodeErrorCard({
     node,
     theme,
     onRetry,
+    onUnlockRetry,
 }: {
     node: CanvasNodeData;
     theme: CanvasTheme;
     onRetry?: (node: CanvasNodeData) => void;
+    onUnlockRetry?: (node: CanvasNodeData) => void;
 }) {
     const { t } = useTranslation();
+    const { modal } = App.useApp();
     const copyText = useCopyText();
     const [expanded, setExpanded] = useState(false);
     const canQueryTask = hasResumableImageTask(node) || hasResumableVideoTask(node);
@@ -162,15 +166,38 @@ export function CanvasNodeErrorCard({
                     <span className="typ-label leading-4" style={{ color: theme.node.muted }}>
                         {t("canvas.node.retryBlockedHint")}
                     </span>
-                    <Link
-                        to="/tasks"
-                        className="inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition hover:opacity-85"
-                        style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
-                        onClick={(event) => event.stopPropagation()}
-                    >
-                        <ExternalLink className="size-3" />
-                        {t("navigation.tasks")}
-                    </Link>
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                        <Link
+                            to="/tasks"
+                            className="inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition hover:opacity-85"
+                            style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
+                            onClick={(event) => event.stopPropagation()}
+                        >
+                            <ExternalLink className="size-3" />
+                            {t("navigation.tasks")}
+                        </Link>
+                        {onUnlockRetry ? (
+                            <button
+                                type="button"
+                                className="inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition hover:opacity-85"
+                                style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    modal.confirm({
+                                        title: t("canvas.node.unlockRetryConfirmTitle"),
+                                        content: t("canvas.node.unlockRetryConfirmContent"),
+                                        okText: t("canvas.node.unlockRetryConfirmOk"),
+                                        cancelText: t("common.cancel"),
+                                        centered: true,
+                                        onOk: () => onUnlockRetry(node),
+                                    });
+                                }}
+                            >
+                                <RefreshCw className="size-3" />
+                                {t("canvas.node.unlockRetry")}
+                            </button>
+                        ) : null}
+                    </div>
                 </div>
             ) : (
                 <button

@@ -22,6 +22,7 @@ export type NativeAgentRunResult = {
     steps: number;
     usage?: { input: number; cached: number; output: number };
     updatedHistory: NativeAgentMessage[];
+    inlineGenerationRequestIds: string[];
 };
 
 const MAX_HARNESS_STEPS = 8;
@@ -56,6 +57,7 @@ export async function runNativeAgentTurn({
     let latestUsage: NativeAgentTurnResult["usage"];
     let lastFailedSignature = "";
     let repeatedFailureCount = 0;
+    const inlineGenerationRequestIds = new Set<string>();
 
     while (steps < MAX_HARNESS_STEPS) {
         if (signal?.aborted) break;
@@ -115,6 +117,7 @@ export async function runNativeAgentTurn({
             const outcome: ToolExecutionOutcome = executeNativeCanvasTool(call.name, call.arguments, bridge);
             if (outcome.mutated) mutated = true;
             if (outcome.awaitingConfirmation) awaitingConfirmation = true;
+            outcome.inlineGenerationRequestIds?.forEach((id) => inlineGenerationRequestIds.add(id));
 
             onToolUpdate?.({
                 id: call.id,
@@ -151,7 +154,9 @@ export async function runNativeAgentTurn({
         }
 
         if (awaitingConfirmation) {
-            const notice = "生成参数已准备好。请在画布上查看并确认，确认后才会提交。";
+            const notice = inlineGenerationRequestIds.size
+                ? "生成参数已准备好。请在对话卡片或画布弹窗确认，确认后才会提交。"
+                : "生成参数已准备好。请在画布弹窗或已有的对话卡片确认，确认后才会提交。";
             finalText = notice;
             conversation.push({ role: "assistant", content: notice });
             onTextDelta?.(notice);
@@ -171,5 +176,6 @@ export async function runNativeAgentTurn({
         steps,
         usage: latestUsage,
         updatedHistory: conversation,
+        inlineGenerationRequestIds: [...inlineGenerationRequestIds],
     };
 }

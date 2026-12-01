@@ -11,6 +11,9 @@ import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 type SlashTrigger = { kind: "@" | "/"; start: number; query: string };
 
+// These menus move with the button even when the side panel changes width without a window resize.
+const getPopupAnchor = (trigger: HTMLElement) => trigger.parentElement ?? document.body;
+
 function detectComposerTrigger(value: string, cursor: number): SlashTrigger | null {
     const before = value.slice(0, cursor);
     const match = before.match(/(?:^|\s)([@/])([^\s@/]*)$/);
@@ -124,7 +127,7 @@ export function NativeAgentComposer({
               ...textModels.map((item) => ({
                   key: item.value,
                   label: (
-                      <span className={item.value === selectedModel ? "text-xs font-semibold" : "text-xs opacity-75"}>
+                      <span title={item.label} className={`block max-w-56 truncate text-xs ${item.value === selectedModel ? "font-semibold" : "opacity-75"}`}>
                           {item.label}
                       </span>
                   ),
@@ -151,8 +154,8 @@ export function NativeAgentComposer({
         ...skills.map((skill) => ({
             key: skill.id,
             label: (
-                <div className="max-w-56 py-0.5">
-                    <div className="text-xs font-medium">{skill.name}</div>
+                <div className="max-w-44 py-0.5">
+                    <div className="truncate text-xs font-medium" title={skill.name}>{skill.name}</div>
                     {skill.description ? <div className="truncate text-xs opacity-60">{skill.description}</div> : null}
                 </div>
             ),
@@ -177,7 +180,7 @@ export function NativeAgentComposer({
     ];
 
     const attachPopover = (
-        <div className="w-64 space-y-2 text-xs" style={{ color: theme.node.text }}>
+        <div className="flex w-64 flex-col gap-2 text-xs" style={{ color: theme.node.text }}>
             <button
                 type="button"
                 disabled={running || localImages.length >= 4}
@@ -209,7 +212,7 @@ export function NativeAgentComposer({
                     {t("agent.nativeComposer.emptyCanvasAssets")}
                 </div>
             ) : (
-                <div className="thin-scrollbar max-h-56 space-y-1 overflow-y-auto pr-0.5">
+                <div className="thin-scrollbar flex max-h-56 flex-col gap-1.5 overflow-y-auto pr-0.5">
                     {canvasNodes.map((node) => {
                         const attached = canvasReferences.some((r) => r.nodeId === node.id);
                         const NodeIcon = nodeIconFor(node.type);
@@ -219,10 +222,10 @@ export function NativeAgentComposer({
                                 key={node.id}
                                 type="button"
                                 onClick={() => onToggleCanvasNodeRef(node)}
-                                className="flex w-full cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition"
+                                className="flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition hover:bg-[var(--surface-card-hover)]"
                                 style={{
                                     borderColor: attached ? theme.node.activeStroke : "transparent",
-                                    background: attached ? theme.toolbar.activeBg : theme.toolbar.itemHover,
+                                    background: attached ? theme.toolbar.activeBg : undefined,
                                 }}
                             >
                                 {thumb ? (
@@ -232,7 +235,7 @@ export function NativeAgentComposer({
                                         <NodeIcon className="size-3.5 opacity-75" />
                                     </span>
                                 )}
-                                <span className="min-w-0 flex-1 truncate font-medium">{node.title || node.id}</span>
+                                <span className="min-w-0 flex-1 truncate font-medium" title={node.title || node.id}>{node.title || node.id}</span>
                                 {attached ? <Check className="size-3.5 shrink-0" style={{ color: theme.node.activeStroke }} /> : null}
                             </button>
                         );
@@ -246,7 +249,7 @@ export function NativeAgentComposer({
         <div className="relative shrink-0 px-3 pb-3 pt-1">
             {trigger && activeTriggerCount > 0 ? (
                 <div
-                    className="absolute inset-x-3 bottom-full z-40 mb-2 max-h-56 overflow-y-auto rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl"
+                    className="absolute inset-x-3 bottom-full z-40 mb-2 flex max-h-56 flex-col gap-1.5 overflow-y-auto rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl"
                     style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
                 >
                     <div className="px-2 py-1 text-xs font-medium" style={{ color: theme.node.muted }}>
@@ -265,8 +268,8 @@ export function NativeAgentComposer({
                                           onPickMention(node, trigger.start, 1 + trigger.query.length);
                                           setTrigger(null);
                                       }}
-                                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition"
-                                      style={{ background: idx === triggerIndex ? theme.toolbar.activeBg : "transparent" }}
+                                      className="flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition hover:bg-[var(--surface-card-hover)]"
+                                      style={{ background: idx === triggerIndex ? theme.toolbar.activeBg : undefined }}
                                   >
                                       {thumb ? (
                                           <img src={thumb} alt="" className="size-5 shrink-0 rounded object-cover" />
@@ -287,8 +290,8 @@ export function NativeAgentComposer({
                                       onPickSkill(skill, trigger.start, 1 + trigger.query.length);
                                       setTrigger(null);
                                   }}
-                                  className="flex w-full cursor-pointer flex-col rounded-lg px-2 py-1.5 text-left text-xs transition"
-                                  style={{ background: idx === triggerIndex ? theme.toolbar.activeBg : "transparent" }}
+                                  className="flex w-full shrink-0 cursor-pointer flex-col rounded-lg px-2 py-1.5 text-left text-xs transition hover:bg-[var(--surface-card-hover)]"
+                                  style={{ background: idx === triggerIndex ? theme.toolbar.activeBg : undefined }}
                               >
                                   <span className="font-medium">{skill.name}</span>
                                   {skill.description ? <span className="truncate text-xs opacity-60">{skill.description}</span> : null}
@@ -428,9 +431,9 @@ export function NativeAgentComposer({
 
                 {/* 单行极简底栏：左（+ | 模型 | 技能） · 右（范围 ∨ + 圆形发送） */}
                 <div className="mt-2.5 flex items-center justify-between gap-1.5">
-                    <div className="flex min-w-0 flex-1 items-center gap-1">
-                        <Popover trigger="click" placement="topLeft" open={attachPopoverOpen} onOpenChange={setAttachPopoverOpen} content={attachPopover}>
-                            <Tooltip title={t("agent.nativeComposer.attachTooltip")} open={attachPopoverOpen ? false : undefined}>
+                    <div className="relative flex min-w-0 flex-1 items-center gap-1">
+                        <Popover trigger="click" placement="topLeft" getPopupContainer={getPopupAnchor} open={attachPopoverOpen} onOpenChange={setAttachPopoverOpen} content={attachPopover}>
+                            <Tooltip title={t("agent.nativeComposer.attachTooltip")} getPopupContainer={getPopupAnchor} open={attachPopoverOpen ? false : undefined}>
                                 <button
                                     type="button"
                                     disabled={running}
@@ -448,7 +451,7 @@ export function NativeAgentComposer({
                             </Tooltip>
                         </Popover>
 
-                        <Dropdown trigger={["click"]} menu={{ items: modelMenuItems, selectedKeys: selectedModel ? [selectedModel] : [] }}>
+                        <Dropdown trigger={["click"]} placement="topLeft" getPopupContainer={getPopupAnchor} menu={{ items: modelMenuItems, selectedKeys: selectedModel ? [selectedModel] : [] }}>
                             <button
                                 type="button"
                                 disabled={running}
@@ -463,21 +466,23 @@ export function NativeAgentComposer({
 
                         <span aria-hidden className="h-3 w-px shrink-0 opacity-25" style={{ background: theme.node.text }} />
 
-                        <Dropdown trigger={["click"]} menu={{ items: skillMenuItems }}>
-                            <button
-                                type="button"
-                                disabled={running}
-                                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-1.5 text-xs font-medium transition hover:bg-[var(--surface-card-hover)] disabled:opacity-40"
-                                style={{ color: theme.node.muted }}
-                            >
-                                <Puzzle className="size-3.5 shrink-0 opacity-80" />
-                                <span>{t("agent.nativeComposer.skills")}</span>
-                            </button>
-                        </Dropdown>
+                        <div className="relative shrink-0">
+                            <Dropdown trigger={["click"]} placement="topCenter" getPopupContainer={getPopupAnchor} menu={{ items: skillMenuItems }}>
+                                <button
+                                    type="button"
+                                    disabled={running}
+                                    className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-1.5 text-xs font-medium transition hover:bg-[var(--surface-card-hover)] disabled:opacity-40"
+                                    style={{ color: theme.node.muted }}
+                                >
+                                    <Puzzle className="size-3.5 shrink-0 opacity-80" />
+                                    <span>{t("agent.nativeComposer.skills")}</span>
+                                </button>
+                            </Dropdown>
+                        </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1">
-                        <Dropdown trigger={["click"]} menu={{ items: scopeMenuItems, selectedKeys: [contextScope] }}>
+                    <div className="relative flex shrink-0 items-center gap-1">
+                        <Dropdown trigger={["click"]} placement="topRight" getPopupContainer={getPopupAnchor} menu={{ items: scopeMenuItems, selectedKeys: [contextScope] }}>
                             <button
                                 type="button"
                                 disabled={running}

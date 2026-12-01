@@ -472,8 +472,12 @@ export default {
             fromNode: "Generate from this node", close: "Close", text: "Generate text", textDescription: "Scripts, ad copy, and brand content", image: "Generate image", video: "Generate video", audio: "Audio reference", select: "Select a node",
         },
         node: {
+            unlockRetry: "Verified, unlock retry",
+            unlockRetryConfirmTitle: "Unlock regeneration?",
+            unlockRetryConfirmContent: "Check the status of the previous task in the provider console first. After unlocking, clicking Generate starts a new task and may incur a new charge.",
+            unlockRetryConfirmOk: "Confirmed, unlock",
             node: "Node",
-            untitled: "Untitled node", renameHint: "Rename node", group: "Group", nodeCount: "{{count}} nodes", generating: "Generating", inProgress: "Processing", locate: "Locate node", failed: "Generation failed", retry: "Retry", copyError: "Copy error", errorCopied: "Error copied", expandError: "Show details", collapseError: "Hide", retryBlockedHint: "This order may already be accepted — check its id in the task center instead of resending here", missingPlugin: "Plugin missing", missingPluginDescription: "The plugin for node type “{{type}}” is not installed or enabled", generateImage: "Generate image from text", generate: "Generate", editText: "Double-click to edit text", emptyImage: "Empty image node", emptyVideo: "Empty video node", videoLoadFailed: "Video failed to load", videoRetryHint: "Use \"Query video task\" in the toolbar to retry", emptyAudio: "Empty audio node", audio: "Audio", batchExpanded: "Image group expanded", batchCollapsed: "Image group collapsed", textBatchExpanded: "Text alternatives expanded", textBatchCollapsed: "Text alternatives collapsed", createCopy: "Create copy", setPrimary: "Set as primary", setPrimaryText: "Set as primary", versionBadge: "Version {{label}}", versionBadgePrimary: "Primary", openVersions: "View node versions",
+            untitled: "Untitled node", renameHint: "Rename node", group: "Group", nodeCount: "{{count}} nodes", generating: "Generating", inProgress: "Processing", locate: "Locate node", failed: "Generation failed", retry: "Retry", copyError: "Copy error", errorCopied: "Error copied", expandError: "Show details", collapseError: "Hide", retryBlockedHint: "This task is unconfirmed. View its record in the Task Center.", missingPlugin: "Plugin missing", missingPluginDescription: "The plugin for node type “{{type}}” is not installed or enabled", generateImage: "Generate image from text", generate: "Generate", editText: "Double-click to edit text", emptyImage: "Empty image node", emptyVideo: "Empty video node", videoLoadFailed: "Video failed to load", videoRetryHint: "Use \"Query video task\" in the toolbar to retry", emptyAudio: "Empty audio node", audio: "Audio", batchExpanded: "Image group expanded", batchCollapsed: "Image group collapsed", textBatchExpanded: "Text alternatives expanded", textBatchCollapsed: "Text alternatives collapsed", createCopy: "Create copy", setPrimary: "Set as primary", setPrimaryText: "Set as primary", versionBadge: "Version {{label}}", versionBadgePrimary: "Primary", openVersions: "View node versions",
         },
         videoFrames: { first: "Capture first frame", last: "Capture last frame", current: "Capture current frame", extractAudio: "Extract audio to a new node", audioExtracted: "Video audio saved as an audio node", noAudioTrack: "This video has no audio track", extractAudioFailed: "Could not extract audio from this video", firstTitle: "{{name}} first frame", lastTitle: "{{name}} last frame", currentTitle: "{{name}} current frame", captured: "Image node created", failed: "Could not capture this frame. Try again." },
         sidePanel: {
@@ -490,6 +494,7 @@ export default {
             stopTitle: "Stop generation?", stopDescription: "The app will stop waiting and keep completed results. The provider may still process and charge for requests already sent.", stop: "Stop", continue: "Continue generating", stopKeptPartial: "Stopped; only the content received before stopping was kept", notFound: "Current canvas not found", exporting: "Exporting current canvas…", exported: "Current canvas exported", clipboardText: "Clipboard text", clipboardImageAdded: "Added image from clipboard", clipboardTextAdded: "Added text from clipboard", noTextToSave: "No text to save", canvasText: "Canvas text", noVideoToSave: "No video to save", canvasVideo: "Canvas video", noImageToSave: "No image to save", canvasImage: "Canvas image", archiveToAssets: "Archive to assets", archivedToAssets: "Archived {{count}} assets", assetsAlreadyArchived: "{{count}} assets were already in the library", noMediaToArchive: "No images or videos on the canvas yet", emptyReverse: "The image node is empty, so its prompt cannot be inferred", reverseTitle: "Reverse prompt", splitTitle: "{{name}} {{row}}-{{column}}", splitSuccess: "Split into {{count}} child nodes", maskResult: "Local edit result", maskFailed: "Local edit failed", generationFailed: "Generation failed", partialFailed: "Some images failed to generate", partialTextFailed: "Some text alternatives failed to generate", allFailed: "All images failed to generate", retryPromptMissing: "No prompt found for retry", referenceMissing: "The reference image is missing, so retry cannot continue", emptyTextImage: "The text node is empty, so an image cannot be generated", untitledCanvas: "Untitled canvas", superResolve: "AI super resolution", notImplemented: "Not implemented yet", superResolveDescription: "Send the source image to the current image model for detail enhancement. The result is added as a new image node. This calls the configured provider and may incur a charge.", superResolveConfirmed: "Confirm AI enhancement and send image", superResolveCost: "Estimated cost: {{currency}} {{amount}}", superResolveCostUnknown: "No local price is configured; the provider's actual charge may differ", superResolveModel: "Current image model: {{model}}", superResolvePrompt: "Enhance the referenced image with AI super-resolution detail recovery. Preserve the subject, composition, colors, text, and content. Do not add elements or crop. Improve clarity and texture detail as much as possible.", superResolveResult: "AI enhanced", imageDetails: "Image details", clearTitle: "Clear canvas?", clear: "Clear", clearDescription: "This will delete every node and connection on the current canvas.", reversePreset: "Infer a prompt suitable for AI image generation from the reference image.\n\nRequirements:\n1. Output only the prompt, with no explanation.\n2. Cover the subject, composition, style, lighting, color, materials, lens, and atmosphere.\n3. Write a complete prompt that can be used directly with an image model.", maskPrompt: "{{source}} is the original image. {{mask}} marks the area to edit with a translucent blue overlay on the original image. Only modify the area covered by the blue overlay, keep everything else identical to the original, output a full image with the same size as the original, and do not keep any blue overlay in the result. Edit request: {{prompt}}", maskNodeTitle: "Mask annotation", editTextPrompt: "Revise the text according to the instructions.\n\nOriginal:\n{{source}}\n\nInstructions:\n{{prompt}}"
         },
         agentPermission: {
+            card: { reviewHint: "Edit settings on the node, then refresh this card.", refresh: "Refresh settings", changed: "Settings changed or are unavailable. Review the card before confirming again.", running: "Generating", success: "Generation complete", partial: "Some results are ready", error: "Generation failed", canceled: "Canceled", stopped: "Stopped waiting", expired: "This generation card is no longer active" },
             title: "The agent wants to change the canvas",
             generationTitle: "Review generation settings",
             kind: { image: "Image", video: "Video", audio: "Audio", text: "Text" },
@@ -819,8 +824,10 @@ export default {
             transient_failure: "Rate limit, timeout, upstream or network error — retry later.",
         },
         detail: {
-            id: "Task ID",
+            id: "Local task ID",
             upstreamRef: "Upstream task id",
+            noUpstreamRef: "No upstream task ID received",
+            unconfirmedHint: "INTX did not receive a task ID and cannot tell whether the provider accepted the request or look it up here. Copy the submission time, model, and error to check the provider's records before sending another request.",
             model: "Model",
             status: "Status",
             attempt: "Attempts",
@@ -839,7 +846,7 @@ export default {
             resultIds: "Output references",
         },
         viewMode: { label: "View mode", list: "List view", grid: "Gallery view" },
-        actions: { copied: "Copied", copyRef: "Copy task id", copyPrompt: "Copy prompt", export: "Export diagnostics", reload: "Reload" },
+        actions: { copied: "Copied", copyRef: "Copy task id", copyPrompt: "Copy prompt", copyDiagnostics: "Copy diagnostics", export: "Export diagnostics", reload: "Reload", openVerification: "View verification actions", openDetails: "View details" },
         empty: {
             none: "No tasks yet",
             noneHint: "Generate once from the image or video studio and it will show up here.",
@@ -897,7 +904,7 @@ export default {
             localStorage: "Local storage",
         },
         tasks: {
-            description: "These tasks were accepted upstream (and may be billed) but never produced a local result. You can only query them by task ID — querying never resubmits.",
+            description: "Check whether a request was accepted, or use an available upstream task ID to recover its result.",
             empty: "No pending tasks.",
             kind: { text: "Text", image: "Image", video: "Video" },
             unknownModel: "Unknown model",

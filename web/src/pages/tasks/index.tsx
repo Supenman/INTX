@@ -1,7 +1,7 @@
 import { Button, Drawer, Input, Segmented, Select, Spin, Tag } from "antd";
 import dayjs from "dayjs";
 import { ArrowUpRight, ClipboardList, Copy, Download, LayoutGrid, List, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -9,13 +9,13 @@ import { ConfigTasks } from "@/components/layout/config-tasks";
 import { PageHeader, PageShell } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/layout/empty-state";
 import { TaskGridCard } from "@/components/tasks/task-grid-card";
-import { TASK_KINDS, type Task, type TaskKind } from "@/domain/task/model";
-import { readTaskOutcome, type OutcomeReason } from "@/domain/task/outcome";
+import { redactErrorDetail, TASK_KINDS, type Task, type TaskKind } from "@/domain/task/model";
+import { isUnconfirmedSubmission, readTaskOutcome, type OutcomeReason } from "@/domain/task/outcome";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { useSaveFile } from "@/hooks/use-save-file";
 import { readViewMode, writeViewMode, type LibraryViewMode } from "@/lib/canvas/project-library";
 import { cn } from "@/lib/utils";
-import { loadTaskLog, useTaskLogStore } from "@/services/generation";
+import { loadTaskLog, tasksNeedingVerification, useTaskLogStore } from "@/services/generation";
 import { assetCoverUrl, useAssetStore, type Asset } from "@/stores/use-asset-store";
 
 type Bucket = "all" | "running" | "verify" | "succeeded" | "ended";
@@ -55,12 +55,14 @@ export default function TasksPage() {
     const loading = useTaskLogStore((state) => state.loading);
     const hydrated = useTaskLogStore((state) => state.hydrated);
     const loadError = useTaskLogStore((state) => state.loadError);
+    useTaskLogStore((state) => state.inFlightIds);
+    const unsaved = useTaskLogStore((state) => state.unsaved);
     const [bucket, setBucket] = useState<Bucket>("all");
     const [kind, setKind] = useState<TaskKind | "all">("all");
     const [keyword, setKeyword] = useState("");
     const [viewMode, setViewMode] = useState<LibraryViewMode>(() => readViewMode(VIEW_MODE_KEY, "list"));
     const [closingTask, setClosingTask] = useState<Task | null>(null);
-    const detailTriggerRef = useRef<HTMLButtonElement | null>(null);
+    const detailTriggerRef = useRef<HTMLElement | null>(null);
     const [searchParams, setSearchParams] = useSearchParams();
     const selectedId = searchParams.get("task");
     const setSelectedId = (id: string | null) => {
@@ -81,19 +83,20 @@ export default function TasksPage() {
         return out;
     }, [tasks]);
 
-    const filtered = useMemo(() => {
+    const matchesFilters = useCallback((task: Task) => {
+        if (kind !== "all" && task.kind !== kind) return false;
         const q = keyword.trim().toLowerCase();
-        return tasks.filter((task) => {
-            if (bucket !== "all" && bucket !== "verify" && bucketOf(task) !== bucket) return false;
-            if (kind !== "all" && task.kind !== kind) return false;
-            if (!q) return true;
-            const haystack = [task.params.prompt, task.params.model, task.id, task.upstreamRef ?? ""].join(" ").toLowerCase();
-            return haystack.includes(q);
-        });
-    }, [tasks, bucket, kind, keyword]);
+        return !q || [task.params.prompt, task.params.model, task.id, task.upstreamRef ?? ""].join(" ").toLowerCase().includes(q);
+    }, [kind, keyword]);
+    const filtered = useMemo(() => tasks.filter((task) => (bucket === "all" || bucketOf(task) === bucket) && matchesFilters(task)), [tasks, bucket, matchesFilters]);
+    const verifiableIds = new Set([...tasksNeedingVerification(tasks).map((task) => task.id), ...Object.keys(unsaved)]);
 
     const selected = useMemo(() => tasks.find((task) => task.id === selectedId) ?? null, [tasks, selectedId]);
     const detailTask = selected ?? closingTask;
+    const closeDetails = () => {
+        setClosingTask(selected);
+        setSelectedId(null);
+    };
 
     const exportDiagnostics = (task: Task) => {
         const { revision: _revision, ...value } = task as Task & { revision?: number };
@@ -147,7 +150,7 @@ export default function TasksPage() {
                         onChange={(value) => setBucket(value)}
                         options={BUCKETS.map((value) => ({
                             value,
-                            label: value === "verify" ? t("tasks.filter.verify") : `${t(`tasks.filter.${value}`)} ${counts[value]}`,
+                            label: `${t(`tasks.filter.${value}`)} ${value === "verify" ? verifiableIds.size : counts[value]}`,
                         }))}
                     />
                     <div className="flex w-full flex-wrap items-center gap-2 @min-[760px]/workspace:w-auto">
@@ -186,7 +189,13 @@ export default function TasksPage() {
 
                 <div className="mt-4 pb-6">
                     {bucket === "verify" ? (
-                        <ConfigTasks />
+                        <ConfigTasks
+                            matchesFilters={matchesFilters}
+                            onOpenTask={(id, trigger) => {
+                                detailTriggerRef.current = trigger;
+                                setSelectedId(id);
+                            }}
+                        />
                     ) : (
                     <>
                     {loadError ? (
@@ -234,6 +243,7 @@ export default function TasksPage() {
                             {filtered.map((task) => {
                                 const outcome = readTaskOutcome(task);
                                 const needsConfirm = outcome?.regenerate === "confirm";
+                                const unconfirmed = isUnconfirmedSubmission(task);
                                 const previewAsset = task.resultAssetIds.map((id) => assetById.get(id)).find((item): item is Asset => Boolean(item && (item.kind === "image" || item.kind === "video")));
                                 const previewUrl = previewAsset ? assetCoverUrl(previewAsset) : "";
                                 return (
@@ -258,12 +268,12 @@ export default function TasksPage() {
                                             ) : null}
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                                                    <span className={`inline-block size-1.5 rounded-full ${task.status === "running" ? "bg-emerald-500" : task.status === "failed" ? "bg-red-500" : task.status === "canceled" ? "bg-muted-foreground/50" : task.status === "succeeded" ? "bg-muted-foreground" : "bg-amber-500"}`} />
+                                                    <span className={`inline-block size-1.5 rounded-full ${task.status === "running" ? "bg-emerald-500" : unconfirmed ? "bg-amber-500" : task.status === "failed" ? "bg-red-500" : task.status === "canceled" ? "bg-muted-foreground/50" : task.status === "succeeded" ? "bg-muted-foreground" : "bg-amber-500"}`} />
                                                     <span>{t(`tasks.kind.${task.kind}`, { defaultValue: task.kind })}</span>
                                                     <span>·</span>
                                                     <span className="min-w-0 break-all">{task.params.model?.split("::").pop() || "—"}</span>
                                                     <span>·</span>
-                                                    <span>{t(`tasks.status.${task.status}`)}</span>
+                                                    <span>{t(unconfirmed ? "tasks.filter.verify" : `tasks.status.${task.status}`)}</span>
                                                     {task.status === "running" && task.phase ? <span>· {t(`tasks.phase.${task.phase}`)}</span> : null}
                                                     {task.status === "running" && task.upstreamProgress != null ? <span className="tabular-nums">· {Math.round(task.upstreamProgress * 100)}%</span> : null}
                                                 </div>
@@ -277,7 +287,7 @@ export default function TasksPage() {
                                                 </div>
                                             </div>
                                             <div className="flex shrink-0 items-center gap-2">
-                                                {needsConfirm ? <Tag color="gold">{t("tasks.policy.confirm")}</Tag> : null}
+                                                {needsConfirm && !unconfirmed ? <Tag color="gold">{t("tasks.policy.confirm")}</Tag> : null}
                                                 {task.upstreamRef ? (
                                                     <Tag
                                                         className="cursor-pointer font-mono"
@@ -304,10 +314,7 @@ export default function TasksPage() {
             <Drawer
                 open={Boolean(selected)}
                 size="large"
-                onClose={() => {
-                    setClosingTask(selected);
-                    setSelectedId(null);
-                }}
+                onClose={closeDetails}
                 afterOpenChange={(open) => {
                     if (open) return;
                     setClosingTask(null);
@@ -315,10 +322,19 @@ export default function TasksPage() {
                     detailTriggerRef.current = null;
                     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
                 }}
-                title={detailTask && `${t(`tasks.kind.${detailTask.kind}`, { defaultValue: detailTask.kind })} · ${t(`tasks.status.${detailTask.status}`)}`}
+                title={detailTask && `${t(`tasks.kind.${detailTask.kind}`, { defaultValue: detailTask.kind })} · ${t(isUnconfirmedSubmission(detailTask) ? "tasks.filter.verify" : `tasks.status.${detailTask.status}`)}`}
                 destroyOnHidden
             >
-                {detailTask && <TaskDetail task={detailTask} reasonText={reasonText} onCopy={copyText} onExport={exportDiagnostics} />}
+                {detailTask && <TaskDetail task={detailTask} reasonText={reasonText} onCopy={copyText} onExport={exportDiagnostics} onVerify={
+                    bucket !== "verify" && (!isUnconfirmedSubmission(detailTask) || unsaved[detailTask.id]) && verifiableIds.has(detailTask.id)
+                        ? () => {
+                            closeDetails();
+                            setBucket("verify");
+                            setKind("all");
+                            setKeyword(detailTask.id);
+                        }
+                        : undefined
+                } />}
             </Drawer>
         </PageShell>
     );
@@ -329,21 +345,36 @@ function TaskDetail({
     reasonText,
     onCopy,
     onExport,
+    onVerify,
 }: {
     task: Task;
     reasonText: (reason: OutcomeReason) => string;
     onCopy: (text: string, successMessage?: string) => void;
     onExport: (task: Task) => void;
+    onVerify?: () => void;
 }) {
     const { t } = useTranslation();
     const assets = useAssetStore((state) => state.assets);
     const outcome = readTaskOutcome(task);
     const policy = outcome?.regenerate ?? null;
     const reason = outcome?.reason ?? null;
+    const unconfirmed = isUnconfirmedSubmission(task);
+    const upstreamRef = task.upstreamRef?.trim();
+    const copyDiagnostics = () => {
+        const fields = [
+            [t("tasks.detail.id"), task.id],
+            [t("tasks.detail.model"), task.params.model],
+            [t("tasks.detail.started"), dayjs(task.startedAt ?? task.createdAt).format("YYYY-MM-DD HH:mm:ss Z")],
+            [t("tasks.detail.upstreamRef"), upstreamRef || t("tasks.detail.noUpstreamRef")],
+            [t("tasks.detail.errorCode"), task.error?.code],
+            [t("tasks.detail.errorMessage"), task.error && redactErrorDetail(task.error.message, 800)],
+        ];
+        onCopy(fields.filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`).join("\n"), t("tasks.actions.copied"));
+    };
     const rows: Array<[string, string]> = [
         [t("tasks.detail.id"), task.id],
         [t("tasks.detail.model"), task.params.model || "—"],
-        [t("tasks.detail.status"), `${t(`tasks.status.${task.status}`)}${task.phase ? ` · ${t(`tasks.phase.${task.phase}`)}` : ""}`],
+        [t("tasks.detail.status"), `${t(unconfirmed ? "tasks.filter.verify" : `tasks.status.${task.status}`)}${task.phase ? ` · ${t(`tasks.phase.${task.phase}`)}` : ""}`],
         [t("tasks.detail.attempt"), String(task.attempt)],
         [t("tasks.detail.created"), dayjs(task.createdAt).format("YYYY-MM-DD HH:mm:ss")],
         [t("tasks.detail.started"), task.startedAt ? dayjs(task.startedAt).format("YYYY-MM-DD HH:mm:ss") : "—"],
@@ -360,15 +391,17 @@ function TaskDetail({
     return (
         <div className="space-y-4 text-sm">
             <div className="rounded-xl border border-border/70 bg-[var(--surface-sunken)]/60 px-3.5 py-2.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
                         <div className="text-xs text-muted-foreground">{t("tasks.detail.upstreamRef")}</div>
-                        <div className="mt-0.5 truncate font-mono text-foreground">{task.upstreamRef || "—"}</div>
+                        <div className="mt-0.5 break-all text-foreground">{upstreamRef || t("tasks.detail.noUpstreamRef")}</div>
                     </div>
-                    <div className="flex shrink-0 gap-2">
-                        <Button size="small" icon={<Copy className="size-3.5" />} disabled={!task.upstreamRef} onClick={() => onCopy(task.upstreamRef ?? "", t("tasks.actions.copied"))}>
+                    <div className="flex flex-wrap gap-2">
+                        {onVerify ? <Button size="small" type="primary" onClick={onVerify}>{t("tasks.actions.openVerification")}</Button> : null}
+                        {upstreamRef ? <Button size="small" icon={<Copy className="size-3.5" />} onClick={() => onCopy(upstreamRef, t("tasks.actions.copied"))}>
                             {t("tasks.actions.copyRef")}
-                        </Button>
+                        </Button> : null}
+                        {task.error ? <Button size="small" icon={<Copy className="size-3.5" />} onClick={copyDiagnostics}>{t("tasks.actions.copyDiagnostics")}</Button> : null}
                         <Button size="small" icon={<Download className="size-3.5" />} onClick={() => onExport(task)}>
                             {t("tasks.actions.export")}
                         </Button>
@@ -378,9 +411,9 @@ function TaskDetail({
 
             {policy && policy !== "allowed" ? (
                 <div className={`rounded-lg border px-3 py-2 text-xs ${policy === "confirm" ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300" : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300"}`}>
-                    <div className="font-semibold">{t(`tasks.policy.${policy}`)}</div>
-                    {reason ? <div className="mt-1">{reasonText(reason)}</div> : null}
-                    {policy === "confirm" ? <div className="mt-1">{t("tasks.redLine")}</div> : null}
+                    <div className="font-semibold">{t(unconfirmed ? "tasks.filter.verify" : `tasks.policy.${policy}`)}</div>
+                    {unconfirmed ? <div className="mt-1">{t("tasks.detail.unconfirmedHint")}</div> : reason ? <div className="mt-1">{reasonText(reason)}</div> : null}
+                    {policy === "confirm" && upstreamRef ? <div className="mt-1">{t("tasks.redLine")}</div> : null}
                 </div>
             ) : null}
 

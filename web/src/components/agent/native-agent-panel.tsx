@@ -278,17 +278,22 @@ export function NativeAgentPanel() {
         abortRef.current = controller;
         let latestUiMessages = nextBaseMessages;
         const updateUi = (updater: (prev: NativeUiMessage[]) => NativeUiMessage[]) => {
-            setUiMessages((prev) => {
-                const next = updater(prev);
-                latestUiMessages = next;
-                return next;
-            });
+            if (abortRef.current !== controller) return;
+            latestUiMessages = updater(latestUiMessages);
+            setUiMessages(latestUiMessages);
         };
 
         try {
             const bridge = {
-                getSnapshot: () => useAgentStore.getState().canvasContext?.snapshot ?? null,
-                applyOps: (ops: Parameters<NonNullable<typeof canvasContext>["applyOps"]>[0]) => useAgentStore.getState().canvasContext?.applyOps(ops) ?? null,
+                getSnapshot: () => {
+                    const context = useAgentStore.getState().canvasContext;
+                    return context?.snapshot.projectId === projectId ? context.snapshot : null;
+                },
+                applyOps: (ops: NonNullable<Parameters<NonNullable<typeof canvasContext>["applyOps"]>[0]>) => {
+                    const context = useAgentStore.getState().canvasContext;
+                    if (controller.signal.aborted || context?.snapshot.projectId !== projectId) return null;
+                    return context.applyChatOps?.(ops) ?? context.applyOps(ops);
+                },
             };
             const result = await runNativeAgentTurn({
                 config: useConfigStore.getState().config,
@@ -310,9 +315,11 @@ export function NativeAgentPanel() {
                     ),
             });
 
+            if (abortRef.current !== controller) return;
             historyRef.current = result.updatedHistory;
             const finalText = result.finalText || t(result.mutated ? "agent.nativePanel.doneMutated" : "agent.nativePanel.done");
-            updateUi((prev) => prev.map((msg) => (msg.id === assistantMsgId ? { ...msg, text: finalText, usage: result.usage } : msg)));
+            const generationRequestIds = result.inlineGenerationRequestIds.length ? result.inlineGenerationRequestIds : undefined;
+            updateUi((prev) => prev.map((msg) => (msg.id === assistantMsgId ? { ...msg, text: finalText, usage: result.usage, generationRequestIds } : msg)));
 
             const firstUserText = latestUiMessages.find((m) => m.role === "user")?.text || text;
             setSessions(saveProjectSession({ id: activeSessionId, projectId, title: firstUserText, updatedAt: Date.now(), uiMessages: latestUiMessages, history: historyRef.current }));
@@ -413,6 +420,9 @@ export function NativeAgentPanel() {
                         setPanelView("chat");
                     }}
                     onDeleteSession={(sessionId) => {
+                        for (const message of sessions.find((session) => session.id === sessionId)?.uiMessages ?? []) {
+                            message.generationRequestIds?.forEach((id) => canvasContext?.cancelGenerationCard?.(id));
+                        }
                         const next = deleteProjectSession(projectId, sessionId);
                         setSessions(next);
                         if (sessionId === activeSessionId) {

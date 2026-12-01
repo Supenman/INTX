@@ -4,7 +4,7 @@ import { FileText, Image as ImageIcon, Video } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { Task } from "@/domain/task/model";
-import { readTaskOutcome } from "@/domain/task/outcome";
+import { isUnconfirmedSubmission, readTaskOutcome } from "@/domain/task/outcome";
 import { cn } from "@/lib/utils";
 import { assetCoverUrl, type Asset } from "@/stores/use-asset-store";
 
@@ -24,6 +24,7 @@ export function TaskGridCard({
     const { t } = useTranslation();
     const outcome = readTaskOutcome(task);
     const needsConfirm = outcome?.regenerate === "confirm";
+    const unconfirmed = isUnconfirmedSubmission(task);
     const previewUrl = previewAsset ? assetCoverUrl(previewAsset) : "";
     const isRunning = task.status === "running" || task.status === "queued";
     const progressPct = task.upstreamProgress != null ? Math.max(0, Math.min(100, Math.round(task.upstreamProgress * 100))) : null;
@@ -54,7 +55,9 @@ export function TaskGridCard({
                             "inline-block size-1.5 rounded-full",
                             task.status === "running"
                                 ? "bg-emerald-500"
-                                : task.status === "failed"
+                                : unconfirmed
+                                  ? "bg-amber-500"
+                                  : task.status === "failed"
                                   ? "bg-red-500"
                                   : task.status === "canceled"
                                     ? "bg-muted-foreground/50"
@@ -63,9 +66,9 @@ export function TaskGridCard({
                                       : "bg-amber-500",
                         )}
                     />
-                    <span className="font-medium text-foreground">{t(`tasks.status.${task.status}`)}</span>
+                    <span className="font-medium text-foreground">{t(unconfirmed ? "tasks.filter.verify" : `tasks.status.${task.status}`)}</span>
                 </div>
-                {needsConfirm ? (
+                {needsConfirm && !unconfirmed ? (
                     <div className="absolute right-2 top-2">
                         <Tag color="gold" className="m-0">{t("tasks.policy.confirm")}</Tag>
                     </div>

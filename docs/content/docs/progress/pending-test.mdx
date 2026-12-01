@@ -3,6 +3,24 @@ title: Pending Tests
 description: Implemented changes that still need manual verification
 ---
 
+## Failed canvas generations
+
+- Simulate a failed submission. Check that the editor stays open and the error appears only on the node. Cancel the retry unlock dialog and confirm that Generate stays disabled. Confirm the unlock and verify that the same node retains its inputs, the task record is preserved, and a request is sent only after clicking Generate. For a resumable task, verify that the query action and hint remain available.
+
+## Task verification
+
+- Simulate an unconfirmed submission without an upstream task ID. Check that the verification list and details explain why the original task cannot be queried and allow copying redacted diagnostics. For a task with an upstream ID, confirm that the details open its verification actions. Neither flow resubmits generation.
+
+## Agent sidebar menus and list spacing
+
+- Open the attachment, model, skill, or scope menu and drag the sidebar divider. Repeat with reduced motion enabled. Check spacing and long name truncation in the attachment list and in the `@` and `/` suggestions.
+
+## In-chat Agent generation cards
+
+- Request image, video, audio, and text generation from the native Agent. Check the effective parameters and cost. Change node settings and confirm that the old review cannot submit until the updated card is reviewed. Check cancellation and repeated clicks.
+- Request generation via external MCP with the Agent panel open. Check that the canvas modal opens. In ask-every-time mode, a combined create-and-generate batch should also use the canvas modal.
+- Regenerate an existing result into a new node. Confirm that progress and the locate action follow the new result. If generation fails and the original node retains its previous result, the card should still show the new attempt's error.
+
 ## Agent generation parameter review
 
 - In the native Agent and via MCP, request text, image, video, and audio generation. Check the model, quantity, reference assets, prompt and estimated cost, plus settings specific to each type. Generation must wait for approval in all three permission modes.
