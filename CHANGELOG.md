@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v0.2.5-beta.4（测试版）
+
+- [发版] INTX v0.2.5-beta.4 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.4，推送 `v0.2.5-beta.4` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版为 4 项打磨合辑：**模型**接通图片尺寸/宽高比参数并解锁图像设置中的尺寸控件；**画布/ComfyUI** 重载时恢复节点版本媒体、重生成失败回退 v1、重试版本进入工具栏、保护提示词槽位并提供离开逃生口；**UI** 统一工作流浮层外壳、提交按钮、画布浮动栏与配置卡片圆角；**文档**清理过时交接/更新器/计划文档、重写 ComfyUI 直连指南并收紧桌面端冒烟清单。测试 106 文件 / 1028 用例全绿。
+
 ## v0.2.5-beta.3（测试版）
 
 - [发版] INTX v0.2.5-beta.3 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.3，推送 `v0.2.5-beta.3` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版继 beta.2 的 3 项画布/存储修复之后，聚焦 ComfyUI 子图提示词链路：提示词追踪穿透 guider / switch / rewriter 子图并修复带冒号的子图参数键；编译期对历史导入工作流缺失的提示词绑定自动修复。测试 106 文件 / 1026 用例全绿。
