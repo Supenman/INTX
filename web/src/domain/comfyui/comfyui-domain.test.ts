@@ -246,5 +246,14 @@ describe("domain/comfyui", () => {
         expect(compiled["12:1"].inputs.value).toBe("雨夜城市天台上的兜帽男子");
         expect(compiled["12:3"].inputs.condition).toBe(false);
         expect(compiled["12:7"].inputs.noise_seed).toBe(777777);
+
+        // 模拟旧版已导入的存量工作流（bindings 中缺失 prompt），编译时自动自愈注入提示词
+        const staleContract = {
+            ...inspected.contract,
+            fields: inspected.contract.fields.filter((f) => f.key !== "prompt"),
+            bindings: (inspected.contract.bindings || []).filter((b) => b.key !== "prompt"),
+        };
+        const healed = compileComfyPromptGraph(staleContract, { prompt: "自动自愈的中文提示词" });
+        expect(healed["12:1"].inputs.value).toBe("自动自愈的中文提示词");
     });
 });

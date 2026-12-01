@@ -1,5 +1,5 @@
 import type { ComfyPromptGraph, ComfyWorkflowContract, WorkflowValue } from "@/types/comfy-workflow";
-import { parseNodeParamKey } from "./workflow-inspector";
+import { inspectComfyWorkflow, parseNodeParamKey } from "./workflow-inspector";
 
 export type ComfyCompileInput = {
     prompt?: string;
@@ -59,6 +59,7 @@ export function compileComfyPromptGraph(
     const seedFn = input.randomSeed || defaultRandomSeed;
 
     let seedInjected = false;
+    let promptInjected = false;
     const handledValueKeys = new Set<string>();
 
     for (const binding of bindings) {
@@ -69,6 +70,7 @@ export function compileComfyPromptGraph(
 
         if (binding.key === "prompt" && typeof input.prompt === "string" && input.prompt.trim().length > 0) {
             targetNode.inputs[binding.inputKey] = input.prompt;
+            promptInjected = true;
             continue;
         }
         if (binding.key === "negative" && typeof input.negative === "string") {
@@ -108,6 +110,15 @@ export function compileComfyPromptGraph(
             // 未指定固定种子时自动随机，避免连点生成反复出完全一样的图
             targetNode.inputs[binding.inputKey] = seedFn();
             seedInjected = true;
+        }
+    }
+
+    // 存量工作流自愈：若旧版导入保存的 bindings 缺少 prompt 绑定，运行时自动用最新识别器补绑，无需用户重新导入
+    if (!promptInjected && typeof input.prompt === "string" && input.prompt.trim().length > 0) {
+        const reinspected = inspectComfyWorkflow(contract.promptGraph);
+        const recovered = reinspected.contract.bindings?.find((b) => b.key === "prompt" && b.enabled !== false);
+        if (recovered && graph[recovered.nodeId]) {
+            graph[recovered.nodeId].inputs[recovered.inputKey] = input.prompt;
         }
     }
 
