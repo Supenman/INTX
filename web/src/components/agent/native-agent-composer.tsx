@@ -504,11 +504,15 @@ export function NativeAgentComposer({
                                         setTrigger(null);
                                         onSend();
                                     }}
-                                    className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
-                                    style={{ background: theme.node.activeStroke, color: theme.canvas.background }}
+                                    className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition active:scale-95 disabled:cursor-not-allowed"
+                                    style={
+                                        !canSend
+                                            ? { background: theme.toolbar.itemHover, color: theme.node.muted }
+                                            : { background: theme.node.activeStroke, color: theme.canvas.background }
+                                    }
                                     aria-label={t("agent.nativeComposer.sendAria")}
                                 >
-                                    <ArrowUp className="size-3.5" strokeWidth={2.4} />
+                                    <ArrowUp className="size-3.5" strokeWidth={2.2} />
                                 </button>
                             </Tooltip>
                         )}

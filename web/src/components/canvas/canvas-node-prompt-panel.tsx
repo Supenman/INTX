@@ -338,7 +338,7 @@ export function CanvasNodePromptPanel({
                                         <span>{actionLabel}</span>
                                     </>
                                 ) : (
-                                    <ArrowUp className="size-3.5" strokeWidth={2.4} />
+                                    <ArrowUp className="size-3.5" strokeWidth={2.2} />
                                 )}
                             </button>
                         </span>

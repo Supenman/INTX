@@ -318,7 +318,7 @@ export function ConfigComfyUI() {
             <button
                 type="button"
                 onClick={() => setExpanded(true)}
-                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border/70 bg-[var(--surface-card)]/60 px-4 py-3 text-left transition hover:bg-[var(--surface-card-hover)]/70"
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/70 bg-[var(--surface-card)]/60 px-4 py-3 text-left transition hover:bg-[var(--surface-card-hover)]/70"
             >
                 <div className="flex min-w-0 items-center gap-2.5">
                     <PlugZap className="size-4 shrink-0 text-muted-foreground" />
@@ -331,7 +331,7 @@ export function ConfigComfyUI() {
     }
 
     return (
-        <section className="rounded-2xl border border-border/70 bg-[var(--surface-card)]/70 p-4 sm:p-5">
+        <section className="rounded-xl border border-border/70 bg-[var(--surface-card)]/70 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
                     <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-[var(--surface-sunken)] text-foreground">

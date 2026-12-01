@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
-import { Button, Input, InputNumber, Select, Tooltip } from "antd";
+import { Input, InputNumber, Select, Tooltip } from "antd";
 import { BookmarkPlus, Check, ChevronDown, ChevronRight, Dices, ExternalLink, Lock, Pin, RefreshCw, RotateCcw, Search, Settings2, Trash2, Unlock, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { extractComfyGraphParamGroups, type ComfyGraphParamItem } from "@/domain/comfyui/workflow-inspector";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { resolvePopoverPosition } from "@/lib/canvas/popover-position";
+import { CanvasSettingsPortalShell, CanvasSettingsTrigger } from "./canvas-settings-popover-shell";
 import { openNativeComfyWindow } from "@/lib/comfyui/native-window";
 import {
     deleteWorkflowPreset,
@@ -331,20 +330,23 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
         );
     };
 
-    const position = buttonRect ? resolvePopoverPosition({ buttonRect, anchorRect, placement: "topLeft", width: 356, panelHeight, viewport: { width: window.innerWidth, height: window.innerHeight } }) : null;
-    const panel = open && position ? createPortal(
-        <div
-            ref={panelRef}
-            {...panelProps}
-            data-canvas-no-zoom
-            data-node-settings-panel
-            className="thin-scrollbar fixed space-y-3 overflow-y-auto rounded-[var(--r-xl)] border p-4 shadow-[var(--shadow-lg)] backdrop-blur-xl"
-            style={{ ...position, zIndex: layer, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text, boxShadow: "var(--shadow-lg), var(--hairline)", overscrollBehavior: "contain" }}
-            onPointerDown={(event) => event.stopPropagation()}
-            onMouseDown={(event) => event.stopPropagation()}
-            onClick={(event) => event.stopPropagation()}
-            onWheel={(event) => event.stopPropagation()}
+    const title = t("settingsPanels.workflow.title");
+    const panel = open ? (
+        <CanvasSettingsPortalShell
+            buttonRect={buttonRect}
+            anchorRect={anchorRect}
+            panelHeight={panelHeight}
+            panelRef={panelRef}
+            panelProps={panelProps}
+            placement="topLeft"
+            layer={layer}
+            theme={theme}
+            title={title}
+            summary={summary}
+            icon={<Settings2 className="size-3.5" />}
+            onClose={() => setOpen(false)}
         >
+        <div className="space-y-3">
             <div className="flex items-start justify-between gap-2">
                 <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>{t("settingsPanels.workflow.hint")}</p>
                 {isDirectComfy ? (
@@ -596,15 +598,21 @@ export function CanvasWorkflowSettings({ config, onChange, onOpenChange }: { con
                     {!fields.length && <p className="text-sm">{t("settingsPanels.workflow.noFields")}</p>}
                 </>
             )}
-        </div>,
-        document.body,
+        </div>
+        </CanvasSettingsPortalShell>
     ) : null;
 
     return (
         <>
-            <span ref={buttonRef} className="inline-flex min-w-0" style={buttonWidth === null ? undefined : { width: buttonWidth }}>
-                <Button type="text" aria-expanded={open} aria-label={`${t("settingsPanels.workflow.title")}${summary ? `: ${summary}` : ""}`} title={`${t("settingsPanels.workflow.title")}${summary ? ` · ${summary}` : ""}`} className="!h-[var(--control-h-sm)] !max-w-[170px] !rounded-full !px-2.5" style={{ background: open ? theme.toolbar.activeBg : theme.toolbar.itemHover, color: theme.node.text, width: buttonWidth === null ? undefined : "100%" }} icon={<Settings2 className="size-3.5" />} onClick={() => setOpen(!open)}><span className="truncate">{summary ? `${t("settingsPanels.workflow.title")} · ${summary}` : t("settingsPanels.workflow.title")}</span></Button>
-            </span>
+            <CanvasSettingsTrigger
+                buttonRef={buttonRef}
+                buttonWidth={buttonWidth}
+                open={open}
+                title={title}
+                summary={summary}
+                theme={theme}
+                onToggle={() => setOpen(!open)}
+            />
             {panel}
         </>
     );

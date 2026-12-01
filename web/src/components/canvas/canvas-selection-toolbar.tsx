@@ -164,7 +164,7 @@ export function CanvasSelectionToolbar({
                 <div
                     ref={toolbarRef}
                     data-canvas-no-zoom
-                    className="canvas-pop-in absolute z-[70] flex h-11 -translate-x-1/2 -translate-y-full items-center overflow-visible rounded-2xl border px-1.5 text-sm shadow-lg backdrop-blur-md"
+                    className="canvas-pop-in absolute z-[70] flex h-11 -translate-x-1/2 -translate-y-full items-center overflow-visible rounded-2xl border px-1.5 text-sm shadow-[var(--shadow-lg)] backdrop-blur-xl"
                     style={{ left: left + width / 2, top: top - 8, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text, "--selection-toolbar-hover": theme.toolbar.itemHover, "--selection-toolbar-active": theme.toolbar.activeBg } as CSSProperties}
                     onMouseDown={(event) => event.stopPropagation()}
                     onPointerDown={(event) => event.stopPropagation()}

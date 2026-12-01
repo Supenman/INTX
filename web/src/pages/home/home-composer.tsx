@@ -416,7 +416,7 @@ export function HomeComposer({ hydrated, prompt, onPromptChange, projects, onSub
                                     : "cursor-not-allowed bg-foreground/15 text-muted-foreground/70",
                             )}
                         >
-                            <ArrowUp aria-hidden className="size-4" />
+                            <ArrowUp aria-hidden className="size-4" strokeWidth={2.2} />
                         </button>
                     </div>
                 </div>

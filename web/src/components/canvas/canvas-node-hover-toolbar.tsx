@@ -324,7 +324,7 @@ export function CanvasNodeHoverToolbar({
             <div
                 ref={toolbarRef}
                 data-canvas-no-zoom
-                className="canvas-pop-in absolute z-[70] flex h-10 -translate-x-1/2 -translate-y-full items-center overflow-visible rounded-2xl border px-1 text-sm shadow-lg backdrop-blur-md"
+                className="canvas-pop-in absolute z-[70] flex h-10 -translate-x-1/2 -translate-y-full items-center overflow-visible rounded-2xl border px-1 text-sm shadow-[var(--shadow-lg)] backdrop-blur-xl"
                 data-node-toolbar={node.id}
                 style={{
                     left, top,

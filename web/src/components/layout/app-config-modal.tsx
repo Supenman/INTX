@@ -410,7 +410,7 @@ export function AppConfigPanel({
                         label: t("config.tabs.preferences"),
                         children: (
                             <Form layout="vertical" requiredMark={false} className="space-y-4">
-                                <section className="rounded-[var(--r-lg)] border border-border bg-[var(--surface-card)] p-4">
+                                <section className="rounded-xl border border-border/70 bg-[var(--surface-card)] p-4">
                                     <div className="mb-3 text-sm font-semibold">{t("config.preferences.generation")}</div>
                                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                         <Form.Item label={t("config.preferences.canvasImageCount")} extra={t("config.preferences.canvasImageCountDescription")} className="mb-4">
@@ -457,7 +457,7 @@ export function AppConfigPanel({
                                         <Input.TextArea rows={3} value={config.systemPrompt} placeholder={t("config.preferences.systemPromptPlaceholder")} onChange={(event) => updateConfig("systemPrompt", event.target.value)} />
                                     </Form.Item>
                                 </section>
-                                <section className="rounded-[var(--r-lg)] border border-border bg-[var(--surface-card)] p-4">
+                                <section className="rounded-xl border border-border/70 bg-[var(--surface-card)] p-4">
                                     <div className="mb-3 text-sm font-semibold">{t("config.preferences.canvasInteraction")}</div>
                                     <Form.Item label={t("config.preferences.regenerateBehavior")} className="mb-4">
                                         <Radio.Group value={config.nodeRegenerateBehavior} onChange={(event) => updateConfig("nodeRegenerateBehavior", event.target.value)} className="flex flex-col gap-2">

@@ -136,7 +136,7 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
     return (
         <div className="space-y-4">
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <section className="flex flex-col justify-between rounded-2xl border border-border/70 bg-[var(--surface-card)]/70 p-5">
+                <section className="flex flex-col justify-between rounded-xl border border-border/70 bg-[var(--surface-card)]/70 p-5">
                     <div>
                         <div className="flex items-center gap-2 text-sm font-semibold">
                             <FolderUp className="size-4" />
@@ -154,7 +154,7 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
                     </div>
                 </section>
 
-                <section className="flex flex-col justify-between rounded-2xl border border-border/70 bg-[var(--surface-card)]/70 p-5">
+                <section className="flex flex-col justify-between rounded-xl border border-border/70 bg-[var(--surface-card)]/70 p-5">
                     <div>
                         <div className="flex items-center gap-2 text-sm font-semibold">
                             <Archive className="size-4" />
@@ -186,7 +186,7 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
                 </div>
             ) : null}
 
-            <section className="rounded-2xl border border-border/70 bg-[var(--surface-card)]/70 p-5">
+            <section className="rounded-xl border border-border/70 bg-[var(--surface-card)]/70 p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <div className="flex items-center gap-2 text-sm font-semibold">
@@ -227,7 +227,7 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
             </section>
 
             {usage?.databases.map((database) => (
-                <section key={database.name} className="overflow-hidden rounded-2xl border border-border/70 bg-[var(--surface-card)]/70">
+                <section key={database.name} className="overflow-hidden rounded-xl border border-border/70 bg-[var(--surface-card)]/70">
                     <div className="flex items-center justify-between gap-3 border-b border-border/60 px-5 py-3.5">
                         <div className="min-w-0">
                             <div className="truncate text-sm font-semibold">{t("config.localStorage.mainDatabase")}</div>
