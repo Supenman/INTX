@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## v0.2.5-beta.9（测试版）
+
+- [发版] INTX v0.2.5-beta.9 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.9，推送 `v0.2.5-beta.9` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。
+- [画布] 生成任务在页面导航后继续后台运行：新增跨项目后台运行器，统一管理各项目的生成请求、停止节点与聊天生成卡片；切回主页或切换项目时，节点更新直接写回画布存储并持久化，不再因卸载中断；重新进入项目时保留仍在运行的生成节点、重置孤儿 loading 节点；存在后台生成时关闭窗口给出 beforeunload 提醒。测试 109 文件 / 1060 用例全绿。
+
 ## v0.2.5-beta.8（测试版）
 
 - [发版] INTX v0.2.5-beta.8 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.8，推送 `v0.2.5-beta.8` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版为 2 项修复：**Agent/ComfyUI/存储** 使聊天生成卡片可编辑、修正 ComfyUI 校验分类、修复生成进度快照保存；**API/Agent** 将提交前校验与上传 4xx 归类为 `invalid_params`，并检查视频工作流必填参考图。测试 108 文件 / 1057 用例全绿。
