@@ -157,10 +157,10 @@ export function hasResumableImageTask(node: CanvasNodeData) {
     return node.type === CanvasNodeType.Image && Boolean(node.metadata?.imageTaskId);
 }
 
-export function resetInterruptedGeneration(nodes: CanvasNodeData[]) {
+export function resetInterruptedGeneration(nodes: CanvasNodeData[], activeNodeIds?: ReadonlySet<string>) {
     return nodes.map((node) =>
         node.metadata?.status === "loading"
-            ? hasResumableVideoTask(node) || hasResumableImageTask(node)
+            ? hasResumableVideoTask(node) || hasResumableImageTask(node) || Boolean(activeNodeIds?.has(node.id))
                 ? node
                 : {
                       ...node,

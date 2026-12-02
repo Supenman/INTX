@@ -3,6 +3,11 @@ import { nanoid } from "nanoid";
 
 import { redactErrorDetail } from "@/domain/task/model";
 import i18n from "@/i18n";
+import {
+    getProjectGenerationCardsSnapshot,
+    publishProjectGenerationCard,
+    registerMountedProjectCardsSetter,
+} from "@/services/generation/canvas-background-runner";
 import { useAgentStore } from "@/stores/use-agent-store";
 import { useConfigStore, type AiConfig } from "@/stores/use-config-store";
 import type { AgentGenerationCardState, CanvasGenerateNode } from "@/lib/canvas/agent-generation-card";
@@ -88,12 +93,14 @@ export function useAgentBridge(params: AgentBridgeParams) {
     const pendingGenerationIds = useRef(new Set<string>());
     const runningGenerationIds = useRef(new Set<string>());
     const chatPlans = useRef(new Map<string, { op: GenerationOp; config: AiConfig; revision: number; review: AgentGenerationReview }>());
-    const [generationCards, setGenerationCards] = useState<ReadonlyMap<string, AgentGenerationCardState>>(() => new Map());
+    const [generationCards, setGenerationCards] = useState<ReadonlyMap<string, AgentGenerationCardState>>(() => getProjectGenerationCardsSnapshot(projectId));
     const projectTitle = title || i18n.t("canvas.project.untitled");
 
     useEffect(() => {
-        setGenerationCards(new Map());
+        setGenerationCards(getProjectGenerationCardsSnapshot(projectId));
+        const unregister = registerMountedProjectCardsSetter(projectId, setGenerationCards);
         return () => {
+            unregister();
             chatPlans.current.clear();
             pendingGenerationIds.current = new Set<string>();
             runningGenerationIds.current = new Set<string>();
@@ -101,8 +108,8 @@ export function useAgentBridge(params: AgentBridgeParams) {
     }, [projectId]);
 
     const publishCard = useCallback((id: string, card: AgentGenerationCardState) => {
-        setGenerationCards((previous) => new Map(previous).set(id, card));
-    }, []);
+        publishProjectGenerationCard(projectId, id, card);
+    }, [projectId]);
 
     const agentSnapshot = useMemo<CanvasAgentSnapshot>(() => ({ projectId, title: projectTitle, nodes, connections, selectedNodeIds: Array.from(selectedNodeIds), viewport }), [connections, projectTitle, nodes, projectId, selectedNodeIds, viewport]);
 
@@ -269,7 +276,7 @@ export function useAgentBridge(params: AgentBridgeParams) {
         let targetId: string | undefined;
         publishCard(id, { status: "running", title });
         const updateCard = (card: AgentGenerationCardState) => {
-            if (useAgentStore.getState().canvasContext?.snapshot.projectId === projectId) publishCard(id, card);
+            publishProjectGenerationCard(projectId, id, card);
         };
         commitAgentOps([entry.op], undefined, {
             onTarget: (nodeId) => {

@@ -9,6 +9,13 @@ import { useTranslation } from "react-i18next";
 import { generateNodeImages } from "@/lib/canvas/comfy-image-runner";
 import { ComfyImageTaskFailed, isLocalComfyImageWorkflow, requestImageQuestion, requestSingleImage, submitComfyImageTask, waitForComfyImageTask } from "@/services/api/image";
 import { browserTaskLog, loadTaskLog, runImageSlots, useTaskLogStore } from "@/services/generation";
+import {
+    getActiveProjectNodeIds,
+    getProjectGenerationRequests,
+    getProjectStoppedNodeIds,
+    registerMountedProjectNodeSetter,
+    updateProjectNodes,
+} from "@/services/generation/canvas-background-runner";
 import { requestAudioGeneration, storeGeneratedAudio } from "@/services/api/audio";
 import { createVideoGenerationTask, isVideoTaskFailed, storeGeneratedVideo, waitForVideoGenerationTask } from "@/services/api/video";
 import { findChannelModelPricing, modelOptionLabel, modelWorkflowOf, resolveModelRequestConfig, resolveModelScript, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
@@ -338,13 +345,16 @@ function InfiniteCanvasPage() {
     const connectionStartPoint = useRef<{ x: number; y: number } | null>(null);
     const connectionPointerId = useRef<number | null>(null);
     const saveBarrier = useProjectSaveBarrier(projectId, projectLoaded, { nodes, connections, chatSessions, activeChatId, backgroundMode, showImageInfo, viewport }, viewportSaveTimerRef);
-    const generationRequestsRef = useRef(new Map<string, CanvasGenerationRequest>());
+    const generationRequestsRef = useRef(getProjectGenerationRequests(projectId));
     /** 用户主动停止的节点：流的 settle 可能晚于 abort，后续写入得知道「这是停止」不是完成。 */
-    const stoppedNodeIdsRef = useRef(new Set<string>());
-    useEffect(() => () => {
-        generationRequestsRef.current.forEach(({ controller }) => controller.abort());
-        generationRequestsRef.current.clear();
-    }, [projectId]);
+    const stoppedNodeIdsRef = useRef(getProjectStoppedNodeIds(projectId));
+    generationRequestsRef.current = getProjectGenerationRequests(projectId);
+    stoppedNodeIdsRef.current = getProjectStoppedNodeIds(projectId);
+    useEffect(() => registerMountedProjectNodeSetter(projectId, setNodes), [projectId]);
+    const setProjectNodes = useCallback<React.Dispatch<React.SetStateAction<CanvasNodeData[]>>>(
+        (updater) => updateProjectNodes(projectId, updater),
+        [projectId],
+    );
     const chainRunRef = useRef<AbortController | null>(null);
     useEffect(() => () => chainRunRef.current?.abort(), [projectId]);
     const videoPollIdsRef = useRef(new Set<string>());
@@ -388,7 +398,7 @@ function InfiniteCanvasPage() {
         const [first] = images;
         const spec = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
         const nextSize = fitNodeSize(first.naturalWidth, first.naturalHeight, spec.width, spec.height);
-        setNodes((prev) => prev.map((node) => {
+        setProjectNodes((prev) => prev.map((node) => {
             if (node.id !== nodeId || node.metadata?.imageTaskId !== taskId) return node;
             return appendGeneratedNodeVersion({
                 ...node, ...nextSize,
@@ -402,19 +412,19 @@ function InfiniteCanvasPage() {
             }, nanoid());
         }));
         return first;
-    }, []);
+    }, [setProjectNodes]);
 
     const pollComfyImageNode = useCallback(async (node: CanvasNodeData) => {
         const taskId = node.metadata?.imageTaskId;
         if (!taskId || generationRequestsRef.current.has(node.id)) return;
         const controller = startGenerationRequest(node.id, node.id);
         setRunningNodeId(node.id);
-        setNodes((prev) => prev.map((item) => item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_LOADING, errorDetails: undefined } } : item));
+        setProjectNodes((prev) => prev.map((item) => item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_LOADING, errorDetails: undefined } } : item));
         try {
             await completeComfyImageNode(node.id, buildGenerationConfig(effectiveConfig, node, "image"), taskId, controller.signal);
         } catch (error) {
             if (controller.signal.aborted || isGenerationCanceled(error)) return;
-            setNodes((prev) => prev.map((item) => item.id === node.id ? {
+            setProjectNodes((prev) => prev.map((item) => item.id === node.id ? {
                 ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR,
                     imageTaskId: error instanceof ComfyImageTaskFailed ? undefined : taskId,
                     errorDetails: error instanceof Error ? error.message : t("canvas.generationHistory.imageTaskPending"),
@@ -431,12 +441,12 @@ function InfiniteCanvasPage() {
             const task = await createVideoGenerationTask(config, prompt, images, { signal, videos, audios });
             const { provider } = task;
             if (provider !== "plugin") {
-                setNodes((prev) => prev.map((item) => (item.id === nodeId ? { ...item, metadata: { ...item.metadata, videoTaskId: task.id, videoTaskProvider: provider, model: config.model, workflowValues: config.workflowValues } } : item)));
+                setProjectNodes((prev) => prev.map((item) => (item.id === nodeId ? { ...item, metadata: { ...item.metadata, videoTaskId: task.id, videoTaskProvider: provider, model: config.model, workflowValues: config.workflowValues } } : item)));
             }
             const video = await storeGeneratedVideo(await waitForVideoGenerationTask(config, task, { signal }));
-            setNodes((prev) => prev.map((item) => (item.id === nodeId ? appendGeneratedNodeVersion(applyGeneratedVideo(item, video, { prompt, model: config.model, workflowValues: config.workflowValues, ...extra }), nanoid()) : item)));
+            setProjectNodes((prev) => prev.map((item) => (item.id === nodeId ? appendGeneratedNodeVersion(applyGeneratedVideo(item, video, { prompt, model: config.model, workflowValues: config.workflowValues, ...extra }), nanoid()) : item)));
         },
-        [],
+        [setProjectNodes],
     );
 
     const pollVideoNodeTask = useCallback(
@@ -456,15 +466,15 @@ function InfiniteCanvasPage() {
                     return;
                 }
                 setRunningNodeId(node.id);
-                setNodes((prev) => prev.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_LOADING, errorDetails: undefined } } : item)));
+                setProjectNodes((prev) => prev.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_LOADING, errorDetails: undefined } } : item)));
                 controller = startGenerationRequest(node.id, node.id, node.id);
                 const video = await storeGeneratedVideo(await waitForVideoGenerationTask(generationConfig, { id: taskId, provider: node.metadata?.videoTaskProvider ?? "openai", model: generationConfig.model }, { signal: controller.signal }));
-                setNodes((prev) => prev.map((item) => (item.id === node.id ? appendGeneratedNodeVersion(applyGeneratedVideo(item, video, { prompt: item.metadata?.prompt, model: generationConfig.model, size: generationConfig.size, seconds: generationConfig.videoSeconds, vquality: generationConfig.vquality, generateAudio: generationConfig.videoGenerateAudio, watermark: generationConfig.videoWatermark, videoMode: generationConfig.videoMode }), nanoid()) : item)));
+                setProjectNodes((prev) => prev.map((item) => (item.id === node.id ? appendGeneratedNodeVersion(applyGeneratedVideo(item, video, { prompt: item.metadata?.prompt, model: generationConfig.model, size: generationConfig.size, seconds: generationConfig.videoSeconds, vquality: generationConfig.vquality, generateAudio: generationConfig.videoGenerateAudio, watermark: generationConfig.videoWatermark, videoMode: generationConfig.videoMode }), nanoid()) : item)));
             } catch (error) {
                 if (isGenerationCanceled(error)) return;
                 const errorDetails = error instanceof Error ? error.message : t("canvas.projectPage.generationFailed");
                 message.error(errorDetails);
-                setNodes((prev) =>
+                setProjectNodes((prev) =>
                     prev.map((item) =>
                         item.id === node.id
                             ? {
@@ -540,7 +550,7 @@ function InfiniteCanvasPage() {
         }
 
         const restore = async () => {
-            const restoredNodes = await hydrateCanvasImages(resetInterruptedGeneration(project.nodes));
+            const restoredNodes = await hydrateCanvasImages(resetInterruptedGeneration(project.nodes, getActiveProjectNodeIds(projectId)));
             const restoredSessions = await hydrateAssistantImages(project.chatSessions || []);
             if (canceled) return;
             setNodes(restoredNodes);
@@ -1819,7 +1829,7 @@ function InfiniteCanvasPage() {
         pollComfyImageNode,
         completeVideoNodeTask,
         pollVideoNodeTask,
-        setNodes,
+        setNodes: setProjectNodes,
         setConnections,
         setSelectedNodeIds,
         setSelectedConnectionId,
