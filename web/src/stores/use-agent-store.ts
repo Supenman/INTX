@@ -17,6 +17,7 @@ export type AgentCanvasContext = {
     generationCards?: ReadonlyMap<string, AgentGenerationCardState>;
     confirmGenerationCard?: (id: string, revision: number) => boolean;
     refreshGenerationCard?: (id: string) => void;
+    updateGenerationCard?: (id: string, patch: { model?: string; size?: string; count?: number; referenceNodeIds?: string[] }) => void;
     cancelGenerationCard?: (id: string) => void;
     focusNode?: (id: string) => void;
     isGenerationPending?: (nodeId: string) => boolean;

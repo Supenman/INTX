@@ -236,13 +236,13 @@ describe("domain/comfyui", () => {
         const multiRefGraph: ComfyPromptGraph = {
             "1": { class_type: "LoadImage", inputs: { image: "tpl1.png" }, _meta: { title: "参考图 1" } },
             "2": { class_type: "LoadImage", inputs: { image: "tpl2.png" }, _meta: { title: "参考图 2" } },
-            "3": { class_type: "ImageScaleToTotalPixels", inputs: { image: ["2", 0], megapixels: 1 } },
+            "3": { class_type: "ResizeImageMaskNode", inputs: { input: ["2", 0], width: 1024 } },
             "4": { class_type: "MultiRefSampler", inputs: { image1: ["1", 0], image2: ["3", 0], prompt: "scene" } },
             "5": { class_type: "SaveImage", inputs: { images: ["4", 0], filename_prefix: "out" } },
         };
         const { contract: multiContract } = inspectComfyWorkflow(multiRefGraph, {
             objectInfo: {
-                ImageScaleToTotalPixels: { input: { required: { image: ["IMAGE"] } } },
+                ResizeImageMaskNode: { input: { required: { input: ["IMAGE"] } } },
                 MultiRefSampler: { input: { optional: { image1: ["IMAGE"], image2: ["IMAGE"] } } },
             },
         });

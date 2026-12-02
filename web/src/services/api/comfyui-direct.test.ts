@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { normalizeError } from "@/domain/task/model";
 import {
     cleanupComfyAfterExecution,
     computeComfyReferenceFilename,
@@ -317,5 +318,29 @@ describe("ComfyUI resource cleanup and hashed reference upload", () => {
                 body: JSON.stringify({ unload_models: true, free_memory: true }),
             }),
         );
+    });
+
+    it("classifies ComfyUI 400 node_errors validation failure as invalid_params rather than submission_uncertain", async () => {
+        requestMock.mockResolvedValueOnce({
+            ok: false,
+            status: 400,
+            text: async () =>
+                JSON.stringify({
+                    error: { message: "Prompt outputs failed validation" },
+                    node_errors: {
+                        "12": { class_type: "ResizeImageMaskNode", errors: [{ details: "input" }] },
+                    },
+                }),
+        });
+        let caught: unknown;
+        try {
+            await submitDirectComfyPrompt("http://127.0.0.1:8188", {}, "client-1");
+        } catch (err) {
+            caught = err;
+        }
+        expect(caught).toBeInstanceOf(Error);
+        const normalized = normalizeError(caught, "submitting");
+        expect(normalized.code).toBe("invalid_params");
+        expect(normalized.message).toContain("ResizeImageMaskNode(input)");
     });
 });

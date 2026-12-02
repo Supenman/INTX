@@ -336,10 +336,12 @@ export async function submitDirectComfyPrompt(
             }
             nodeErrDetail = `节点校验失败：${parts.slice(0, 3).join("; ")}`;
         }
-        const msg = typeof errObj === "string"
+        const rawMsg = typeof errObj === "string"
             ? errObj
             : [errObj?.message, errObj?.details, nodeErrDetail].filter(Boolean).join(" · ") || `ComfyUI /prompt failed (${response.status})`;
-        throw new Error(msg);
+        const isValidationReject = Boolean(nodeErrDetail) || response.status === 400 || response.status === 422;
+        const msg = isValidationReject && !/^invalid_params:/i.test(rawMsg) ? `invalid_params: ${rawMsg}` : rawMsg;
+        throw Object.assign(new Error(msg), { status: response.status });
     }
     trackIntxPromptId(payload.prompt_id);
     return { promptId: payload.prompt_id };
@@ -507,7 +509,7 @@ function attachComfyProgressWebSocket(
                             value: data.value,
                             max: data.max,
                             percent: Math.min(100, Math.round((data.value / data.max) * 100)),
-                            previewUrl: lastPreviewUrl,
+                            ...(lastPreviewUrl ? { previewUrl: lastPreviewUrl } : {}),
                         };
                         onProgress?.(lastProgress);
                     }
@@ -517,7 +519,7 @@ function attachComfyProgressWebSocket(
                     } else if (typeof data.node === "string") {
                         const nodeTitle = compiledGraph[data.node]?.class_type;
                         if (nodeTitle) {
-                            lastProgress = { ...lastProgress, nodeId: data.node, nodeTitle, previewUrl: lastPreviewUrl };
+                            lastProgress = { ...lastProgress, nodeId: data.node, nodeTitle, ...(lastPreviewUrl ? { previewUrl: lastPreviewUrl } : {}) };
                             onProgress?.(lastProgress);
                         }
                     }

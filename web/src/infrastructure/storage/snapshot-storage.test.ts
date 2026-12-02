@@ -55,6 +55,20 @@ describe('lossless snapshot validation', () => {
     const p = sampleProjects(); p.projects[1].viewport = p.projects[0].viewport;
     expect(valueOf(projectSnapshotCodec.copy(p))).toEqual(p);
   });
+  it('allows optional undefined previewUrl inside transient node metadata.generationProgress', () => {
+    const p = sampleProjects();
+    p.projects[0].nodes[0].metadata = {
+      ...p.projects[0].nodes[0].metadata,
+      generationProgress: { value: 2331, max: 6144, percent: 38, nodeTitle: 'TextGenerateV2', previewUrl: undefined },
+    };
+    const copied = projectSnapshotCodec.copy(p);
+    expect(copied.ok).toBe(true);
+    if (copied.ok) {
+      expect(copied.value.projects[0].nodes[0].metadata?.generationProgress).toEqual({
+        value: 2331, max: 6144, percent: 38, nodeTitle: 'TextGenerateV2',
+      });
+    }
+  });
   it.each([
     ['required media undefined', (a: any) => { a.assets[0].data.url = undefined; }],
     ['wrong media width', (a: any) => { a.assets[1].data.width = '640'; }],

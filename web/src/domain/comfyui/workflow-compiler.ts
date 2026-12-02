@@ -70,7 +70,7 @@ function pruneUnusedLoadImageNode(graph: ComfyPromptGraph, loadImageNodeId: stri
             }
 
             // 纯图片/潜空间预处理节点失去主输入后一并停用并级联断开
-            if (PURE_IMAGE_PREPROCESSOR_RE.test(otherNode.class_type) && removedKeys.some((k) => /^(image|image1|pixels)$/i.test(k))) {
+            if (PURE_IMAGE_PREPROCESSOR_RE.test(otherNode.class_type) && removedKeys.some((k) => /^(image|image1|pixels|input|img)$/i.test(k))) {
                 delete graph[otherId];
                 queue.push(otherId);
             }

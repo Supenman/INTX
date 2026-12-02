@@ -11,9 +11,20 @@ import { popAgentUndoSnapshot, pushAgentUndoSnapshot } from "@/lib/agent/agent-u
 import { applyCanvasAgentOps, type CanvasAgentOp, type CanvasAgentSnapshot } from "@/lib/canvas/canvas-agent-ops";
 import { confirmedOps, executableOps, planAgentOps, type AgentPermissionMode, type AgentPlanVerdict } from "@/lib/canvas/agent-permissions";
 import { nodeGenerationMode } from "@/components/canvas/canvas-node-generation";
-import type { CanvasConnection, CanvasNodeData, ContextMenuState, ViewportTransform } from "@/types/canvas";
+import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type ContextMenuState, type ViewportTransform } from "@/types/canvas";
 
 type GenerationOp = Extract<CanvasAgentOp, { type: "run_generation" }>;
+
+const CARD_RATIO_BOX: Record<string, { width: number; height: number }> = {
+    "16:9": { width: 400, height: 225 },
+    "9:16": { width: 240, height: 426 },
+    "4:3": { width: 360, height: 270 },
+    "3:4": { width: 270, height: 360 },
+    "1:1": { width: 320, height: 320 },
+    "2:3": { width: 260, height: 390 },
+    "3:2": { width: 390, height: 260 },
+    "21:9": { width: 440, height: 188 },
+};
 
 export type PendingAgentPlan = {
     plan: AgentPlanVerdict;
@@ -180,6 +191,70 @@ export function useAgentBridge(params: AgentBridgeParams) {
         publishCard(id, { status: "pending", review, revision: next.revision });
     }, [currentSnapshot, publishCard]);
 
+    const updateGenerationCard = useCallback(
+        (id: string, patch: { model?: string; size?: string; count?: number; referenceNodeIds?: string[] }) => {
+            const entry = chatPlans.current.get(id);
+            if (!entry) return;
+            const snapshot = currentSnapshot();
+            const target = snapshot.nodes.find((node) => node.id === entry.op.nodeId);
+            if (!target) return;
+
+            const ops: CanvasAgentOp[] = [];
+            const metadata: Partial<CanvasNodeMetadata> = {};
+            const nodePatch: Partial<CanvasNodeData> = {};
+            if (patch.model !== undefined) metadata.model = patch.model;
+            if (patch.size !== undefined) {
+                metadata.size = patch.size === "auto" ? undefined : patch.size;
+                if (!target.metadata?.content && (target.type === CanvasNodeType.Image || target.type === CanvasNodeType.Video)) {
+                    const box = CARD_RATIO_BOX[patch.size];
+                    if (box) {
+                        nodePatch.width = box.width;
+                        nodePatch.height = box.height;
+                    }
+                }
+            }
+            if (patch.count !== undefined && Number.isFinite(patch.count) && patch.count >= 1) {
+                const clamped = Math.min(4, Math.max(1, Math.floor(patch.count)));
+                if (target.type === CanvasNodeType.Text) metadata.textCount = clamped;
+                else metadata.count = clamped;
+            }
+            if (Object.keys(metadata).length || Object.keys(nodePatch).length) {
+                ops.push({ type: "update_node", id: target.id, patch: nodePatch, metadata });
+            }
+
+            if (patch.referenceNodeIds !== undefined) {
+                const desired = new Set(patch.referenceNodeIds.filter((refId) => refId !== target.id));
+                const existingIncoming = snapshot.connections.filter((c) => c.toNodeId === target.id);
+                const toDelete = existingIncoming.filter((c) => !desired.has(c.fromNodeId)).map((c) => c.id);
+                if (toDelete.length) ops.push({ type: "delete_connections", ids: toDelete });
+                const existingFrom = new Set(existingIncoming.map((c) => c.fromNodeId));
+                for (const refId of desired) {
+                    if (!existingFrom.has(refId)) ops.push({ type: "connect_nodes", fromNodeId: refId, toNodeId: target.id });
+                }
+            }
+
+            if (!ops.length) return;
+            const nextSnap = applyCanvasAgentOps(snapshot, ops);
+            nodesRef.current = nextSnap.nodes;
+            connectionsRef.current = nextSnap.connections;
+            setNodes(nextSnap.nodes);
+            setConnections(nextSnap.connections);
+
+            const config = useConfigStore.getState().config;
+            const review = reviewAgentGeneration(entry.op, nextSnap, config);
+            if (!review) {
+                chatPlans.current.delete(id);
+                pendingGenerationIds.current.delete(entry.op.nodeId);
+                publishCard(id, { status: "expired", title: entry.review.title });
+                return;
+            }
+            const next = { ...entry, config, review, revision: entry.revision + 1 };
+            chatPlans.current.set(id, next);
+            publishCard(id, { status: "pending", review, revision: next.revision });
+        },
+        [connectionsRef, currentSnapshot, nodesRef, publishCard, setConnections, setNodes],
+    );
+
     const confirmGenerationCard = useCallback((id: string, revision: number) => {
         const entry = chatPlans.current.get(id);
         if (!entry || entry.revision !== revision) return false;
@@ -293,9 +368,9 @@ export function useAgentBridge(params: AgentBridgeParams) {
     }, [agentUndoStack, projectTitle, projectId]);
 
     useEffect(() => {
-        setAgentCanvasContext({ snapshot: agentSnapshot, applyOps: applyAgentOps, applyChatOps, generationCards, confirmGenerationCard, refreshGenerationCard, cancelGenerationCard, focusNode, isGenerationPending: (nodeId) => pendingGenerationIds.current.has(nodeId), undoOps: undoAgentOps, canUndo: agentUndoStack.length > 0 });
+        setAgentCanvasContext({ snapshot: agentSnapshot, applyOps: applyAgentOps, applyChatOps, generationCards, confirmGenerationCard, refreshGenerationCard, updateGenerationCard, cancelGenerationCard, focusNode, isGenerationPending: (nodeId) => pendingGenerationIds.current.has(nodeId), undoOps: undoAgentOps, canUndo: agentUndoStack.length > 0 });
         return () => setAgentCanvasContext(null);
-    }, [agentSnapshot, applyAgentOps, applyChatOps, generationCards, confirmGenerationCard, refreshGenerationCard, cancelGenerationCard, focusNode, agentUndoStack.length, setAgentCanvasContext, undoAgentOps]);
+    }, [agentSnapshot, applyAgentOps, applyChatOps, generationCards, confirmGenerationCard, refreshGenerationCard, updateGenerationCard, cancelGenerationCard, focusNode, agentUndoStack.length, setAgentCanvasContext, undoAgentOps]);
 
     return { applyAgentOps };
 }
