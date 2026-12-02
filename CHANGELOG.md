@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v0.2.5-beta.6（测试版）
+
+- [发版] INTX v0.2.5-beta.6 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.6，推送 `v0.2.5-beta.6` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版距 beta.5 累计 4 项改动：**Agent 生成审阅**新增提交前设置审阅卡片（模型/参数/提示词/引用/成本 + 配置校验），确认改到聊天流内完成、未确认提交进入任务中心、节点支持显式解锁重试；**ComfyUI** 同步取景/画幅与工作流设置标签、统一节点尺寸计算；**文档**清理过时网关/更新器检查脚本与待验收清单；**细节**修复侧边栏菜单锚定与输入框重复错误提示。测试 108 文件 / 1054 用例全绿。
+
 ## v0.2.5-beta.5（测试版）
 
 - [发版] INTX v0.2.5-beta.5 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.5，推送 `v0.2.5-beta.5` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版在 beta.4 基础上新增 2 项修复：**布局/Agent** 将 AppConfigModal 挂载进 Router、新增根级 ErrorBoundary、优先选用就绪的默认模型并修复 Agent 确认状态；**画布/Agent/配置** 将宽高比写入节点尺寸、修复顶栏 projectId 参数、Agent 确认改为队列处理并在渠道更新时同步默认值。测试 106 文件 / 1029 用例全绿。
