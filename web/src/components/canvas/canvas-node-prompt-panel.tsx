@@ -7,6 +7,7 @@ import { ModelPicker } from "@/components/model-picker";
 import { isWorkflowImageFieldRequired } from "@/domain/comfyui/workflow-compiler";
 import { modelWorkflowOf, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
 import { missingWorkflowFields } from "@/lib/canvas/canvas-workflow";
+import { changedWorkflowAspectRatio } from "@/lib/canvas/canvas-node-size";
 import { CanvasWorkflowSettings } from "./canvas-workflow-settings";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useThemeStore } from "@/stores/use-theme-store";
@@ -28,7 +29,7 @@ type CanvasNodePromptPanelProps = {
     node: CanvasNodeData;
     isRunning: boolean;
     onPromptChange: (nodeId: string, prompt: string) => void;
-    onConfigChange: (nodeId: string, patch: Partial<CanvasNodeData["metadata"]>) => void;
+    onConfigChange: (nodeId: string, patch: Partial<CanvasNodeData["metadata"]>, previewRatio?: string) => void;
     onGenerate: (nodeId: string, mode: CanvasNodeGenerationMode, prompt: string) => void;
     onStop: (nodeId: string) => void;
     onQueryTask: (node: CanvasNodeData) => void;
@@ -284,7 +285,11 @@ export function CanvasNodePromptPanel({
                 <div className="ml-auto flex min-w-0 items-center justify-end gap-1.5">
                     <div className="min-w-0">
                         {workflow ? (
-                            <CanvasWorkflowSettings config={config} onChange={(workflowValues) => onConfigChange(node.id, { workflowValues })} onOpenChange={onSettingsOpenChange} />
+                            <CanvasWorkflowSettings
+                                config={config}
+                                onChange={(workflowValues) => onConfigChange(node.id, { workflowValues }, changedWorkflowAspectRatio(workflow, config.workflowValues?.[config.model], workflowValues[config.model]))}
+                                onOpenChange={onSettingsOpenChange}
+                            />
                         ) : mode === "image" ? (
                             <CanvasImageSettingsPopover
                                 config={config}

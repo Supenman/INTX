@@ -33,8 +33,8 @@ export function CanvasSettingsTrigger({
             <button
                 type="button"
                 aria-expanded={open}
-                aria-label={`${title}: ${summary}`}
-                title={`${title} · ${summary}`}
+                aria-label={summary ? `${title}: ${summary}` : title}
+                title={summary ? `${title} · ${summary}` : title}
                 className={
                     buttonClassName ||
                     "focus-ring inline-flex h-7 max-w-[210px] cursor-pointer items-center gap-1.5 rounded-[var(--r-md)] px-2 text-[length:var(--fs-caption)] font-normal tabular-nums transition hover:opacity-90"
@@ -48,7 +48,7 @@ export function CanvasSettingsTrigger({
                 onClick={onToggle}
             >
                 <SlidersHorizontal className="size-3.5 shrink-0 opacity-75" aria-hidden />
-                <span className="min-w-0 flex-1 truncate text-left">{summary}</span>
+                <span className="min-w-0 flex-1 truncate text-left">{summary || title}</span>
                 <ChevronDown
                     className={`size-3 shrink-0 opacity-60 transition-transform ${open ? "rotate-180" : ""}`}
                     aria-hidden
