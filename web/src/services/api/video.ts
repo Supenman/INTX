@@ -118,7 +118,7 @@ export async function createVideoGenerationTask(config: AiConfig, prompt: string
     const requestConfig = resolveModelRequestConfig(config, model);
     const runningHub = requestConfig.apiFormat === "runninghub"
         || (modelOptionName(model) === RUNNINGHUB_VIDU_MODEL && isRunningHubEndpoint(requestConfig.baseUrl));
-    if (runningHub && modelOptionName(model) !== RUNNINGHUB_VIDU_MODEL) throw new Error(apiText("runningHubVideoModel"));
+    if (runningHub && modelOptionName(model) !== RUNNINGHUB_VIDU_MODEL) throw new Error(`invalid_params: ${apiText("runningHubVideoModel")}`);
     const imageUrl = runningHub ? await prepareRunningHubImage(requestConfig, references, options) : undefined;
     const { handle } = await submitVideoTask({
         config,
@@ -200,9 +200,9 @@ export async function pollVideoGenerationTask(config: AiConfig, task: VideoGener
 
 async function prepareRunningHubImage(config: AiConfig, references: ReferenceImage[], options?: VideoMediaOptions): Promise<string> {
     assertVideoConfig(config, config.model);
-    if (!isRunningHubEndpoint(config.baseUrl)) throw new Error(apiText("runningHubChannel"));
+    if (!isRunningHubEndpoint(config.baseUrl)) throw new Error(`invalid_params: ${apiText("runningHubChannel")}`);
     if (references.length !== 1 || options?.videos?.length || options?.audios?.length) {
-        throw new Error(apiText("runningHubSingleImage"));
+        throw new Error(`invalid_params: ${apiText("runningHubSingleImage")}`);
     }
     const image = references[0];
     const file = dataUrlToFile({ ...image, dataUrl: await imageToDataUrl(image, options) });
@@ -265,8 +265,8 @@ function runningHubError(result: RunningHubVideo, fallback: string) {
 }
 
 async function createPluginVideoTask(config: AiConfig, model: string, script: string, prompt: string, references: ReferenceImage[], options?: VideoMediaOptions): Promise<VideoGenerationTask> {
-    if (!config.baseUrl.trim()) throw new Error(apiText("baseUrlRequired"));
-    if (!config.apiKey.trim()) throw new Error(apiText("apiKeyRequired"));
+    if (!config.baseUrl.trim()) throw new Error(`invalid_params: ${apiText("baseUrlRequired")}`);
+    if (!config.apiKey.trim()) throw new Error(`invalid_params: ${apiText("apiKeyRequired")}`);
     const refs = await Promise.all(references.map((image) => imageToDataUrl(image)));
     const videos = await Promise.all((options?.videos || []).map((video) => referenceMediaToFile(video, "ref.mp4", "invalidReferenceVideo", options)));
     const audios = await Promise.all((options?.audios || []).map((audio) => referenceMediaToFile(audio, "ref.mp3", "invalidReferenceAudio", options)));
@@ -482,8 +482,8 @@ async function pollGeminiVideoTask(config: AiConfig, task: VideoGenerationTask, 
 
 function assertVideoConfig(config: AiConfig, model: string) {
     if (!model) throw new Error(apiText("videoModelRequired"));
-    if (!config.baseUrl.trim()) throw new Error(apiText("baseUrlRequired"));
-    if (!config.apiKey.trim()) throw new Error(apiText("apiKeyRequired"));
+    if (!config.baseUrl.trim()) throw new Error(`invalid_params: ${apiText("baseUrlRequired")}`);
+    if (!config.apiKey.trim()) throw new Error(`invalid_params: ${apiText("apiKeyRequired")}`);
 }
 
 function geminiVideoBaseUrl(config: Pick<AiConfig, "baseUrl">) {

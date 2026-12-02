@@ -218,7 +218,10 @@ export async function uploadComfyImage(baseUrl: string, file: File, opts?: Comfy
         timeoutMs: opts?.timeoutMs ?? 30_000,
         signal: opts?.signal,
     });
-    if (!response.ok) throw new Error(`ComfyUI /upload/image failed (${response.status})`);
+    if (!response.ok) {
+        const prefix = response.status >= 400 && response.status < 500 ? "invalid_params: " : "";
+        throw Object.assign(new Error(`${prefix}ComfyUI /upload/image failed (${response.status})`), { status: response.status });
+    }
     const payload = (await response.json()) as { name?: string; subfolder?: string };
     if (!payload.name) throw new Error("ComfyUI /upload/image returned no filename");
     return payload.subfolder ? `${payload.subfolder}/${payload.name}` : payload.name;

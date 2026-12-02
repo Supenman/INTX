@@ -24,7 +24,7 @@ export function reviewAgentGeneration(op: GenerationOp, snapshot: CanvasAgentSna
     const images = [...new Map([...source, ...context.referenceImages].map((image) => [image.id, image])).values()];
     const media = mode === "audio" ? [] : [...images, ...(mode === "video" ? [...context.referenceVideos, ...context.referenceAudios] : [])];
     const workflowFields = missingWorkflowFields(workflow, config.workflowValues?.[config.model]);
-    const missingImages = mode === "image" ? missingWorkflowImageSlots(workflow, images.length) : [];
+    const missingImages = mode === "image" || mode === "video" ? missingWorkflowImageSlots(workflow, images.length) : [];
     const problem = !useConfigStore.getState().isAiConfigReady(config, config.model)
         ? i18n.t("workbench.configFirst")
         : missingImages.length ? i18n.t("settingsPanels.missingWorkflowImages", { fields: missingImages.join(", ") })

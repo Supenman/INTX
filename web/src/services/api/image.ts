@@ -224,18 +224,20 @@ function resolveSize(ratio: string): string {
     return `${width}x${height}`;
 }
 
+const invalidParamError = (msg: string) => new Error(`invalid_params: ${msg}`);
+
 function parseRatioValue(value: string) {
     const parts = value.split(":");
-    if (parts.length !== 2) throw new Error(apiText("invalidImageSizeFormat"));
+    if (parts.length !== 2) throw invalidParamError(apiText("invalidImageSizeFormat"));
     const w = Number(parts[0]);
     const h = Number(parts[1]);
-    if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) throw new Error(apiText("positiveImageRatio"));
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) throw invalidParamError(apiText("positiveImageRatio"));
     return { width: w, height: h };
 }
 
 function parseImageRatio(value: string) {
     const ratio = parseRatioValue(value);
-    if (Math.max(ratio.width, ratio.height) / Math.min(ratio.width, ratio.height) > IMAGE_MAX_RATIO) throw new Error(apiText("imageRatioLimit"));
+    if (Math.max(ratio.width, ratio.height) / Math.min(ratio.width, ratio.height) > IMAGE_MAX_RATIO) throw invalidParamError(apiText("imageRatioLimit"));
     return ratio;
 }
 
@@ -246,12 +248,12 @@ function parseImageDimensions(value: string) {
 }
 
 function validateImageSize(width: number, height: number) {
-    if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) throw new Error(apiText("positiveImageDimensions"));
-    if (width % IMAGE_SIZE_STEP !== 0 || height % IMAGE_SIZE_STEP !== 0) throw new Error(apiText("imageDimensionStep"));
-    if (Math.max(width, height) > IMAGE_MAX_EDGE) throw new Error(apiText("imageEdgeLimit"));
-    if (Math.max(width, height) / Math.min(width, height) > IMAGE_MAX_RATIO) throw new Error(apiText("imageRatioLimit"));
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) throw invalidParamError(apiText("positiveImageDimensions"));
+    if (width % IMAGE_SIZE_STEP !== 0 || height % IMAGE_SIZE_STEP !== 0) throw invalidParamError(apiText("imageDimensionStep"));
+    if (Math.max(width, height) > IMAGE_MAX_EDGE) throw invalidParamError(apiText("imageEdgeLimit"));
+    if (Math.max(width, height) / Math.min(width, height) > IMAGE_MAX_RATIO) throw invalidParamError(apiText("imageRatioLimit"));
     const pixels = width * height;
-    if (pixels < IMAGE_MIN_PIXELS || pixels > IMAGE_MAX_PIXELS) throw new Error(apiText("imagePixelLimit"));
+    if (pixels < IMAGE_MIN_PIXELS || pixels > IMAGE_MAX_PIXELS) throw invalidParamError(apiText("imagePixelLimit"));
 }
 
 function resolveRequestSize(size: string) {
@@ -263,7 +265,7 @@ function resolveRequestSize(size: string) {
         return `${dimensions.width}x${dimensions.height}`;
     }
     if (value.includes(":")) return resolveSize(value);
-    throw new Error(apiText("invalidImageSizeFormat"));
+    throw invalidParamError(apiText("invalidImageSizeFormat"));
 }
 
 function resolveGeminiImageConfig(config: AiConfig) {
