@@ -1,5 +1,5 @@
 import type { ComfyFieldBinding, ComfyPromptGraph, ComfyWorkflowContract, ComfyWorkflowField, WorkflowValue } from "@/types/comfy-workflow";
-import { inspectComfyWorkflow, parseNodeParamKey } from "./workflow-inspector";
+import { collectSystemPromptNodeIds, inspectComfyWorkflow, isLikelySystemPromptNode, parseNodeParamKey } from "./workflow-inspector";
 
 export type ComfyCompileInput = {
     prompt?: string;
@@ -12,15 +12,22 @@ export type ComfyCompileInput = {
     values?: Record<string, WorkflowValue>;
     /** 可注入随机数生成器，便于单测确定性校验。 */
     randomSeed?: () => number;
-    /** 当已接入下游的参考图槽位缺少实际参考图时报错，防止静默回退读取模板残留文件名。 */
+    /** 仅当工作流显式将某参考图槽位标为必填时拦截；其余未填槽位在编译期自动断开停用。 */
     requireBoundImages?: boolean;
 };
+
+const PURE_IMAGE_PREPROCESSOR_RE = /^(ImageScale|ImageResize|ImageCrop|ImagePad|VAEEncode$|GetImageSize|ImageInvert|ImageBlur|ImageBatch|ImageStitch|ResizeImage)/i;
+const CONDITIONING_PASSTHROUGH_RE = /^(ReferenceLatent|ControlNetApply|ApplyControlNet)/i;
+
+function isNodeLinkValue(value: unknown): value is [string | number, number] {
+    return Array.isArray(value) && value.length >= 2 && (typeof value[0] === "string" || typeof value[0] === "number") && typeof value[1] === "number";
+}
 
 function isNodeReferencedInGraph(graph: ComfyPromptGraph, targetNodeId: string): boolean {
     for (const [id, node] of Object.entries(graph)) {
         if (id === targetNodeId) continue;
         for (const value of Object.values(node.inputs || {})) {
-            if (Array.isArray(value) && value.length >= 2 && String(value[0]) === targetNodeId) {
+            if (isNodeLinkValue(value) && String(value[0]) === targetNodeId) {
                 return true;
             }
         }
@@ -28,34 +35,75 @@ function isNodeReferencedInGraph(graph: ComfyPromptGraph, targetNodeId: string):
     return false;
 }
 
+/** 停用未填参考图的 LoadImage 节点：移除其节点及下游引用，并级联清理纯图片预处理节点或旁路条件透传节点。 */
+function pruneUnusedLoadImageNode(graph: ComfyPromptGraph, loadImageNodeId: string): void {
+    if (!graph[loadImageNodeId]) return;
+    delete graph[loadImageNodeId];
+    const queue: string[] = [loadImageNodeId];
+
+    while (queue.length > 0) {
+        const removedId = queue.shift()!;
+        for (const [otherId, otherNode] of Object.entries(graph)) {
+            if (!otherNode?.inputs) continue;
+            const removedKeys: string[] = [];
+            for (const [k, v] of Object.entries(otherNode.inputs)) {
+                if (isNodeLinkValue(v) && String(v[0]) === removedId) {
+                    delete otherNode.inputs[k];
+                    removedKeys.push(k);
+                }
+            }
+            if (!removedKeys.length) continue;
+
+            // 条件透传节点（如 ReferenceLatent）失去参考图后，将其上游 conditioning 旁路接回下游，避免断链
+            if (CONDITIONING_PASSTHROUGH_RE.test(otherNode.class_type) && isNodeLinkValue(otherNode.inputs.conditioning)) {
+                const upstreamCond = otherNode.inputs.conditioning;
+                for (const downstream of Object.values(graph)) {
+                    if (!downstream?.inputs) continue;
+                    for (const [dk, dv] of Object.entries(downstream.inputs)) {
+                        if (isNodeLinkValue(dv) && String(dv[0]) === otherId) {
+                            downstream.inputs[dk] = upstreamCond;
+                        }
+                    }
+                }
+                delete graph[otherId];
+                continue;
+            }
+
+            // 纯图片/潜空间预处理节点失去主输入后一并停用并级联断开
+            if (PURE_IMAGE_PREPROCESSOR_RE.test(otherNode.class_type) && removedKeys.some((k) => /^(image|image1|pixels)$/i.test(k))) {
+                delete graph[otherId];
+                queue.push(otherId);
+            }
+        }
+    }
+}
+
 function defaultRandomSeed() {
     return Math.floor(Math.random() * 900719925474099) + 1;
 }
 
-function requiresReferenceImage(graph: ComfyPromptGraph, binding: ComfyFieldBinding, field: ComfyWorkflowField | undefined, requireBoundImages: boolean) {
-    return binding.enabled !== false && field?.media === "image" && (requireBoundImages || field.required === true)
+function requiresReferenceImage(graph: ComfyPromptGraph, binding: ComfyFieldBinding, field: ComfyWorkflowField | undefined) {
+    return binding.enabled !== false && field?.media === "image" && field.required === true
         && Boolean(graph[binding.nodeId]) && isNodeReferencedInGraph(graph, binding.nodeId);
 }
 
-/** 参数面板与提交入口按实际启用并接到下游的绑定判断直连参考图。 */
+/** 参数面板与提交入口按工作流实际必填的参考图绑定判断（未标必填的槽位允许留空并在编译期停用）。 */
 export function isWorkflowImageFieldRequired(
     contract: ComfyWorkflowContract | undefined,
     fieldKey: string,
-    requireBoundImages = true,
 ): boolean {
     if (!contract) return false;
     const field = contract.fields.find((f) => f.key === fieldKey);
     if (!field || field.media !== "image") return false;
     const graph = contract.promptGraph;
     if (!contract.direct || !graph) return field.required === true;
-    return contract.bindings?.some((binding) => binding.key === fieldKey && requiresReferenceImage(graph, binding, field, requireBoundImages)) ?? false;
+    return contract.bindings?.some((binding) => binding.key === fieldKey && requiresReferenceImage(graph, binding, field)) ?? false;
 }
 
-/** 返回直连工作流中尚未提供的参考图槽位。 */
+/** 返回直连工作流中尚未提供的必填参考图槽位。 */
 export function missingWorkflowImageSlots(
     contract: ComfyWorkflowContract | undefined,
     providedImageCount: number,
-    requireBoundImages = true,
 ): string[] {
     if (!contract?.direct || !contract.promptGraph) return [];
     const graph = contract.promptGraph;
@@ -63,7 +111,7 @@ export function missingWorkflowImageSlots(
     const missing: string[] = [];
     for (const binding of contract.bindings || []) {
         const field = fieldByKey.get(binding.key);
-        if (!field || !requiresReferenceImage(graph, binding, field, requireBoundImages)) continue;
+        if (!field || !requiresReferenceImage(graph, binding, field)) continue;
         const idx = field.imageIndex ?? 0;
         if (idx >= providedImageCount) {
             missing.push(binding.label || field.label || `参考图 #${idx + 1}`);
@@ -94,6 +142,7 @@ export function compileComfyPromptGraph(
     const values = input.values || {};
     const uploadedImages = input.uploadedImages || [];
     const seedFn = input.randomSeed || defaultRandomSeed;
+    const systemPromptNodeIds = collectSystemPromptNodeIds(contract.promptGraph);
 
     let seedInjected = false;
     let promptInjected = false;
@@ -107,13 +156,19 @@ export function compileComfyPromptGraph(
         const field = fieldByKey.get(binding.key);
 
         if (binding.key === "prompt" && typeof input.prompt === "string" && input.prompt.trim().length > 0) {
-            targetNode.inputs[binding.inputKey] = input.prompt;
-            promptInjected = true;
-            promptWrittenSlots.add(`${binding.nodeId}::${binding.inputKey}`);
+            const origVal = contract.promptGraph[binding.nodeId]?.inputs?.[binding.inputKey];
+            // 若存量绑定指向了连线数组或系统提示词节点，跳过并交给下方自愈重新定位真实 user_prompt 节点
+            if (typeof origVal === "string" && !isLikelySystemPromptNode(contract.promptGraph, binding.nodeId, systemPromptNodeIds)) {
+                targetNode.inputs[binding.inputKey] = input.prompt;
+                promptInjected = true;
+                promptWrittenSlots.add(`${binding.nodeId}::${binding.inputKey}`);
+            }
             continue;
         }
         if (binding.key === "negative" && typeof input.negative === "string") {
-            targetNode.inputs[binding.inputKey] = input.negative;
+            if (!isLikelySystemPromptNode(contract.promptGraph, binding.nodeId, systemPromptNodeIds)) {
+                targetNode.inputs[binding.inputKey] = input.negative;
+            }
             continue;
         }
         if (field?.media === "image") {
@@ -121,15 +176,21 @@ export function compileComfyPromptGraph(
             const filename = uploadedImages[idx];
             if (filename) {
                 targetNode.inputs[binding.inputKey] = filename;
-            } else if (requiresReferenceImage(contract.promptGraph, binding, field, input.requireBoundImages === true)) {
+            } else if (requiresReferenceImage(contract.promptGraph, binding, field)) {
                 const slotLabel = binding.label || field.label || `参考图 #${idx + 1}`;
                 throw new Error(`invalid_params: 工作流「${slotLabel}」需要输入参考图，请先连接或上传参考图后再生成`);
+            } else if (input.requireBoundImages === true) {
+                // 可选参考图未填时停用该 LoadImage 节点并断开下游引用，既不强迫填满，也不泄露模板残留文件名
+                pruneUnusedLoadImageNode(graph, binding.nodeId);
             }
             continue;
         }
 
         const override = values[binding.key];
         if (override !== undefined && override !== "") {
+            if (binding.key === "negative" && isLikelySystemPromptNode(contract.promptGraph, binding.nodeId, systemPromptNodeIds)) {
+                continue;
+            }
             handledValueKeys.add(binding.key);
             if (binding.key === "seed" || /seed/i.test(binding.inputKey)) {
                 const numeric = Number(override);
@@ -152,11 +213,18 @@ export function compileComfyPromptGraph(
         }
     }
 
-    // 存量工作流自愈：若旧版导入保存的 bindings 缺少 prompt 绑定，运行时自动用最新识别器补绑，无需用户重新导入
-    if (!promptInjected && typeof input.prompt === "string" && input.prompt.trim().length > 0) {
+    // 存量工作流自愈：若旧版导入保存的 bindings 缺少 prompt 绑定或绑到了错误/系统节点，运行时自动用最新识别器定位真实提示词节点
+    if (typeof input.prompt === "string" && input.prompt.trim().length > 0) {
         const reinspected = inspectComfyWorkflow(contract.promptGraph);
         const recovered = reinspected.contract.bindings?.find((b) => b.key === "prompt" && b.enabled !== false);
-        if (recovered && graph[recovered.nodeId]) {
+        const savedPromptBinding = bindings.find((b) => b.key === "prompt" && b.enabled !== false);
+        const shouldHeal =
+            !promptInjected ||
+            (recovered &&
+                savedPromptBinding &&
+                (recovered.nodeId !== savedPromptBinding.nodeId || recovered.inputKey !== savedPromptBinding.inputKey) &&
+                Boolean(graph[recovered.nodeId]));
+        if (shouldHeal && recovered && graph[recovered.nodeId]) {
             graph[recovered.nodeId].inputs[recovered.inputKey] = input.prompt;
             promptWrittenSlots.add(`${recovered.nodeId}::${recovered.inputKey}`);
         }

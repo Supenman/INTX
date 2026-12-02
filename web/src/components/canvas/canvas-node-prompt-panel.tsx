@@ -119,22 +119,49 @@ export function CanvasNodePromptPanel({
     if (mode === "video") for (const field of workflow?.fields ?? []) {
         if (field.frameRole && field.media === "image") frameRoles.set(field.imageIndex ?? 0, field.frameRole);
     }
-    const requiredMedia = workflow?.fields.filter((field) => {
-        if (!field.media) return false;
-        if (field.array && (field.min ?? 0) > 0) return true;
-        if (field.media === "image" && (mode === "image" || mode === "video")) return isWorkflowImageFieldRequired(workflow, field.key);
-        return field.required;
+    const enabledImageFields = workflow?.fields.filter((field) => {
+        if (field.media !== "image") return false;
+        if (!workflow.direct) return true;
+        const binding = workflow.bindings?.find((b) => b.key === field.key);
+        return binding ? binding.enabled !== false : true;
     }) ?? [];
-    const context = requiredMedia.length ? buildNodeGenerationContext(node.id, nodes, connections, "") : undefined;
+    const requiredImageCount = enabledImageFields.reduce((max, field) => {
+        const req = (field.array && (field.min ?? 0) > 0)
+            || ((mode === "image" || mode === "video") ? isWorkflowImageFieldRequired(workflow, field.key) : Boolean(field.required));
+        if (!req) return max;
+        const needed = field.array ? Math.max(field.min ?? 0, field.required ? 1 : 0) : (field.imageIndex ?? 0) + 1;
+        return Math.max(max, needed);
+    }, 0);
+    const maxImageCount = enabledImageFields.reduce((max, field) => {
+        const cap = field.array ? Math.max(field.min ?? 1, 1) : (field.imageIndex ?? 0) + 1;
+        return Math.max(max, cap);
+    }, 0);
+    const requiredOtherMedia = workflow?.fields.filter((field) => {
+        if (!field.media || field.media === "image") return false;
+        if (field.array && (field.min ?? 0) > 0) return true;
+        return Boolean(field.required);
+    }) ?? [];
+    const hasMediaSlots = maxImageCount > 0 || requiredOtherMedia.length > 0;
+    const context = hasMediaSlots ? buildNodeGenerationContext(node.id, nodes, connections, "") : undefined;
     const imageIds = new Set(context?.referenceImages.map((image) => image.id));
     if (mode === "image" && hasImageContent && globalConfig.nodeRegenerateBehavior !== "overwrite" && (!workflow || !imageIds.size)) imageIds.add(node.id);
-    const inputStatus = requiredMedia.map((field) => {
-        const actual = field.media === "image" ? imageIds.size : field.media === "video" ? context?.videoCount ?? 0 : field.media === "audio" ? context?.audioCount ?? 0 : 0;
-        const needed = field.array ? Math.max(field.min ?? 0, field.required ? 1 : 0) : (field.media === "video" ? field.videoIndex ?? 0 : field.imageIndex ?? 0) + 1;
-        const kind = field.media === "video" || field.media === "audio" ? field.media : "image";
-        return { actual, needed, kind, id: field.key };
-    });
-    const missingMedia = inputStatus.some(({ actual, needed }) => actual < needed);
+    const inputStatus: Array<{ id: string; kind: "image" | "video" | "audio"; actual: number; needed: number; max?: number; optional?: boolean }> = [];
+    if (maxImageCount > 0) {
+        inputStatus.push({
+            id: "images",
+            kind: "image",
+            actual: imageIds.size,
+            needed: requiredImageCount,
+            max: maxImageCount,
+            optional: requiredImageCount === 0,
+        });
+    }
+    for (const field of requiredOtherMedia) {
+        const actual = field.media === "video" ? context?.videoCount ?? 0 : context?.audioCount ?? 0;
+        const needed = field.array ? Math.max(field.min ?? 0, field.required ? 1 : 0) : (field.media === "video" ? field.videoIndex ?? 0 : 0) + 1;
+        inputStatus.push({ id: field.key, kind: field.media === "video" ? "video" : "audio", actual, needed });
+    }
+    const missingMedia = inputStatus.some(({ actual, needed }) => needed > 0 && actual < needed);
     const missingFields = missingWorkflowFields(workflow, config.workflowValues?.[config.model]);
     const canSubmit = !selectingReferences && !retryBlocked && !canQuery && !waiting && !missingMedia && (Boolean(prompt.trim()) || (mode === "image" || mode === "video" ? connectedNodes.length > 0 || (Boolean(workflow) && imageIds.size > 0) : hasUpstreamText));
     const actionLabel = t(isRunning ? "canvas.promptPanel.stopGeneration" : waiting ? "canvas.node.generating" : canQuery ? "canvas.nodeToolbar.queryVideoTask" : "canvas.promptPanel.generate");
@@ -244,11 +271,16 @@ export function CanvasNodePromptPanel({
             {(inputStatus.length > 0 || missingFields.length > 0) && (
                 <div className="mb-1.5 space-y-1" role="status">
                     <div className="flex flex-wrap gap-1.5">
-                        {inputStatus.map(({ id, kind, actual, needed }, index) => {
-                            const short = actual < needed;
+                        {inputStatus.map(({ id, kind, actual, needed, max, optional }, index) => {
+                            const short = needed > 0 && actual < needed;
+                            const label = kind === "image" && optional && max
+                                ? t("canvas.promptPanel.optionalMedia.image", { actual: Math.min(actual, max), max })
+                                : kind === "image" && max && max > needed
+                                  ? t("canvas.promptPanel.requiredMedia.imageRange", { actual: Math.min(actual, max), max, min: needed })
+                                  : t(`canvas.promptPanel.requiredMedia.${kind}`, { actual: Math.min(actual, needed), needed });
                             return (
                                 <span key={`${id}:${index}`} className="inline-flex h-5 items-center gap-1 rounded-[var(--r-sm)] px-2 tabular-nums text-[length:var(--fs-label)]" style={{ background: theme.toolbar.itemHover, color: short ? "var(--destructive)" : theme.node.muted }}>
-                                    {t(`canvas.promptPanel.requiredMedia.${kind}`, { actual: Math.min(actual, needed), needed })}
+                                    {label}
                                 </span>
                             );
                         })}

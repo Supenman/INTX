@@ -203,7 +203,7 @@ describe("domain/comfyui", () => {
         expect(compiled["7"].inputs.filename_prefix).toBe("CustomPrefix");
     });
 
-    it("uses the same reference requirement for panel, preflight, and compilation", () => {
+    it("distinguishes strictly required reference slots from optional multi-ref slots and prunes unused LoadImage nodes", () => {
         const wiredGraph: ComfyPromptGraph = {
             ...sampleImageGraph,
             "6": {
@@ -211,23 +211,53 @@ describe("domain/comfyui", () => {
                 inputs: { ...sampleImageGraph["6"].inputs, latent_image: ["5", 0] },
             },
         };
-        const { contract } = inspectComfyWorkflow(wiredGraph);
-        expect(isWorkflowImageFieldRequired(contract, "image")).toBe(true);
-        expect(missingWorkflowImageSlots(contract, 0)).toEqual(["角色参考图"]);
-        expect(missingWorkflowImageSlots(contract, 1)).toEqual([]);
+        // With objectInfo confirming KSampler.latent_image is required, slot 1 is strictly required
+        const { contract: strictContract } = inspectComfyWorkflow(wiredGraph, {
+            objectInfo: { KSampler: { input: { required: { latent_image: ["LATENT"] } } } },
+        });
+        expect(isWorkflowImageFieldRequired(strictContract, "image")).toBe(true);
+        expect(missingWorkflowImageSlots(strictContract, 0)).toEqual(["角色参考图"]);
+        expect(missingWorkflowImageSlots(strictContract, 1)).toEqual([]);
         expect(() =>
-            compileComfyPromptGraph(contract, {
+            compileComfyPromptGraph(strictContract, {
                 prompt: "portrait",
                 uploadedImages: [],
                 requireBoundImages: true,
             }),
         ).toThrow(/invalid_params:.*角色参考图/);
-        expect(compileComfyPromptGraph(contract, { uploadedImages: ["input.png"], requireBoundImages: true })["5"].inputs.image).toBe("input.png");
+        expect(compileComfyPromptGraph(strictContract, { uploadedImages: ["input.png"], requireBoundImages: true })["5"].inputs.image).toBe("input.png");
 
-        const disabled = { ...contract, bindings: contract.bindings?.map((binding) => binding.key === "image" ? { ...binding, enabled: false } : binding) };
+        const disabled = { ...strictContract, bindings: strictContract.bindings?.map((binding) => binding.key === "image" ? { ...binding, enabled: false } : binding) };
         expect(isWorkflowImageFieldRequired(disabled, "image")).toBe(false);
         expect(missingWorkflowImageSlots(disabled, 0)).toEqual([]);
         expect(compileComfyPromptGraph(disabled, { requireBoundImages: true })["5"].inputs.image).toBe("ref.png");
+
+        // Multi-reference workflow without strict required ports: allows 0..N images and prunes unfilled LoadImage nodes
+        const multiRefGraph: ComfyPromptGraph = {
+            "1": { class_type: "LoadImage", inputs: { image: "tpl1.png" }, _meta: { title: "参考图 1" } },
+            "2": { class_type: "LoadImage", inputs: { image: "tpl2.png" }, _meta: { title: "参考图 2" } },
+            "3": { class_type: "ImageScaleToTotalPixels", inputs: { image: ["2", 0], megapixels: 1 } },
+            "4": { class_type: "MultiRefSampler", inputs: { image1: ["1", 0], image2: ["3", 0], prompt: "scene" } },
+            "5": { class_type: "SaveImage", inputs: { images: ["4", 0], filename_prefix: "out" } },
+        };
+        const { contract: multiContract } = inspectComfyWorkflow(multiRefGraph, {
+            objectInfo: {
+                ImageScaleToTotalPixels: { input: { required: { image: ["IMAGE"] } } },
+                MultiRefSampler: { input: { optional: { image1: ["IMAGE"], image2: ["IMAGE"] } } },
+            },
+        });
+        expect(isWorkflowImageFieldRequired(multiContract, "image")).toBe(false);
+        expect(isWorkflowImageFieldRequired(multiContract, "image_2")).toBe(false);
+        expect(missingWorkflowImageSlots(multiContract, 0)).toEqual([]);
+        const compiledOne = compileComfyPromptGraph(multiContract, {
+            prompt: "cinematic shot",
+            uploadedImages: ["user_ref_1.png"],
+            requireBoundImages: true,
+        });
+        expect(compiledOne["1"].inputs.image).toBe("user_ref_1.png");
+        expect(compiledOne["2"]).toBeUndefined();
+        expect(compiledOne["3"]).toBeUndefined();
+        expect(compiledOne["4"].inputs.image2).toBeUndefined();
     });
 
     it("traces prompt through SamplerCustomAdvanced -> CFGGuider -> Switch/Rewriter subgraph into Text (user_prompt) and parses colon subgraph IDs", () => {
@@ -271,5 +301,53 @@ describe("domain/comfyui", () => {
             values: { [makeNodeParamKey("12:1", "value")]: "上次手填的旧提示词" },
         });
         expect(protectedGraph["12:1"].inputs.value).toBe("全新的主提示词");
+    });
+
+    it("never mis-binds system_prompt as negative and heals legacy wrong prompt bindings to the real user_prompt primitive", () => {
+        const h3LikeWorkflow: ComfyPromptGraph = {
+            "20:1": {
+                class_type: "PrimitiveStringMultiline",
+                inputs: { value: "You are a caption-expansion and canvas-selection assistant." },
+                _meta: { title: "String (Multiline)" },
+            },
+            "20:2": {
+                class_type: "PrimitiveStringMultiline",
+                inputs: { value: "The image is a cheerful toy-packaging poster built around a handmade plush fox" },
+                _meta: { title: "String (Multiline)" },
+            },
+            "20:3": {
+                class_type: "QwenCoRewriter",
+                inputs: { system_prompt: ["20:1", 0], user_prompt: ["20:2", 0], text: "" },
+                _meta: { title: "Co-Rewriter" },
+            },
+            "20:4": { class_type: "CLIPTextEncode", inputs: { text: ["20:3", 0], clip: ["20:9", 0] } },
+            "20:5": { class_type: "ConditioningZeroOut", inputs: { conditioning: ["20:4", 0] } },
+            "20:6": { class_type: "CFGGuider", inputs: { positive: ["20:4", 0], negative: ["20:5", 0] } },
+            "20:7": { class_type: "SamplerCustomAdvanced", inputs: { guider: ["20:6", 0], noise_seed: 12 } },
+            "10": { class_type: "SaveImage", inputs: { images: ["20:7", 0], filename_prefix: "h3" } },
+        };
+
+        const inspected = inspectComfyWorkflow(h3LikeWorkflow);
+        const promptBinding = inspected.contract.bindings?.find((b) => b.key === "prompt");
+        const negBinding = inspected.contract.bindings?.find((b) => b.key === "negative");
+        expect(promptBinding?.nodeId).toBe("20:2");
+        expect(promptBinding?.inputKey).toBe("value");
+        expect(negBinding).toBeUndefined();
+
+        // 模拟旧版本误把 prompt 绑到中间节点 20:3.text、把 negative 绑到系统提示词 20:1.value
+        const legacyMisboundContract = {
+            ...inspected.contract,
+            bindings: [
+                { key: "prompt", nodeId: "20:3", inputKey: "text", label: "提示词", enabled: true },
+                { key: "negative", nodeId: "20:1", inputKey: "value", label: "负面提示词", enabled: true },
+            ],
+        };
+        const healed = compileComfyPromptGraph(legacyMisboundContract, {
+            prompt: "写实电影角色肖像，竖幅 3:4",
+            negative: "lowres",
+            values: { [makeNodeParamKey("20:2", "value")]: "The image is a cheerful toy-packaging poster" },
+        });
+        expect(healed["20:2"].inputs.value).toBe("写实电影角色肖像，竖幅 3:4");
+        expect(healed["20:1"].inputs.value).toBe("You are a caption-expansion and canvas-selection assistant.");
     });
 });

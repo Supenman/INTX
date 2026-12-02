@@ -92,6 +92,13 @@ export function NativeAgentComposer({
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const [attachPopoverOpen, setAttachPopoverOpen] = useState(false);
     const [trigger, setTrigger] = useState<SlashTrigger | null>(null);
+
+    useEffect(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.style.height = "auto";
+        el.style.height = `${Math.min(224, Math.max(96, el.scrollHeight))}px`;
+    }, [prompt, textareaRef]);
     const [triggerIndex, setTriggerIndex] = useState(0);
 
     const nodesById = useMemo(() => new Map(canvasNodes.map((n) => [n.id, n])), [canvasNodes]);
@@ -371,10 +378,10 @@ export function NativeAgentComposer({
 
                     <textarea
                         ref={textareaRef}
-                        rows={3}
+                        rows={4}
                         value={prompt}
                         disabled={running}
-                        className="thin-scrollbar block min-h-16 w-full resize-none bg-transparent text-xs leading-5 outline-none"
+                        className="thin-scrollbar block max-h-56 min-h-24 w-full resize-none bg-transparent text-xs leading-5 outline-none"
                         style={{ color: theme.node.text }}
                         onChange={(event) => {
                             const val = event.target.value;

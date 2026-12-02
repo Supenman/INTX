@@ -71,7 +71,9 @@ const LATENT_CLASSES = new Set([
     "EmptyWanLatentVideo",
     "ModelSamplingAuraFlow",
 ]);
-const TEXT_NODE_CLASSES = new Set(["CLIPTextEncode", "CLIPTextEncodeFlux", "CLIPTextEncodeSDXL", "T5TextEncode", "PrimitiveString", "PrimitiveStringMultiline", "StringLiteral"]);
+const PRIMITIVE_TEXT_CLASSES = new Set(["PrimitiveString", "PrimitiveStringMultiline", "StringLiteral", "StringConstant", "Text Multiline", "CR Text"]);
+const TEXT_NODE_CLASSES = new Set(["CLIPTextEncode", "CLIPTextEncodeFlux", "CLIPTextEncodeSDXL", "T5TextEncode", ...PRIMITIVE_TEXT_CLASSES]);
+const PURE_IMAGE_PREPROCESSOR_RE = /^(ImageScale|ImageResize|ImageCrop|ImagePad|VAEEncode$|GetImageSize|ImageInvert|ImageBlur|ImageBatch|ImageStitch|ResizeImage)/i;
 const LOAD_IMAGE_CLASSES = new Set(["LoadImage", "LoadImageMask"]);
 /** 空白/清零条件节点：其 conditioning 连线通常指向正向条件，绝不能反推为负面提示词。 */
 const ZERO_CONDITIONING_CLASSES = new Set(["ConditioningZeroOut"]);
@@ -197,6 +199,71 @@ function findTextInputKey(inputs: Record<string, unknown>): string | null {
     return null;
 }
 
+const SYSTEM_LINK_KEY_RE = /^(system_prompt|sys_prompt|system_message|system)$/i;
+const USER_PROMPT_LINK_KEY_RE = /^(user_prompt|positive_prompt|main_prompt)$/i;
+const SYSTEM_PROMPT_CONTENT_RE = /^\s*(you are an?\b|as an ai\b|你是一个|你是.{0,12}(?:助手|专家|系统))/i;
+
+/** 识别被连入 system_prompt 端口或文本/标题明显为系统提示词的节点，避免被误绑为正/负提示词。 */
+export function collectSystemPromptNodeIds(graph: ComfyPromptGraph): Set<string> {
+    const ids = new Set<string>();
+    for (const node of Object.values(graph)) {
+        if (!node || typeof node.inputs !== "object" || !node.inputs) continue;
+        for (const [k, v] of Object.entries(node.inputs)) {
+            if (!SYSTEM_LINK_KEY_RE.test(k)) continue;
+            const src = linkedNodeId(v);
+            if (src) ids.add(src);
+        }
+    }
+    return ids;
+}
+
+export function isLikelySystemPromptNode(
+    graph: ComfyPromptGraph,
+    nodeId: string,
+    systemPromptNodeIds?: ReadonlySet<string>,
+): boolean {
+    const node = graph[nodeId];
+    if (!node) return false;
+    const sysSet = systemPromptNodeIds ?? collectSystemPromptNodeIds(graph);
+    if (sysSet.has(nodeId)) return true;
+    const title = node._meta?.title || "";
+    if (/system|系统提示/i.test(title)) return true;
+    const key = findTextInputKey(node.inputs || {});
+    if (key && SYSTEM_PROMPT_CONTENT_RE.test(String(node.inputs[key] ?? ""))) return true;
+    return false;
+}
+
+function isLoadImageStrictlyRequired(
+    graph: ComfyPromptGraph,
+    loadImageNodeId: string,
+    objectInfo?: Record<string, unknown>,
+): boolean {
+    if (!objectInfo) return false;
+    const queue: Array<{ id: string; hop: number }> = [{ id: loadImageNodeId, hop: 0 }];
+    const visited = new Set<string>([loadImageNodeId]);
+    while (queue.length > 0) {
+        const { id, hop } = queue.shift()!;
+        if (hop > 4) continue;
+        for (const [downId, downNode] of Object.entries(graph)) {
+            if (!downNode || typeof downNode.inputs !== "object" || !downNode.inputs) continue;
+            const nodeDef = objectInfo[downNode.class_type] as { input?: { required?: Record<string, unknown>; optional?: Record<string, unknown> } } | undefined;
+            for (const [k, v] of Object.entries(downNode.inputs)) {
+                if (linkedNodeId(v) !== id) continue;
+                if (nodeDef?.input?.optional && k in nodeDef.input.optional) continue;
+                if (PURE_IMAGE_PREPROCESSOR_RE.test(downNode.class_type) && !visited.has(downId)) {
+                    visited.add(downId);
+                    queue.push({ id: downId, hop: hop + 1 });
+                    continue;
+                }
+                if (nodeDef?.input?.required && k in nodeDef.input.required) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 function compareNodeIds(a: string, b: string): number {
     const na = Number(a);
     const nb = Number(b);
@@ -317,14 +384,25 @@ export function inspectComfyWorkflow(
         }
     }
 
-    const isSystemOrNegativeTitle = (title: string) => /system|negative|反向|负面/i.test(title);
-    const isExplicitUserPromptTitle = (title: string) => /user[_\s-]*prompt|正面|正向|主提示词|提示词/i.test(title) && !isSystemOrNegativeTitle(title);
+    const systemPromptNodeIds = collectSystemPromptNodeIds(graph);
+    const userPromptLinkedNodeIds = new Set<string>();
+    for (const [, node] of entries) {
+        for (const [k, v] of Object.entries(node.inputs || {})) {
+            if (!USER_PROMPT_LINK_KEY_RE.test(k)) continue;
+            const src = linkedNodeId(v);
+            if (src && !systemPromptNodeIds.has(src)) userPromptLinkedNodeIds.add(src);
+        }
+    }
 
-    const resolvePromptTarget = (startId: string | null, allowNegativeTitle = false, maxHops = 12): { nodeId: string; inputKey: string; defaultText: string } | null => {
+    const isNegativeTitle = (title: string) => /negative|反向|负面/i.test(title);
+    const isExplicitUserPromptTitle = (title: string) =>
+        /user[_\s-]*prompt|正面|正向|主提示词|提示词|\bprompt\b/i.test(title) && !isNegativeTitle(title) && !/system|系统提示/i.test(title);
+
+    const resolvePromptTarget = (startId: string | null, allowNegativeTitle = false, maxHops = 20): { nodeId: string; inputKey: string; defaultText: string } | null => {
         if (!startId) return null;
         const queue: Array<{ id: string; hop: number }> = [{ id: startId, hop: 0 }];
         const visited = new Set<string>();
-        let fallbackCandidate: { nodeId: string; inputKey: string; defaultText: string } | null = null;
+        let bestCandidate: { nodeId: string; inputKey: string; defaultText: string; score: number } | null = null;
 
         while (queue.length > 0) {
             const { id: currentId, hop } = queue.shift()!;
@@ -333,31 +411,40 @@ export function inspectComfyWorkflow(
             const node = graph[currentId];
             if (!node) continue;
             if (ZERO_CONDITIONING_CLASSES.has(node.class_type)) continue;
+            if (isLikelySystemPromptNode(graph, currentId, systemPromptNodeIds)) continue;
 
             const title = node._meta?.title || "";
             const key = findTextInputKey(node.inputs);
-            if (key && (allowNegativeTitle || !isSystemOrNegativeTitle(title))) {
-                const candidate = { nodeId: currentId, inputKey: key, defaultText: String(node.inputs[key] ?? "") };
-                if (isExplicitUserPromptTitle(title)) return candidate;
-                if (!fallbackCandidate) fallbackCandidate = candidate;
+            if (key && (allowNegativeTitle || !isNegativeTitle(title))) {
+                const defaultText = String(node.inputs[key] ?? "");
+                let score = defaultText.trim().length > 0 ? 1 : 0;
+                if (PRIMITIVE_TEXT_CLASSES.has(node.class_type)) score = Math.max(score, 2);
+                if (!allowNegativeTitle && isExplicitUserPromptTitle(title)) score = Math.max(score, 3);
+                if (allowNegativeTitle && isNegativeTitle(title)) score = Math.max(score, 3);
+                if (!allowNegativeTitle && userPromptLinkedNodeIds.has(currentId)) score = 4;
+
+                if (score === 4) return { nodeId: currentId, inputKey: key, defaultText };
+                if (!bestCandidate || score > bestCandidate.score) {
+                    bestCandidate = { nodeId: currentId, inputKey: key, defaultText, score };
+                }
             }
 
             // 沿着已知提示词/开关透传键优先扩展，再补扫其余非模型/潜空间连线
             const nextIds: string[] = [];
             for (const linkKey of PASSTHROUGH_LINK_KEYS) {
                 const targetId = linkedNodeId(node.inputs[linkKey]);
-                if (targetId && !visited.has(targetId)) nextIds.push(targetId);
+                if (targetId && !visited.has(targetId) && !systemPromptNodeIds.has(targetId)) nextIds.push(targetId);
             }
             for (const [k, v] of Object.entries(node.inputs)) {
-                if (IGNORED_PROMPT_LINK_KEYS.has(k) || PASSTHROUGH_LINK_KEYS.includes(k)) continue;
+                if (IGNORED_PROMPT_LINK_KEYS.has(k) || SYSTEM_LINK_KEY_RE.test(k) || PASSTHROUGH_LINK_KEYS.includes(k)) continue;
                 const targetId = linkedNodeId(v);
-                if (targetId && !visited.has(targetId)) nextIds.push(targetId);
+                if (targetId && !visited.has(targetId) && !systemPromptNodeIds.has(targetId)) nextIds.push(targetId);
             }
             for (const nextId of nextIds) {
                 queue.push({ id: nextId, hop: hop + 1 });
             }
         }
-        return fallbackCandidate;
+        return bestCandidate ? { nodeId: bestCandidate.nodeId, inputKey: bestCandidate.inputKey, defaultText: bestCandidate.defaultText } : null;
     };
 
     const posTarget = resolvePromptTarget(positiveId, false);
@@ -370,10 +457,20 @@ export function inspectComfyWorkflow(
         addField({ key: "negative", from: "negative", type: "string", default: negTarget.defaultText }, negTarget.nodeId, negTarget.inputKey, "负面提示词");
     }
 
-    // 兜底：若没通过采样器连线找到提示词节点，优先匹配标题含 user_prompt/提示词 的节点，再按文本节点顺序拾取
+    // 兜底：若没通过采样器连线找到提示词节点，优先匹配连入 user_prompt 端口或标题含 user_prompt/提示词 的节点，再按文本节点顺序拾取
+    if (!usedKeys.has("prompt")) {
+        for (const nodeId of userPromptLinkedNodeIds) {
+            const node = graph[nodeId];
+            if (!node || negTarget?.nodeId === nodeId || isLikelySystemPromptNode(graph, nodeId, systemPromptNodeIds)) continue;
+            const key = findTextInputKey(node.inputs);
+            if (!key) continue;
+            addField({ key: "prompt", from: "prompt", required: true, type: "string", default: String(node.inputs[key] ?? "") }, nodeId, key, "提示词");
+            break;
+        }
+    }
     if (!usedKeys.has("prompt")) {
         for (const [nodeId, node] of entries) {
-            if (negTarget?.nodeId === nodeId) continue;
+            if (negTarget?.nodeId === nodeId || isLikelySystemPromptNode(graph, nodeId, systemPromptNodeIds)) continue;
             const title = node._meta?.title || "";
             if (!isExplicitUserPromptTitle(title)) continue;
             const key = findTextInputKey(node.inputs);
@@ -385,7 +482,7 @@ export function inspectComfyWorkflow(
     if (!usedKeys.has("prompt")) {
         for (const [nodeId, node] of entries) {
             if (!TEXT_NODE_CLASSES.has(node.class_type)) continue;
-            if (negTarget?.nodeId === nodeId) continue;
+            if (negTarget?.nodeId === nodeId || isLikelySystemPromptNode(graph, nodeId, systemPromptNodeIds)) continue;
             const key = findTextInputKey(node.inputs);
             if (!key) continue;
             const title = (node._meta?.title || "").toLowerCase();
@@ -395,7 +492,6 @@ export function inspectComfyWorkflow(
                 }
                 continue;
             }
-            if (title.includes("system")) continue;
             if (!usedKeys.has("prompt")) {
                 addField({ key: "prompt", from: "prompt", required: true, type: "string", default: String(node.inputs[key] ?? "") }, nodeId, key, "提示词");
             } else if (!usedKeys.has("negative")) {
@@ -404,14 +500,15 @@ export function inspectComfyWorkflow(
         }
     }
 
-    // 2. 参考图输入槽位（LoadImage）
+    // 2. 参考图输入槽位（LoadImage）：仅当 objectInfo 确认下游端口为必填时才标 required，其余默认可选且未填时编译期自动停用
     let imageIndex = 0;
     for (const [nodeId, node] of entries) {
         if (!LOAD_IMAGE_CLASSES.has(node.class_type)) continue;
         if (typeof node.inputs.image !== "string") continue;
         const key = imageIndex === 0 ? "image" : `image_${imageIndex + 1}`;
         const label = node._meta?.title || (imageIndex === 0 ? "参考图" : `参考图 ${imageIndex + 1}`);
-        addField({ key, from: key, media: "image", imageIndex, type: "string", default: node.inputs.image }, nodeId, "image", label);
+        const required = isLoadImageStrictlyRequired(graph, nodeId, objectInfo);
+        addField({ key, from: key, media: "image", imageIndex, type: "string", ...(required ? { required: true } : {}), default: node.inputs.image }, nodeId, "image", label);
         imageIndex += 1;
     }
 
