@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v0.2.5-beta.8（测试版）
+
+- [发版] INTX v0.2.5-beta.8 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.8，推送 `v0.2.5-beta.8` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版为 2 项修复：**Agent/ComfyUI/存储** 使聊天生成卡片可编辑、修正 ComfyUI 校验分类、修复生成进度快照保存；**API/Agent** 将提交前校验与上传 4xx 归类为 `invalid_params`，并检查视频工作流必填参考图。测试 108 文件 / 1057 用例全绿。
+
 ## v0.2.5-beta.7（测试版）
 
 - [发版] INTX v0.2.5-beta.7 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.7，推送 `v0.2.5-beta.7` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版聚焦 ComfyUI 提示词与参考图链路加固：强化提示词绑定、裁剪非必需参考图、扩充 Agent 输入作曲器（输入区高度自适应与提示面板完善），并补齐相应领域测试。测试 108 文件 / 1055 用例全绿。
