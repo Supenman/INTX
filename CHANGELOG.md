@@ -121,6 +121,8 @@
 
 ## Unreleased
 
+- [修复] 本地 Tela 可逐项选择已改名或位于其他目录的模型，并单独配置 FFmpeg 工具目录；环境检查显示每个组件实际使用的文件。
+
 ## v0.2.4（正式版）
 
 - [发版] INTX v0.2.4 正式版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.4，推送 `v0.2.4` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 作为正式版发布（非预发布），进入 `releases/latest` 稳定更新通道，供正式版用户自动更新。自 v0.2.3 以来的全部 beta 测试内容（ComfyUI 原生直连、画布 BeefTV 打磨、PoseAtlas/分镜脚本/3D 导演台等官方插件、原生 Canvas Agent Harness 与 MCP 管理、离线打包与自研更新器稳定性）在正式版中一并交付；本版新增：集成开源 3DStudio（MIT）为随包离线的「3D 导演台」官方画布插件，新增 INTX MCP 管理页（本机客户端自动检测与一键配置），全面升级原生画布 Agent（@ 引用 / 技能模板 / Streamdown Markdown / 打组整理）与首页 Agent 作曲器，统一全站插件单色图标并新增插件中心「官方插件」标签，修复 NSIS 卸载程序图标、光标网格光晕开关、3D 连线倾角与浮层对比度等细节。

@@ -127,7 +127,7 @@ export async function createVideoGenerationTask(config: AiConfig, prompt: string
             config, prompt, signal: options?.signal, localTela: true, nodeId: options?.nodeId,
             transport: {
                 submit: async (_config, _prompt, signal, id) => {
-                    await submitTelaVideo({ id, models, prompt, references, signal, onReserved: options?.onTelaReserved,
+                    await submitTelaVideo({ id, models, options: config.telaOptions, prompt, references, signal, onReserved: options?.onTelaReserved,
                         size: normalizeVideoSize(config.size, config.vquality),
                         seconds: normalizeVideoSeconds(config.videoSeconds),
                         audio: boolConfig(config.videoGenerateAudio, true),

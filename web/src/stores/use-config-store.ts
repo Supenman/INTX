@@ -5,6 +5,7 @@ import { persist } from "zustand/middleware";
 import { nanoid } from "nanoid";
 
 import i18n from "@/i18n";
+import type { TelaOptions } from "@/services/api/tela";
 import type { ComfyWorkflowContract, WorkflowValues } from "@/types/comfy-workflow";
 import type { ModelPricing } from "@/domain";
 import { RUNNINGHUB_ORIGIN, RUNNINGHUB_VIDU_MODEL } from "@/domain/provider/endpoints";
@@ -47,6 +48,7 @@ export type ComfyAutoCleanupMode = "none" | "cache" | "unload";
 export type AiConfig = {
     workflowValues?: WorkflowValues;
     telaModelsDir?: string;
+    telaOptions?: TelaOptions;
     comfyBaseUrl?: string;
     comfyApiKey?: string;
     /** ComfyUI 任务完成后的自动显存/缓存清理策略（默认 "cache"：仅清执行缓存保留大模型）。 */
@@ -189,7 +191,7 @@ type ConfigStore = {
     updateConfig: <K extends keyof AiConfig>(key: K, value: AiConfig[K]) => void;
     importChannelCredentials: (input: { baseUrl?: string | null; apiKey?: string | null }) => ChannelCredentialsImportResult;
     /** 用网关当前可用工作流同步内置本地渠道；没有可用工作流时移除该渠道。幂等，不动其他渠道。 */
-    configureTela: (directory: string, ready: boolean) => void;
+    configureTela: (directory: string, ready: boolean, options: TelaOptions) => void;
     syncLocalComfyChannel: (models: ChannelModel[], options?: { baseUrl?: string; apiKey?: string; proxyMode?: AiConfig["proxyMode"] }) => void;
     isAiConfigReady: (config: AiConfig, model: string) => boolean;
     openConfigDialog: (shouldPromptContinue?: boolean, tab?: ConfigTabKey) => void;
@@ -326,7 +328,7 @@ export const useConfigStore = create<ConfigStore>()(
                 if (result.config !== currentConfig) set({ config: result.config });
                 return { status: result.status, channelName: result.channelName };
             },
-            configureTela: (directory, ready) => set(({ config }) => {
+            configureTela: (directory, ready, options) => set(({ config }) => {
                 const channels = config.channels.filter((channel) => channel.id !== LOCAL_TELA_CHANNEL_ID);
                 if (ready) channels.push(createModelChannel({
                     id: LOCAL_TELA_CHANNEL_ID,
@@ -334,7 +336,7 @@ export const useConfigStore = create<ConfigStore>()(
                     proxyMode: "direct",
                     models: [{ name: "h3-fl2va", label: "本地 H3 · Tela", capability: "video" }],
                 }));
-                return { config: { ...config, channels, models: modelOptionsFromChannels(channels), telaModelsDir: directory } };
+                return { config: { ...config, channels, models: modelOptionsFromChannels(channels), telaModelsDir: directory, telaOptions: options } };
             }),
             syncLocalComfyChannel: (models, options) => {
                 const currentConfig = get().config;

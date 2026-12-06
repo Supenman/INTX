@@ -6,15 +6,28 @@ import { imageToDataUrl } from "@/services/image-storage";
 import type { ReferenceImage } from "@/types/image";
 import type { VideoGenerationTaskState } from "./video";
 
-export type TelaCheck = { ready: boolean; gpu: string | null; problems: string[] };
+export type TelaFileRole = "checkpoint" | "textEncoder" | "videoVae" | "audioVae";
 
-export function checkTela(models: string) {
-    return invoke<TelaCheck>("check_tela", { models });
+export type TelaOptions = Partial<Record<TelaFileRole, string>> & {
+    quantization?: "int8" | "int4";
+    ffmpegDir?: string;
+};
+
+export type TelaCheck = {
+    ready: boolean;
+    gpu: string | null;
+    problems: string[];
+    files: { role: TelaFileRole; path: string; problem: string | null }[];
+};
+
+export function checkTela(models: string, options: TelaOptions) {
+    return invoke<TelaCheck>("check_tela", { models, options });
 }
 
 export async function submitTelaVideo(input: {
     id: string;
     models: string;
+    options?: TelaOptions;
     prompt: string;
     references: ReferenceImage[];
     size: string | null;
@@ -32,7 +45,7 @@ export async function submitTelaVideo(input: {
     input.onReserved?.(input.id);
     await invoke("submit_tela", {
         request: {
-            id: input.id, models: input.models, prompt: input.prompt, firstFrame, lastFrame,
+            id: input.id, models: input.models, options: input.options, prompt: input.prompt, firstFrame, lastFrame,
             ...telaVideoSpec(input.size, input.seconds), audio: input.audio,
         },
     }).catch((error: unknown) => { throw new Error(String(error)); });
