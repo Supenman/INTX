@@ -438,11 +438,11 @@ function InfiniteCanvasPage() {
 
     const completeVideoNodeTask = useCallback(
         async (nodeId: string, config: Parameters<typeof buildGenerationConfig>[0], prompt: string, images: Parameters<typeof createVideoGenerationTask>[2], signal: AbortSignal, extra: CanvasNodeData["metadata"] = {}, videos: ReferenceVideo[] = [], audios: ReferenceAudio[] = []) => {
-            const task = await createVideoGenerationTask(config, prompt, images, { signal, videos, audios });
-            const { provider } = task;
-            if (provider !== "plugin") {
-                setProjectNodes((prev) => prev.map((item) => (item.id === nodeId ? { ...item, metadata: { ...item.metadata, videoTaskId: task.id, videoTaskProvider: provider, model: config.model, workflowValues: config.workflowValues } } : item)));
-            }
+            const rememberVideoTask = (id: string, provider: NonNullable<CanvasNodeData["metadata"]>["videoTaskProvider"]) => {
+                setProjectNodes((prev) => prev.map((item) => (item.id === nodeId ? { ...item, metadata: { ...item.metadata, videoTaskId: id, videoTaskProvider: provider, model: config.model, workflowValues: config.workflowValues } } : item)));
+            };
+            const task = await createVideoGenerationTask(config, prompt, images, { signal, videos, audios, nodeId, onTelaReserved: (id) => rememberVideoTask(id, "tela") });
+            if (task.provider !== "plugin" && task.provider !== "tela") rememberVideoTask(task.id, task.provider);
             const video = await storeGeneratedVideo(await waitForVideoGenerationTask(config, task, { signal }));
             setProjectNodes((prev) => prev.map((item) => (item.id === nodeId ? appendGeneratedNodeVersion(applyGeneratedVideo(item, video, { prompt, model: config.model, workflowValues: config.workflowValues, ...extra }), nanoid()) : item)));
         },
@@ -457,7 +457,7 @@ function InfiniteCanvasPage() {
             let controller: AbortController | undefined;
             try {
                 const generationConfig = buildGenerationConfig(effectiveConfig, node, "video");
-                if (!isAiConfigReady(generationConfig, generationConfig.model)) {
+                if (node.metadata?.videoTaskProvider !== "tela" && !isAiConfigReady(generationConfig, generationConfig.model)) {
                     if (silent) {
                         setNodes((prev) => prev.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, errorDetails: t("workbench.configFirst") } } : item)));
                         return;

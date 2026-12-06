@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 
 import { AppConfigPanel } from "@/components/layout/app-config-modal";
+import { ConfigTela } from "@/components/layout/config-tela";
 import { ConfigComfyUI } from "@/components/layout/config-comfyui";
 import { PageHeader } from "@/components/layout/page-header";
 import { runtime } from "@/lib/runtime/capabilities";
@@ -33,6 +34,7 @@ export default function ConfigPage() {
                     </div>
                     {runtime === "desktop" && (
                         <div hidden={tab !== "channels"}>
+                            <ConfigTela />
                             <ConfigComfyUI />
                         </div>
                     )}

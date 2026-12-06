@@ -79,3 +79,8 @@
 - 修改说明：
   - 移除了 Electron 桌面壳、测试脚本及 37 MB `onnxruntime-web` 与单目深度 ONNX 模型权重，并为深度导入提供明确降级提示。
   - 将 `js/fsapi.js` 替换为浏览器 IndexedDB 离线虚拟文件系统，新增 `js/intx-bridge.js` 实现与 INTX 画布插件节点的双向同步。
+
+## Sfumato AI Tela v0.4.11
+
+- Windows 安装资源使用 [Sfumato 发布的 Tela v0.4.11](https://github.com/sfumato-ai/tela/releases/tag/v0.4.11)。打包脚本校验上游归档的 SHA-256，并保存原始版权和 [Sfumato Source-Available Community License v1.0](https://github.com/sfumato-ai/tela/blob/v0.4.11/LICENSE)。
+- 运行时通过 INTX 的本地桌面命令调用。H3 权重和 FFmpeg 使用用户本机的文件，各自适用上游许可。

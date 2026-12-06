@@ -4,10 +4,10 @@ import { readTaskOutcome } from '@/domain/task/outcome';
 import { evidenceStore } from './taskEvidence';
 import { browserTaskLog, commit, resumableTasks, retainTaskWriteFailure, TaskPersistenceError, type LoggedTask, type TaskLog } from './taskLog';
 
-export type VideoProvider = 'openai' | 'gemini' | 'plugin' | 'runninghub' | 'protocol' | 'comfyui';
+export type VideoProvider = 'openai' | 'gemini' | 'plugin' | 'runninghub' | 'protocol' | 'comfyui' | 'tela';
 export interface VideoTaskHandle { id: string; provider: VideoProvider; model: string }
 export interface VideoConfigView { model?: string; videoModel?: string; apiFormat?: string; size?: string; videoSeconds?: string; count?: string }
-export interface VideoTransport { submit(config: VideoConfigView, prompt: string, signal?: AbortSignal): Promise<VideoTaskHandle> }
+export interface VideoTransport { submit(config: VideoConfigView, prompt: string, signal: AbortSignal | undefined, taskId: string): Promise<VideoTaskHandle> }
 export type VideoPollState = { status: 'pending' } | { status: 'completed' } | { status: 'failed'; error: string };
 
 export function videoTaskParams(config: VideoConfigView, prompt: string, handle?: VideoTaskHandle): GenerationParams {
@@ -23,13 +23,18 @@ export function videoTaskParams(config: VideoConfigView, prompt: string, handle?
 
 export async function submitVideoTask(input: {
   config: VideoConfigView; prompt: string; transport: VideoTransport; signal?: AbortSignal;
-  nodeId?: string | null; log?: TaskLog;
+  nodeId?: string | null; log?: TaskLog; localTela?: boolean;
 }): Promise<{ handle: VideoTaskHandle; task: LoggedTask }> {
   const log = input.log ?? browserTaskLog;
   let task: LoggedTask;
   try {
-    task = await log.create({ kind: 'video', params: videoTaskParams(input.config, input.prompt), nodeId: input.nodeId ?? null });
-    task = await commit(log, task, 'running', { phase: 'submitting' });
+    const params = videoTaskParams(input.config, input.prompt);
+    if (input.localTela) params.providerId = 'tela';
+    task = await log.create({ kind: 'video', params, nodeId: input.nodeId ?? null });
+    task = await commit(log, task, 'running', {
+      phase: 'submitting',
+      ...(input.localTela ? { upstreamRef: task.id } : {}),
+    });
   } catch (error) {
     if (error instanceof TaskPersistenceError && error.task) throw retainTaskWriteFailure(log, error, error.task, false);
     throw error;
@@ -41,7 +46,7 @@ export async function submitVideoTask(input: {
       throw new DOMException('Aborted', 'AbortError');
     }
     submitted = true;
-    const handle = await input.transport.submit(input.config, input.prompt, input.signal);
+    const handle = await input.transport.submit(input.config, input.prompt, input.signal, task.id);
     task = { ...task, params: videoTaskParams(input.config, input.prompt, handle), upstreamRef: handle.id, phase: 'generating' };
     // 2.2b：视频也是提交即收单，同样在响应到达时先落本机证据；请求已发出，写失败不中断流程。
     try {
@@ -77,7 +82,7 @@ export async function noteVideoPoll(state: VideoPollState, task: LoggedTask, log
 export function videoHandleFromTask(task: Task): VideoTaskHandle | null {
   if (task.kind !== 'video' || !task.upstreamRef) return null;
   const provider = task.params.providerId;
-  return provider === 'openai' || provider === 'gemini' || provider === 'plugin' || provider === 'runninghub'
+  return provider === 'openai' || provider === 'gemini' || provider === 'plugin' || provider === 'runninghub' || provider === 'tela'
     ? { id: task.upstreamRef, provider, model: task.params.model } : null;
 }
 export async function resumableVideoTasks(log: TaskLog = browserTaskLog) {

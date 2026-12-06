@@ -46,6 +46,7 @@ import {
     createModelChannel,
     guessCapability,
     LOCAL_COMFY_CHANNEL_ID,
+    LOCAL_TELA_CHANNEL_ID,
     modelOptionsFromChannels,
     normalizeChannelModels,
     normalizeModelOptionValue,
@@ -201,7 +202,7 @@ export function AppConfigPanel({
 
     const pullAllChannelModels = async () => {
         const targets = config.channels.filter(
-            (channel) => channel.id !== LOCAL_COMFY_CHANNEL_ID && channel.apiFormat !== "runninghub" && channel.baseUrl.trim() && channel.apiKey.trim(),
+            (channel) => channel.id !== LOCAL_COMFY_CHANNEL_ID && channel.id !== LOCAL_TELA_CHANNEL_ID && channel.apiFormat !== "runninghub" && channel.baseUrl.trim() && channel.apiKey.trim(),
         );
         if (!targets.length) {
             message.info(t("config.channels.pullAllNoneReady"));
@@ -302,7 +303,7 @@ export function AppConfigPanel({
                                     </div>
 
                                     <div className="divide-y divide-border/40">
-                                        {config.channels.filter((channel) => channel.id !== LOCAL_COMFY_CHANNEL_ID).map((channel) => {
+                                        {config.channels.filter((channel) => channel.id !== LOCAL_COMFY_CHANNEL_ID && channel.id !== LOCAL_TELA_CHANNEL_ID).map((channel) => {
                                             const isBuiltInComfy = channel.id === LOCAL_COMFY_CHANNEL_ID;
                                             const diag = diagnoseChannel(channel);
                                             const capSummary = (["image", "video", "text", "audio"] as const)

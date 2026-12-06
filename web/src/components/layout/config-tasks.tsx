@@ -94,7 +94,7 @@ export function ConfigTasks({ matchesFilters, onOpenTask }: {
             return null;
         }
         if (state.status === "failed") throw new Error(state.error);
-        const stored = await storeGeneratedVideo(state.result);
+        const stored = await storeGeneratedVideo(state.result, false);
         const assetId = addAsset({
             kind: "video",
             title: titleOf(task),

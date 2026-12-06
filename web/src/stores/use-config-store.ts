@@ -46,6 +46,7 @@ export type ComfyAutoCleanupMode = "none" | "cache" | "unload";
 
 export type AiConfig = {
     workflowValues?: WorkflowValues;
+    telaModelsDir?: string;
     comfyBaseUrl?: string;
     comfyApiKey?: string;
     /** ComfyUI 任务完成后的自动显存/缓存清理策略（默认 "cache"：仅清执行缓存保留大模型）。 */
@@ -172,6 +173,9 @@ export const defaultConfig: AiConfig = {
 };
 
 /** 内置「本地 ComfyUI」渠道的固定 id：重扫只更新它，不会重复创建，也不碰用户云端渠道。 */
+export const LOCAL_TELA_CHANNEL_ID = "local-tela";
+export const TELA_VIDEO_MODEL = encodeChannelModel(LOCAL_TELA_CHANNEL_ID, "h3-fl2va");
+
 export const LOCAL_COMFY_CHANNEL_ID = "local-comfyui";
 export const LOCAL_COMFY_BASE_URL = "http://127.0.0.1:8188";
 /** 网关不校验 Key，但 OpenAI 协议要求非空，占位即可。 */
@@ -185,6 +189,7 @@ type ConfigStore = {
     updateConfig: <K extends keyof AiConfig>(key: K, value: AiConfig[K]) => void;
     importChannelCredentials: (input: { baseUrl?: string | null; apiKey?: string | null }) => ChannelCredentialsImportResult;
     /** 用网关当前可用工作流同步内置本地渠道；没有可用工作流时移除该渠道。幂等，不动其他渠道。 */
+    configureTela: (directory: string, ready: boolean) => void;
     syncLocalComfyChannel: (models: ChannelModel[], options?: { baseUrl?: string; apiKey?: string; proxyMode?: AiConfig["proxyMode"] }) => void;
     isAiConfigReady: (config: AiConfig, model: string) => boolean;
     openConfigDialog: (shouldPromptContinue?: boolean, tab?: ConfigTabKey) => void;
@@ -269,6 +274,7 @@ export function resolveModelScript(config: AiConfig, value: string) {
 
 function isAiConfigReady(config: AiConfig, model: string) {
     const match = findChannelModel(config, model);
+    if (model === TELA_VIDEO_MODEL) return Boolean(isTauri() && match && config.telaModelsDir);
     return Boolean(match && match.channel.baseUrl.trim() && match.channel.apiKey.trim());
 }
 
@@ -320,6 +326,16 @@ export const useConfigStore = create<ConfigStore>()(
                 if (result.config !== currentConfig) set({ config: result.config });
                 return { status: result.status, channelName: result.channelName };
             },
+            configureTela: (directory, ready) => set(({ config }) => {
+                const channels = config.channels.filter((channel) => channel.id !== LOCAL_TELA_CHANNEL_ID);
+                if (ready) channels.push(createModelChannel({
+                    id: LOCAL_TELA_CHANNEL_ID,
+                    name: "本地 Tela",
+                    proxyMode: "direct",
+                    models: [{ name: "h3-fl2va", label: "本地 H3 · Tela", capability: "video" }],
+                }));
+                return { config: { ...config, channels, models: modelOptionsFromChannels(channels), telaModelsDir: directory } };
+            }),
             syncLocalComfyChannel: (models, options) => {
                 const currentConfig = get().config;
                 const existing = currentConfig.channels.find((channel) => channel.id === LOCAL_COMFY_CHANNEL_ID);

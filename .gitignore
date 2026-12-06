@@ -22,3 +22,5 @@ web/public/plugins
 
 # 三视口溢出检查失败时留下的现场截图
 web/ui-overflow-artifacts/
+
+web/src-tauri/resources/tela-runtime*/

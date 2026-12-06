@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import i18n from "@/i18n";
 import { ImageSettingsTheme, SettingsFooter } from "@/components/image-settings-panel";
 import { type CanvasTheme } from "@/lib/canvas-theme";
-import { clampVideoSeconds, computeVideoSize, inferVideoRatio, parseVideoResolution, readVideoDimensions, VIDEO_SECONDS_MAX, VIDEO_SECONDS_MIN, videoRatioOptions } from "@/lib/media-size";
-import { type AiConfig } from "@/stores/use-config-store";
+import { clampVideoSeconds, computeVideoSize, inferVideoRatio, parseVideoResolution, readVideoDimensions, telaVideoSpec, VIDEO_SECONDS_MAX, VIDEO_SECONDS_MIN, videoRatioOptions } from "@/lib/media-size";
+import { TELA_VIDEO_MODEL, type AiConfig } from "@/stores/use-config-store";
 
 const resolutionOptions = [
     { value: "480", label: "480p" },
@@ -35,10 +35,12 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
     const { t } = useTranslation();
     const [exactSizeOpen, setExactSizeOpen] = useState(false);
     const seconds = Number(clampVideoSeconds(config.videoSeconds || "6"));
-    const videoMode = normalizeVideoModeValue(config.videoMode);
+    const isTela = config.model === TELA_VIDEO_MODEL;
+    const videoMode = isTela ? "frames" : normalizeVideoModeValue(config.videoMode);
     const resolution = parseVideoResolution(config.vquality);
     const selectedRatio = inferVideoRatio(config.size || "16:9");
     const dimensions = readVideoDimensions(config.size || "16:9", resolution, selectedRatio);
+    const telaOutput = isTela ? telaVideoSpec(selectedRatio === "auto" ? null : `${dimensions.width}x${dimensions.height}`, String(seconds)) : null;
     const ratioTiles = videoRatioOptions.filter((item) => item.value !== "auto");
 
     const applySize = (nextResolution: string, ratio: string) => {
@@ -165,7 +167,7 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                 {/* 生成方式 */}
                 <SettingGroup title={t("settingsPanels.video.mode")} color={theme.node.muted}>
                     <div className="grid grid-cols-2 gap-1 rounded-full p-1" style={{ background: theme.node.fill }}>
-                        {videoModeOptions.map((item) => {
+                        {videoModeOptions.filter((item) => !isTela || item.value === "frames").map((item) => {
                             const active = videoMode === item.value;
                             return (
                                 <button
@@ -187,6 +189,11 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                     </div>
                 </SettingGroup>
 
+                {telaOutput && (
+                    <p className="text-xs" style={{ color: theme.node.muted }}>
+                        Tela 需要两张首尾帧。实际输出 {telaOutput.width} × {telaOutput.height}，约 {(telaOutput.frames / 24).toFixed(2)} 秒。
+                    </p>
+                )}
                 <SettingsFooter theme={theme} onReset={resetDefaults} />
             </div>
         </ImageSettingsTheme>
