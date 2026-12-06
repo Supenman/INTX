@@ -3,6 +3,11 @@ title: Pending Tests
 description: Implemented changes that still need manual verification
 ---
 
+## Windows Tela presets
+
+- Choose the ComfyUI model folder and set a renamed H3 weight explicitly. Check which path is selected for each component and confirm a missing file is reported. Test a custom FFmpeg folder and a Tela cache folder.
+- Import and export a Tela key/value preset, save it with a name, then choose it from a canvas video node. Render FL2VA with a first and last frame and Ref2VA with image and guide media on an NVIDIA Windows machine. Reopen the project, recover the original task, and export its render arguments from Tasks.
+
 ## ComfyUI canvas framing
 
 - Open Workflow parameters on an empty image or video node and confirm the button is labeled before editing. Change the workflow aspect ratio via Pinned or All Nodes and confirm the node updates around its center while the settings remain open. Reset to the workflow default, then verify existing output media retains its dimensions until a new result arrives.

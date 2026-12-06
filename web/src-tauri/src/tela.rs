@@ -10,9 +10,16 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
+use crate::tela_preset::{Preset, TelaMode};
+
+const BUNDLED_VERSION: &str = "v0.4.35";
 const FL2VA_INT8: &str = "minimax_h3_fl2va_pruned_int8_convrot.safetensors";
 const FL2VA_INT4: &str = "minimax-h3-fl2va-int4.safetensors";
+const REF2VA_INT8: &str = "minimax_h3_ref2va_pruned_int8_convrot.safetensors";
+const REF2VA_SFUMATO_INT8: &str = "Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors";
+const REF2VA_INT4: &str = "minimax-h3-ref2va-int4.safetensors";
 const TEXT_ENCODER: &str = "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors";
+const VIDEO_VAE_ENCODER: &str = "vae/minimax_h3_video_vae_fp16.safetensors";
 const VIDEO_VAE: &str = "vae/minimax_h3_video_vae_int8_convrot.safetensors";
 const AUDIO_VAE: &str = "vae/minimax_h3_audio_vae_fp32.safetensors";
 
@@ -21,6 +28,7 @@ const AUDIO_VAE: &str = "vae/minimax_h3_audio_vae_fp32.safetensors";
 enum TelaQuantization {
     Int8,
     Int4,
+    Nvfp4,
 }
 
 impl TelaQuantization {
@@ -28,6 +36,7 @@ impl TelaQuantization {
         match self {
             Self::Int8 => "dit=int8",
             Self::Int4 => "dit=w4a8",
+            Self::Nvfp4 => "dit=nvfp4",
         }
     }
 }
@@ -41,6 +50,9 @@ pub struct TelaOptions {
     video_vae: Option<PathBuf>,
     audio_vae: Option<PathBuf>,
     ffmpeg_dir: Option<PathBuf>,
+    mode: Option<TelaMode>,
+    preset: Option<String>,
+    cache_dir: Option<PathBuf>,
 }
 
 #[derive(Serialize)]
@@ -60,6 +72,7 @@ pub struct TelaCheck {
     gpu: Option<String>,
     problems: Vec<String>,
     files: Vec<TelaFile>,
+    arguments: Vec<String>,
 }
 
 fn message(error: impl std::fmt::Display) -> String {
@@ -146,38 +159,69 @@ fn safetensors_header(path: &Path) -> Result<serde_json::Value, String> {
     Ok(header)
 }
 
-fn model_files(models: &Path, options: &TelaOptions) -> (Vec<TelaFile>, TelaQuantization) {
-    let int8 = models.join("diffusion_models").join(FL2VA_INT8);
-    let int4 = models.join("diffusion_models").join(FL2VA_INT4);
-    let checkpoint = options.checkpoint.clone().unwrap_or_else(|| {
-        if !int8.is_file() && int4.is_file() {
-            int4
+fn model_files(
+    models: &Path,
+    options: &TelaOptions,
+    preset: &Preset<'_>,
+) -> (Vec<TelaFile>, TelaQuantization) {
+    let mode = options.mode.unwrap_or_default();
+    let (int8, int4) = match mode {
+        TelaMode::Frames => (FL2VA_INT8, FL2VA_INT4),
+        TelaMode::Reference => (REF2VA_INT8, REF2VA_INT4),
+    };
+    let int8 = models.join("diffusion_models").join(int8);
+    let int4 = models.join("diffusion_models").join(int4);
+    let checkpoint = preset
+        .model("checkpoint", models, "diffusion_models")
+        .or_else(|| {
+            options
+                .checkpoint
+                .clone()
+                .filter(|_| mode == TelaMode::Frames)
+        })
+        .unwrap_or_else(|| {
+            let mut candidates = vec![int8.clone()];
+            if mode == TelaMode::Reference {
+                candidates.push(models.join("diffusion_models").join(REF2VA_SFUMATO_INT8));
+            }
+            candidates.push(int4);
+            candidates
+                .into_iter()
+                .find(|path| path.is_file())
+                .unwrap_or(int8)
+        });
+    let video_vae_decoder = preset
+        .model("video-vae-decode", models, "vae")
+        .or_else(|| options.video_vae.clone())
+        .unwrap_or_else(|| models.join(VIDEO_VAE));
+    let default_encoder = models.join(VIDEO_VAE_ENCODER);
+    let video_vae_encoder = preset.model("video-vae", models, "vae").unwrap_or_else(|| {
+        if options.video_vae.is_none()
+            && preset.get("video-vae-decode").is_none()
+            && default_encoder.is_file()
+        {
+            default_encoder
         } else {
-            int8
+            video_vae_decoder.clone()
         }
     });
     let mut inferred = TelaQuantization::Int8;
-    let files = [
+    let files: Vec<TelaFile> = [
         ("checkpoint", checkpoint),
         (
             "textEncoder",
-            options
-                .text_encoder
-                .clone()
+            preset
+                .model("text-encoder", models, "text_encoders")
+                .or_else(|| options.text_encoder.clone())
                 .unwrap_or_else(|| models.join(TEXT_ENCODER)),
         ),
-        (
-            "videoVae",
-            options
-                .video_vae
-                .clone()
-                .unwrap_or_else(|| models.join(VIDEO_VAE)),
-        ),
+        ("videoVae", video_vae_decoder),
+        ("videoVaeEncoder", video_vae_encoder),
         (
             "audioVae",
-            options
-                .audio_vae
-                .clone()
+            preset
+                .model("audio-vae", models, "vae")
+                .or_else(|| options.audio_vae.clone())
                 .unwrap_or_else(|| models.join(AUDIO_VAE)),
         ),
     ]
@@ -203,13 +247,21 @@ fn model_files(models: &Path, options: &TelaOptions) -> (Vec<TelaFile>, TelaQuan
                     == Some("F8_E4M3")
                     && header.get(format!("{probe}.weight_scale_2")).is_some()
                 {
-                    return Err(
-                        "检测到 NVFP4，本地 Tela 当前预设支持 INT8 ConvRot 和 Sfumato INT4".into(),
-                    );
+                    inferred = TelaQuantization::Nvfp4;
                 }
                 Ok(())
             })
             .err();
+        let problem = if role == "videoVae"
+            && path != models.join(VIDEO_VAE)
+            && preset
+                .values("quant")
+                .any(|value| value.starts_with("vae-video-dec="))
+        {
+            Some("自定义解码器路径和 quant=vae-video-dec 会冲突，Tela 会改回默认文件".into())
+        } else {
+            problem
+        };
         TelaFile {
             role,
             path,
@@ -217,7 +269,10 @@ fn model_files(models: &Path, options: &TelaOptions) -> (Vec<TelaFile>, TelaQuan
         }
     })
     .collect();
-    let quantization = if options.checkpoint.is_some() {
+    let quantization = if preset.get("checkpoint").is_none()
+        && options.checkpoint.is_some()
+        && mode == TelaMode::Frames
+    {
         options.quantization.unwrap_or(inferred)
     } else {
         inferred
@@ -248,6 +303,52 @@ fn media_path(options: &TelaOptions) -> Result<Option<std::ffi::OsString>, Strin
     .map_err(message)
 }
 
+fn preset_problems(models: &Path, options: &TelaOptions, preset: &Preset<'_>) -> Vec<String> {
+    let mut problems = Vec::new();
+    if let Some(dir) = &options.cache_dir {
+        if !dir.is_absolute() || !dir.is_dir() {
+            problems.push(format!("Tela 缓存目录不存在：{}", dir.display()));
+        }
+    }
+    let tokenizer = preset
+        .get("tokenizer")
+        .map(|value| ("Tokenizer", models.join("text_encoders").join(value)));
+    let adapter = preset
+        .get("dwd-adapter")
+        .filter(|value| !["off", "none"].contains(value))
+        .map(|value| {
+            let checkpoint_folder = models.join("diffusion_models").join(value);
+            (
+                "DWD 适配器",
+                if checkpoint_folder.is_file() {
+                    checkpoint_folder
+                } else {
+                    models.join("loras").join(value)
+                },
+            )
+        });
+    let loras = preset.values("lora").collect::<Vec<_>>();
+    let last_reset = loras
+        .iter()
+        .rposition(|value| ["off", "none"].contains(value));
+    let loras = loras
+        .into_iter()
+        .skip(last_reset.map_or(0, |pos| pos + 1))
+        .map(|value| {
+            let start = value.rfind(['/', '\\']).map_or(0, |pos| pos + 1);
+            let end = value[start..]
+                .find(':')
+                .map_or(value.len(), |pos| start + pos);
+            ("LoRA", models.join("loras").join(&value[..end]))
+        });
+    for (label, file) in tokenizer.into_iter().chain(adapter).chain(loras) {
+        if !file.is_file() {
+            problems.push(format!("找不到 {label}：{}", file.display()));
+        }
+    }
+    problems
+}
+
 #[tauri::command]
 pub async fn check_tela(
     app: tauri::AppHandle,
@@ -258,8 +359,14 @@ pub async fn check_tela(
     tauri::async_runtime::spawn_blocking(move || {
         let models = Path::new(&models);
         let options = options.unwrap_or_default();
-        let (files, _) = model_files(models, &options);
         let mut problems = Vec::new();
+        let preset =
+            Preset::parse(options.preset.as_deref().unwrap_or_default()).unwrap_or_else(|error| {
+                problems.push(error);
+                Preset::default()
+            });
+        let (files, _) = model_files(models, &options, &preset);
+        problems.extend(preset_problems(models, &options, &preset));
         if !models.is_absolute() || !models.is_dir() {
             problems.push("模型目录不存在，请重新选择".into());
         }
@@ -271,11 +378,17 @@ pub async fn check_tela(
         match binary {
             Ok(binary) => {
                 let mut doctor = command(&binary);
+                doctor.arg("doctor");
                 if let Ok(Some(path)) = media_path {
                     doctor.env("PATH", path);
                 }
+                if let Some(device) = preset.get("device") {
+                    doctor.arg(format!("--device={device}"));
+                }
+                if let Some(path) = &options.cache_dir {
+                    doctor.env("TELA_CACHE", path);
+                }
                 let report = doctor
-                    .arg("doctor")
                     .arg("--json")
                     .arg("--models")
                     .arg(models)
@@ -312,6 +425,10 @@ pub async fn check_tela(
             gpu,
             problems,
             files,
+            arguments: preset
+                .arguments()
+                .chain(preset.get("audio").map(|mode| format!("--audio={mode}")))
+                .collect(),
         })
     })
     .await
@@ -326,12 +443,64 @@ pub struct TelaRequest {
     #[serde(default)]
     options: TelaOptions,
     prompt: String,
-    first_frame: Vec<u8>,
-    last_frame: Vec<u8>,
+    media: Vec<TelaMedia>,
     width: u32,
     height: u32,
     frames: u32,
     audio: bool,
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum MediaKind {
+    Image,
+    Video,
+    Audio,
+}
+
+#[derive(Deserialize)]
+struct TelaMedia {
+    kind: MediaKind,
+    extension: String,
+    bytes: Vec<u8>,
+}
+
+impl TelaMedia {
+    fn extension(&self) -> Result<&str, String> {
+        if self.kind == MediaKind::Image {
+            return image_extension(&self.bytes);
+        }
+        let supported: &[&str] = match self.kind {
+            MediaKind::Video => &["mp4", "mov", "mkv", "webm", "avi"],
+            MediaKind::Audio => &["wav", "mp3", "flac", "ogg", "m4a"],
+            MediaKind::Image => unreachable!(),
+        };
+        if self.bytes.is_empty() || !supported.contains(&self.extension.as_str()) {
+            return Err(format!("Tela 当前不支持参考素材格式 {}", self.extension));
+        }
+        Ok(&self.extension)
+    }
+}
+
+fn validate_media(mode: TelaMode, media: &[TelaMedia]) -> Result<(), String> {
+    match mode {
+        TelaMode::Frames
+            if media.len() > 2 || media.iter().any(|item| item.kind != MediaKind::Image) =>
+        {
+            return Err("FL2VA 支持纯文本或最多两张首尾帧图片".into())
+        }
+        TelaMode::Reference if media.is_empty() => return Err("Ref2VA 需要参考素材".into()),
+        _ => {}
+    }
+    for kind in [MediaKind::Video, MediaKind::Audio] {
+        if media.iter().filter(|item| item.kind == kind).count() > 1 {
+            return Err("单次生成支持一条参考视频和一条参考音频".into());
+        }
+    }
+    for item in media {
+        item.extension()?;
+    }
+    Ok(())
 }
 
 fn job_dir(app: &tauri::AppHandle, id: &str) -> Result<PathBuf, String> {
@@ -370,49 +539,94 @@ fn render(
     quantization: TelaQuantization,
     media_path: Option<std::ffi::OsString>,
 ) -> Result<(), String> {
-    let separate_encoder = request
-        .models
-        .join("vae/minimax_h3_video_vae_fp16.safetensors");
     let mut renderer = command(binary);
     if let Some(path) = media_path {
         renderer.env("PATH", path);
     }
     let mut files = files.into_iter().map(|file| file.path);
-    let [Some(checkpoint), Some(text_encoder), Some(video_vae), Some(audio_vae)] =
-        [files.next(), files.next(), files.next(), files.next()]
-    else {
+    let [Some(checkpoint), Some(text_encoder), Some(video_vae), Some(video_encoder), Some(audio_vae)] = [
+        files.next(),
+        files.next(),
+        files.next(),
+        files.next(),
+        files.next(),
+    ] else {
         return Err("Tela 模型配置不完整".into());
     };
-    let video_encoder = if request.options.video_vae.is_none() && separate_encoder.is_file() {
-        &separate_encoder
-    } else {
-        &video_vae
-    };
-    let first = dir.join(format!("first.{}", image_extension(&request.first_frame)?));
-    let last = dir.join(format!("last.{}", image_extension(&request.last_frame)?));
-    let prompt = dir.join("prompt.txt");
+    let preset = Preset::parse(request.options.preset.as_deref().unwrap_or_default())?;
+    let mode = request.options.mode.unwrap_or_default();
+    if let Some(path) = &request.options.cache_dir {
+        renderer.env("TELA_CACHE", path);
+    }
+    let audio_mode = preset
+        .get("audio")
+        .unwrap_or(if request.audio { "generate" } else { "none" });
+    let inputs = dir.join("inputs");
+    fs::create_dir(&inputs).map_err(message)?;
+    fs::write(inputs.join("prompt.txt"), &request.prompt).map_err(message)?;
     let output = dir.join("render.mp4");
-    fs::write(&first, request.first_frame).map_err(message)?;
-    fs::write(&last, request.last_frame).map_err(message)?;
-    fs::write(&prompt, request.prompt).map_err(message)?;
     let stderr = fs::File::create(dir.join("render.log")).map_err(message)?;
-    let status = renderer.arg("render")
-        .arg("--models").arg(request.models)
-        .arg("--checkpoint").arg(checkpoint)
-        .arg("--text-encoder").arg(text_encoder)
-        .arg("--video-vae").arg(video_encoder)
-        .arg("--video-vae-decode").arg(&video_vae)
-        .arg("--audio-vae").arg(audio_vae)
-        .args(["--quant", quantization.flag(), "--lora", "none"])
-        .args(["--sampler", "euler", "--cfg", "1.0", "--shift", "6/3"])
-        .args(["--knots", "1.0,0.986,0.972,0.957,0.940,0.923,0.905,0.885,0.864,0.842,0.819,0.794,0.769,0.741,0.711,0.681,0.648,0.612,0.575,0.532,0.486,0.435,0.390,0.282,0.175,0.0"])
-        .arg("--size").arg(format!("{}x{}", request.width, request.height))
-        .arg("--frames").arg(request.frames.to_string())
-        .args(["--audio", if request.audio { "generate" } else { "none" }])
-        .arg("--first-frame").arg(&first).arg("--last-frame").arg(&last)
-        .arg("--prompt").arg("@prompt.txt").arg("-o").arg(&output)
-        .current_dir(dir).stdout(Stdio::null()).stderr(stderr)
-        .status().map_err(message)?;
+    renderer
+        .arg("render")
+        .arg("--models")
+        .arg(&request.models)
+        .arg("--checkpoint")
+        .arg(checkpoint)
+        .arg("--text-encoder")
+        .arg(text_encoder)
+        .arg("--video-vae")
+        .arg(video_encoder)
+        .arg("--video-vae-decode")
+        .arg(&video_vae)
+        .arg("--audio-vae")
+        .arg(audio_vae)
+        .args(["--quant", quantization.flag()]);
+    if preset.is_empty() && mode == TelaMode::Frames {
+        renderer.args(["--lora", "none", "--sampler", "euler", "--cfg", "1.0", "--shift", "6/3"])
+        .args(["--knots", "1.0,0.986,0.972,0.957,0.940,0.923,0.905,0.885,0.864,0.842,0.819,0.794,0.769,0.741,0.711,0.681,0.648,0.612,0.575,0.532,0.486,0.435,0.390,0.282,0.175,0.0"]);
+    }
+    renderer
+        .args(preset.arguments())
+        .arg("--size")
+        .arg(format!("{}x{}", request.width, request.height))
+        .arg("--frames")
+        .arg(request.frames.to_string())
+        .args(["--audio", audio_mode]);
+    for (index, item) in request.media.into_iter().enumerate() {
+        let path = inputs.join(format!("ref-{index}.{}", item.extension()?));
+        fs::write(&path, item.bytes).map_err(message)?;
+        let flag = match (mode, index) {
+            (TelaMode::Frames, 0) => "--first-frame",
+            (TelaMode::Frames, _) => "--last-frame",
+            (TelaMode::Reference, _) => "--ref",
+        };
+        renderer.arg(flag).arg(path);
+    }
+    renderer
+        .args(["--prompt", "@inputs/prompt.txt", "-o"])
+        .arg(&output)
+        .current_dir(dir);
+    let arguments: Vec<_> = renderer
+        .get_args()
+        .map(|arg| arg.to_string_lossy())
+        .collect();
+    let snapshot = serde_json::json!({
+        "mode": mode,
+        "arguments": arguments,
+        "bundledTelaVersion": BUNDLED_VERSION,
+        "cacheDir": request.options.cache_dir,
+        "ffmpegDir": request.options.ffmpeg_dir,
+    });
+    fs::write(
+        dir.join("settings.json"),
+        serde_json::to_vec_pretty(&snapshot).map_err(message)?,
+    )
+    .map_err(message)?;
+    let status = renderer
+        .stdout(Stdio::null())
+        .stderr(stderr)
+        .status()
+        .map_err(message)?;
     if !status.success() {
         return Err(format!(
             "Tela 渲染失败（{status}）。日志位于 {}",
@@ -437,7 +651,10 @@ fn render(
                 .any(|stream| stream["codec_type"].as_str() == Some(kind))
         })
     };
-    if !probe.status.success() || !has_stream("video") || (request.audio && !has_stream("audio")) {
+    if !probe.status.success()
+        || !has_stream("video")
+        || (audio_mode != "none" && !has_stream("audio"))
+    {
         return Err("Tela 输出缺少可读取的视频或音频轨道".into());
     }
     fs::rename(output, dir.join("result.mp4")).map_err(message)
@@ -455,7 +672,22 @@ pub async fn submit_tela(app: tauri::AppHandle, request: TelaRequest) -> Result<
     if !request.models.is_absolute() || !request.models.is_dir() {
         return Err("请先配置 Tela 模型目录".into());
     }
-    let (files, quantization) = model_files(&request.models, &request.options);
+    let preset = Preset::parse(request.options.preset.as_deref().unwrap_or_default())?;
+    if preset.get("audio") == Some("forced")
+        && !request
+            .media
+            .iter()
+            .any(|item| item.kind != MediaKind::Image)
+    {
+        return Err("audio=forced 需要参考视频或音频".into());
+    }
+    if let Some(problem) = preset_problems(&request.models, &request.options, &preset)
+        .into_iter()
+        .next()
+    {
+        return Err(problem);
+    }
+    let (files, quantization) = model_files(&request.models, &request.options, &preset);
     if let Some(file) = files.iter().find(|f| f.problem.is_some()) {
         return Err(format!(
             "{}：{}",
@@ -464,8 +696,7 @@ pub async fn submit_tela(app: tauri::AppHandle, request: TelaRequest) -> Result<
         ));
     }
     let media_path = media_path(&request.options)?;
-    image_extension(&request.first_frame)?;
-    image_extension(&request.last_frame)?;
+    validate_media(request.options.mode.unwrap_or_default(), &request.media)?;
     if request.width == 0
         || request.height == 0
         || request.width % 32 != 0
@@ -485,18 +716,8 @@ pub async fn submit_tela(app: tauri::AppHandle, request: TelaRequest) -> Result<
         if let Err(error) = render(&binary, &dir, request, files, quantization, media_path) {
             let _ = fs::write(dir.join("error.txt"), error);
         }
-        for file in [
-            "first.png",
-            "first.jpg",
-            "first.webp",
-            "last.png",
-            "last.jpg",
-            "last.webp",
-            "prompt.txt",
-            "render.mp4",
-        ] {
-            let _ = fs::remove_file(dir.join(file));
-        }
+        let _ = fs::remove_dir_all(dir.join("inputs"));
+        let _ = fs::remove_file(dir.join("render.mp4"));
         if let Ok(mut active) = app.state::<TelaJobs>().0.lock() {
             active.remove(&id);
         };
@@ -538,6 +759,19 @@ pub async fn read_tela_video(
         fs::read(file)
             .map(tauri::ipc::Response::new)
             .map_err(message)
+    })
+    .await
+    .map_err(message)?
+}
+
+#[tauri::command]
+pub async fn read_tela_settings(app: tauri::AppHandle, id: String) -> Result<String, String> {
+    let file = job_dir(&app, &id)?.join("settings.json");
+    tauri::async_runtime::spawn_blocking(move || {
+        fs::read_to_string(file).map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => "这条任务暂无 Tela 渲染参数记录".into(),
+            _ => message(error),
+        })
     })
     .await
     .map_err(message)?
@@ -589,13 +823,15 @@ mod tests {
                 audio_vae: Some(invalid),
                 ..Default::default()
             },
+            &Preset::default(),
         );
         assert_eq!(quantization.flag(), "dit=w4a8");
         assert_eq!(files[0].path, checkpoint);
         assert!(files[0].problem.is_none());
         assert_eq!(files[1].problem.as_deref(), Some("找不到文件"));
         assert!(files[2].problem.is_none());
-        assert_eq!(files[3].problem.as_deref(), Some("文件缺少 Safetensors 头"));
+        assert!(files[3].problem.is_none());
+        assert_eq!(files[4].problem.as_deref(), Some("文件缺少 Safetensors 头"));
         fs::remove_dir_all(dir).unwrap();
     }
 }

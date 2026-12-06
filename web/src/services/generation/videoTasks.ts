@@ -23,13 +23,16 @@ export function videoTaskParams(config: VideoConfigView, prompt: string, handle?
 
 export async function submitVideoTask(input: {
   config: VideoConfigView; prompt: string; transport: VideoTransport; signal?: AbortSignal;
-  nodeId?: string | null; log?: TaskLog; localTela?: boolean;
+  nodeId?: string | null; log?: TaskLog; localTela?: boolean; telaPreset?: string;
 }): Promise<{ handle: VideoTaskHandle; task: LoggedTask }> {
   const log = input.log ?? browserTaskLog;
   let task: LoggedTask;
   try {
     const params = videoTaskParams(input.config, input.prompt);
-    if (input.localTela) params.providerId = 'tela';
+    if (input.localTela) {
+      params.providerId = 'tela';
+      if (input.telaPreset) params.extras = { telaPreset: input.telaPreset };
+    }
     task = await log.create({ kind: 'video', params, nodeId: input.nodeId ?? null });
     task = await commit(log, task, 'running', {
       phase: 'submitting',
@@ -47,7 +50,7 @@ export async function submitVideoTask(input: {
     }
     submitted = true;
     const handle = await input.transport.submit(input.config, input.prompt, input.signal, task.id);
-    task = { ...task, params: videoTaskParams(input.config, input.prompt, handle), upstreamRef: handle.id, phase: 'generating' };
+    task = { ...task, params: { ...videoTaskParams(input.config, input.prompt, handle), ...(task.params.extras ? { extras: task.params.extras } : {}) }, upstreamRef: handle.id, phase: 'generating' };
     // 2.2b：视频也是提交即收单，同样在响应到达时先落本机证据；请求已发出，写失败不中断流程。
     try {
       await evidenceStore().put({ taskId: task.id, upstreamRef: handle.id, desired: task, savedAt: Date.now() });

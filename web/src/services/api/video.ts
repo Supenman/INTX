@@ -10,7 +10,7 @@ import { clampVideoSeconds, computeVideoSize, inferVideoRatio } from "@/lib/medi
 import { getMediaBlob, resolveMediaUrl, uploadMediaFile, type UploadedFile } from "@/services/file-storage";
 import { imageToDataUrl } from "@/services/image-storage";
 import { isRunningHubEndpoint, RUNNINGHUB_ORIGIN, RUNNINGHUB_VIDU_MODEL } from "@/domain/provider/endpoints";
-import { boolConfig, buildApiUrl, modelOptionName, modelWorkflowOf, resolveModelRequestConfig, resolveModelScript, TELA_VIDEO_MODEL, type AiConfig } from "@/stores/use-config-store";
+import { boolConfig, buildApiUrl, modelOptionName, modelWorkflowOf, resolveModelRequestConfig, resolveModelScript, telaProfileFor, TELA_VIDEO_MODEL, type AiConfig } from "@/stores/use-config-store";
 import { cleanupComfyAfterExecution, fetchComfyViewBlob, pollDirectComfyHistory, submitDirectComfyVideoWorkflow } from "./comfyui-direct";
 import { runModelPlugin } from "./model-plugin";
 import { pollProtocolVideoTask, resolveActiveProtocolManifest, submitProtocolVideoTask } from "./protocol-executor";
@@ -117,17 +117,27 @@ function videoTaskFailed(message: string) {
  */
 export async function createVideoGenerationTask(config: AiConfig, prompt: string, references: ReferenceImage[] = [], options?: VideoMediaOptions): Promise<VideoGenerationTask> {
     const model = (config.model || config.videoModel).trim();
-    if (model === TELA_VIDEO_MODEL) {
+    const telaProfile = telaProfileFor(config, model);
+    if (model === TELA_VIDEO_MODEL || telaProfile) {
         if (!isDesktopApp() || !config.telaModelsDir) throw new Error("请先在桌面端配置本地 Tela");
-        if (references.length !== 2 || options?.videos?.length || options?.audios?.length) {
-            throw new Error("本地 Tela 需要两张图片作为首尾帧");
+        const mode = telaProfile?.mode ?? "frames";
+        if (mode === "frames" && (references.length > 2 || options?.videos?.length || options?.audios?.length)) {
+            throw new Error("Tela FL2VA 支持纯文本或最多两张首尾帧图片");
         }
+        if (mode === "reference" && (!references.length && !options?.videos?.length && !options?.audios?.length)) {
+            throw new Error("Tela Ref2VA 需要至少一种参考素材");
+        }
+        if ((options?.videos?.length ?? 0) > 1 || (options?.audios?.length ?? 0) > 1) {
+            throw new Error("Tela 单次生成支持一条参考视频和一条参考音频");
+        }
+        const videos = await Promise.all((options?.videos ?? []).map((item) => referenceMediaToFile(item, "ref.mp4", "invalidReferenceVideo", options)));
+        const audios = await Promise.all((options?.audios ?? []).map((item) => referenceMediaToFile(item, "ref.mp3", "invalidReferenceAudio", options)));
         const models = config.telaModelsDir;
         const { handle } = await submitVideoTask({
-            config, prompt, signal: options?.signal, localTela: true, nodeId: options?.nodeId,
+            config, prompt, signal: options?.signal, localTela: true, nodeId: options?.nodeId, telaPreset: telaProfile?.preset,
             transport: {
                 submit: async (_config, _prompt, signal, id) => {
-                    await submitTelaVideo({ id, models, options: config.telaOptions, prompt, references, signal, onReserved: options?.onTelaReserved,
+                    await submitTelaVideo({ id, models, options: { ...config.telaOptions, mode, preset: telaProfile?.preset }, prompt, references, videos, audios, signal, onReserved: options?.onTelaReserved,
                         size: normalizeVideoSize(config.size, config.vquality),
                         seconds: normalizeVideoSeconds(config.videoSeconds),
                         audio: boolConfig(config.videoGenerateAudio, true),

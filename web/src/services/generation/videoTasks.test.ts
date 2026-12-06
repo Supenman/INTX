@@ -65,16 +65,17 @@ describe('视频提交即落 upstreamRef，重启可恢复', () => {
   it('Tela 启动前已持久化同一个任务号，页面丢失回复仍可重建查单句柄', async () => {
     const log = createMemoryTaskLog();
     const result = await submitVideoTask({
-      config, prompt: '镜头推进', log, localTela: true, nodeId: 'video-node',
+      config, prompt: '镜头推进', log, localTela: true, nodeId: 'video-node', telaPreset: 'sampler=euler',
       transport: {
         submit: async (_config, _prompt, _signal, id) => {
           const stored = await log.get(id);
-          expect(stored).toMatchObject({ nodeId: 'video-node', upstreamRef: id, phase: 'submitting' });
+          expect(stored).toMatchObject({ nodeId: 'video-node', upstreamRef: id, phase: 'submitting', params: { extras: { telaPreset: 'sampler=euler' } } });
           expect(videoHandleFromTask(stored!)).toEqual({ id, provider: 'tela', model: 'veo-3' });
           return { id, provider: 'tela', model: 'veo-3' };
         },
       },
     });
+    expect(result.task.params.extras).toEqual({ telaPreset: 'sampler=euler' });
     expect(await resumableVideoTasks(log)).toEqual([expect.objectContaining({ handle: result.handle })]);
   });
 

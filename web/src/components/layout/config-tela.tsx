@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { Alert, Button, Select } from "antd";
 
 import { checkTela, type TelaCheck, type TelaFileRole, type TelaOptions } from "@/services/api/tela";
+import { ConfigTelaProfiles } from "./config-tela-profiles";
 import { useConfigStore } from "@/stores/use-config-store";
 
 const modelRoles: { key: TelaFileRole; label: string; hint: string }[] = [
@@ -11,7 +12,7 @@ const modelRoles: { key: TelaFileRole; label: string; hint: string }[] = [
     { key: "videoVae", label: "视频 VAE", hint: "选择同时包含视频编码器和解码器的 H3 Video VAE。" },
     { key: "audioVae", label: "音频 VAE", hint: "选择 H3 Audio VAE（FP32）。" },
 ];
-type PathKey = TelaFileRole | "ffmpegDir";
+type PathKey = TelaFileRole | "ffmpegDir" | "cacheDir";
 
 export function ConfigTela() {
     const models = useConfigStore((state) => state.config.telaModelsDir);
@@ -86,12 +87,14 @@ export function ConfigTela() {
             {models && <div className="space-y-3">
                 {modelRoles.map(({ key, label, hint }) => {
                     const file = check?.files.find((item) => item.role === key);
+                    const encoder = key === "videoVae" ? check?.files.find((item) => item.role === "videoVaeEncoder") : undefined;
                     return (
                         <div className="flex flex-wrap items-start justify-between gap-2 border-t border-border pt-3" key={key}>
                             <div className="min-w-0 flex-1 space-y-1 text-sm">
                                 <p className="font-medium">{label}</p>
                                 <p className="text-muted-foreground">{hint}</p>
                                 {file && <p className="break-all text-muted-foreground">{file.problem ?? "已找到，生成时由 Tela 验证兼容性"} · {file.path}</p>}
+                                {encoder && (encoder.path !== file?.path || encoder.problem) && <p className="break-all text-muted-foreground">编码器 · {encoder.problem ?? "已找到"} · {encoder.path}</p>}
                             </div>
                             <div className="flex flex-wrap gap-2">
                                 {key === "checkpoint" && options?.checkpoint && (
@@ -131,7 +134,19 @@ export function ConfigTela() {
                         {options?.ffmpegDir && <Button disabled={busy} onClick={() => void run(() => setPath("ffmpegDir"))}>使用系统 PATH</Button>}
                     </div>
                 </div>
+                <div className="flex flex-wrap items-start justify-between gap-2 border-t border-border pt-3">
+                    <div className="min-w-0 flex-1 space-y-1 text-sm">
+                        <p className="font-medium">Tela 缓存目录</p>
+                        <p className="break-all text-muted-foreground">{options?.cacheDir ?? "使用 Tela 默认缓存目录。"}</p>
+                    </div>
+                    <Button disabled={busy} onClick={() => void run(async () => {
+                        const path = await open({ directory: true, defaultPath: options?.cacheDir });
+                        if (path) await setPath("cacheDir", path);
+                    })}>选择缓存目录</Button>
+                    {options?.cacheDir && <Button disabled={busy} onClick={() => void run(() => setPath("cacheDir"))}>使用默认目录</Button>}
+                </div>
             </div>}
+            {models && <ConfigTelaProfiles />}
         </section>
     );
 }

@@ -10,8 +10,8 @@ import { fileURLToPath } from "node:url";
 
 if (process.platform !== "win32") process.exit(0);
 
-const version = "v0.4.11";
-const archiveHash = "ee8327bd9f0ef267f01377f3daf216c4cc4a340d9f11370a5ebedd84958620fa";
+const version = "v0.4.35";
+const archiveHash = "4337cbd6db091881c693ab9bf3b294c1d8e2157ab4acd85c10994616dbad0de2";
 const licenseHash = "930aca2185090bdfbd00641f6a44abd8ab9511a56affdc5a58b13c08a5d085a0";
 const target = fileURLToPath(new URL("../src-tauri/resources/tela-runtime", import.meta.url));
 const pinned = `${version} ${archiveHash}\n`;

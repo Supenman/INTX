@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { ModelPicker } from "@/components/model-picker";
 import { isWorkflowImageFieldRequired } from "@/domain/comfyui/workflow-compiler";
-import { modelWorkflowOf, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
+import { modelWorkflowOf, telaProfileFor, TELA_VIDEO_MODEL, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
 import { missingWorkflowFields } from "@/lib/canvas/canvas-workflow";
 import { changedWorkflowAspectRatio } from "@/lib/canvas/canvas-node-size";
 import { CanvasWorkflowSettings } from "./canvas-workflow-settings";
@@ -115,6 +115,7 @@ export function CanvasNodePromptPanel({
 
     const hasUpstreamText = connectedNodes.some((item) => item.type === CanvasNodeType.Text && Boolean(item.metadata?.content?.trim()));
     const workflow = modelWorkflowOf(config, config.model);
+    const videoMode = telaProfileFor(config, config.model)?.mode ?? (config.model === TELA_VIDEO_MODEL ? "frames" : config.videoMode);
     const frameRoles = new Map<number, "firstFrame" | "lastFrame">();
     if (mode === "video") for (const field of workflow?.fields ?? []) {
         if (field.frameRole && field.media === "image") frameRoles.set(field.imageIndex ?? 0, field.frameRole);
@@ -263,7 +264,7 @@ export function CanvasNodePromptPanel({
                 onDisconnect={onDisconnectReference}
                 onMove={onMoveReference}
                 onReplace={onReplaceReference}
-                videoFrames={mode === "video" && !workflow && config.videoMode !== "reference"}
+                videoFrames={mode === "video" && !workflow && videoMode !== "reference"}
                 frameRoles={frameRoles}
                 onStartSelection={onStartReferenceSelection}
             />
@@ -397,7 +398,7 @@ export function CanvasNodePromptPanel({
 
             <Modal title={t("canvas.promptPanel.editorTitle")} open={expanded} centered width={760} footer={null} onCancel={() => setExpanded(false)} destroyOnHidden>
                 <div data-canvas-no-zoom className="pt-2" onWheelCapture={(event) => event.stopPropagation()}>
-                    <CanvasNodeReferenceBar nodeId={node.id} nodes={nodes} connectedNodes={connectedNodes} actions={<CanvasPromptFontControl value={promptFontSize} onChange={setPromptFontSize} />} onDisconnect={onDisconnectReference} onMove={onMoveReference} onReplace={onReplaceReference} videoFrames={mode === "video" && !workflow && config.videoMode !== "reference"} frameRoles={frameRoles} onStartSelection={(nodeId) => { setExpanded(false); onStartReferenceSelection?.(nodeId); }} />
+                    <CanvasNodeReferenceBar nodeId={node.id} nodes={nodes} connectedNodes={connectedNodes} actions={<CanvasPromptFontControl value={promptFontSize} onChange={setPromptFontSize} />} onDisconnect={onDisconnectReference} onMove={onMoveReference} onReplace={onReplaceReference} videoFrames={mode === "video" && !workflow && videoMode !== "reference"} frameRoles={frameRoles} onStartSelection={(nodeId) => { setExpanded(false); onStartReferenceSelection?.(nodeId); }} />
                     <div className="relative overflow-hidden rounded-xl border" style={{ height: expandedPromptHeight, borderColor: theme.toolbar.border, background: theme.node.fill }}>
                         <CanvasPromptChipInput
                             value={prompt}
