@@ -42,10 +42,8 @@ try {
     if (createHash("sha256").update(license).digest("hex") !== licenseHash) throw new Error("Tela 许可证校验失败");
 
     const extract = join(temp, "extract");
-    const result = spawnSync("powershell.exe", [
-        "-NoProfile", "-NonInteractive", "-Command",
-        "Expand-Archive -LiteralPath $env:INTX_TELA_ARCHIVE -DestinationPath $env:INTX_TELA_EXTRACT -ErrorAction Stop",
-    ], { stdio: "inherit", env: { ...process.env, INTX_TELA_ARCHIVE: zip, INTX_TELA_EXTRACT: extract } });
+    await mkdir(extract);
+    const result = spawnSync("tar.exe", ["-xf", zip, "-C", extract], { stdio: "inherit" });
     if (result.status !== 0) throw result.error ?? new Error("Tela 安装资源解压失败");
     await rm(stage, { recursive: true, force: true });
     await mkdir(stage, { recursive: true });
