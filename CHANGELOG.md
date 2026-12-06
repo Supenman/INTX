@@ -1,43 +1,6 @@
 # CHANGELOG
 
-## v0.2.5-beta.9（测试版）
-
-- [发版] INTX v0.2.5-beta.9 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.9，推送 `v0.2.5-beta.9` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。
-- [画布] 生成任务在页面导航后继续后台运行：新增跨项目后台运行器，统一管理各项目的生成请求、停止节点与聊天生成卡片；切回主页或切换项目时，节点更新直接写回画布存储并持久化，不再因卸载中断；重新进入项目时保留仍在运行的生成节点、重置孤儿 loading 节点；存在后台生成时关闭窗口给出 beforeunload 提醒。测试 109 文件 / 1060 用例全绿。
-
-## v0.2.5-beta.8（测试版）
-
-- [发版] INTX v0.2.5-beta.8 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.8，推送 `v0.2.5-beta.8` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版为 2 项修复：**Agent/ComfyUI/存储** 使聊天生成卡片可编辑、修正 ComfyUI 校验分类、修复生成进度快照保存；**API/Agent** 将提交前校验与上传 4xx 归类为 `invalid_params`，并检查视频工作流必填参考图。测试 108 文件 / 1057 用例全绿。
-
-## v0.2.5-beta.7（测试版）
-
-- [发版] INTX v0.2.5-beta.7 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.7，推送 `v0.2.5-beta.7` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版聚焦 ComfyUI 提示词与参考图链路加固：强化提示词绑定、裁剪非必需参考图、扩充 Agent 输入作曲器（输入区高度自适应与提示面板完善），并补齐相应领域测试。测试 108 文件 / 1055 用例全绿。
-
-## v0.2.5-beta.6（测试版）
-
-- [发版] INTX v0.2.5-beta.6 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.6，推送 `v0.2.5-beta.6` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版距 beta.5 累计 4 项改动：**Agent 生成审阅**新增提交前设置审阅卡片（模型/参数/提示词/引用/成本 + 配置校验），确认改到聊天流内完成、未确认提交进入任务中心、节点支持显式解锁重试；**ComfyUI** 同步取景/画幅与工作流设置标签、统一节点尺寸计算；**文档**清理过时网关/更新器检查脚本与待验收清单；**细节**修复侧边栏菜单锚定与输入框重复错误提示。测试 108 文件 / 1054 用例全绿。
-
-## v0.2.5-beta.5（测试版）
-
-- [发版] INTX v0.2.5-beta.5 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.5，推送 `v0.2.5-beta.5` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版在 beta.4 基础上新增 2 项修复：**布局/Agent** 将 AppConfigModal 挂载进 Router、新增根级 ErrorBoundary、优先选用就绪的默认模型并修复 Agent 确认状态；**画布/Agent/配置** 将宽高比写入节点尺寸、修复顶栏 projectId 参数、Agent 确认改为队列处理并在渠道更新时同步默认值。测试 106 文件 / 1029 用例全绿。
-
-## v0.2.5-beta.4（测试版）
-
-- [发版] INTX v0.2.5-beta.4 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.4，推送 `v0.2.5-beta.4` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版为 4 项打磨合辑：**模型**接通图片尺寸/宽高比参数并解锁图像设置中的尺寸控件；**画布/ComfyUI** 重载时恢复节点版本媒体、重生成失败回退 v1、重试版本进入工具栏、保护提示词槽位并提供离开逃生口；**UI** 统一工作流浮层外壳、提交按钮、画布浮动栏与配置卡片圆角；**文档**清理过时交接/更新器/计划文档、重写 ComfyUI 直连指南并收紧桌面端冒烟清单。测试 106 文件 / 1028 用例全绿。
-
-## v0.2.5-beta.3（测试版）
-
-- [发版] INTX v0.2.5-beta.3 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.3，推送 `v0.2.5-beta.3` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版继 beta.2 的 3 项画布/存储修复之后，聚焦 ComfyUI 子图提示词链路：提示词追踪穿透 guider / switch / rewriter 子图并修复带冒号的子图参数键；编译期对历史导入工作流缺失的提示词绑定自动修复。测试 106 文件 / 1026 用例全绿。
-
-## v0.2.5-beta.2（测试版）
-
-- [发版] INTX v0.2.5-beta.2 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.2，推送 `v0.2.5-beta.2` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版为 10 项打磨合辑：**更新器**支持在应用内直接下载任意已发布版本/预发布版（含旧版 <0.2.3 说明链接）并保留 Rust 端错误细节；**ComfyUI** 展示节点级错误与 OOM 提示、新增显存清理策略、引用图哈希上传、种子锁定与缺图拦截；**画布**将节点重生成堆叠为节点内 v1/v2/v3 版本并提供快捷步进徽标与对比弹窗，抽出 `useCanvasChainRunner` / `useCanvasMediaIngest` 收敛 `project.tsx`；**i18n** 补全 Agent/ComfyUI/更新器与原生面板本地化并修正浅色主题标签对比度；**质量**将设计令牌违规清零（38→0）、消除 Vite 混合导入告警并拆分 vendor-tauri/vendor-media 分包、修复首页输入布局抖动与暗色提交按钮对比度。测试 106 文件 / 1024 用例全绿。
-
-## v0.2.5-beta.1（测试版）
-
-- [发版] INTX v0.2.5-beta.1 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.1，推送 `v0.2.5-beta.1` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版聚焦 ComfyUI 原生直连：新增「全图参数检查器」，可解析整张工作流的所有节点参数并结合 `/object_info` 还原原生控件（枚举/数值范围/默认值），在画布参数浮层与配置页以「全部节点」双视图展示，支持节点/参数名搜索、分组折叠与「常用」置顶；修复 `ConditioningZeroOut` 提示词追踪（跳过空白条件节点、穿透透传节点并自动暴露上游分辨率选择器参数），通用节点参数支持即改即生效。
-
-## Unreleased
+## v0.2.5-beta.10（测试版）
 
 - [新增] Windows 桌面端支持内置 Tela，复用已有 ComfyUI H3 权重生成首尾帧视频，支持按原任务号续查和取回成片。
 
@@ -118,6 +81,45 @@
 
 - [修复] BeefTV 画布面部润色：空文本节点隐藏内容操作按钮，减少设计令牌违规（130→106）、结构预算（6442→6372），清理已废弃的 WebDAV i18n 文案，同步 `features.mdx` / `todo.mdx` 的存储描述为本地文件夹备份与 `.intx.zip` 工作区整包。
 - [功能] 画布节点进度/错误状态卡片：新增 `canvas-node-status-cards.tsx`，在节点上直接展示生成进度与失败原因；增强视频预览、活动任务可停止、项目页文件夹卡片；`canvas-node.tsx` 相关逻辑外移以收敛结构预算。
+
+## v0.2.5-beta.9（测试版）
+
+- [发版] INTX v0.2.5-beta.9 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.9，推送 `v0.2.5-beta.9` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。
+- [画布] 生成任务在页面导航后继续后台运行：新增跨项目后台运行器，统一管理各项目的生成请求、停止节点与聊天生成卡片；切回主页或切换项目时，节点更新直接写回画布存储并持久化，不再因卸载中断；重新进入项目时保留仍在运行的生成节点、重置孤儿 loading 节点；存在后台生成时关闭窗口给出 beforeunload 提醒。测试 109 文件 / 1060 用例全绿。
+
+## v0.2.5-beta.8（测试版）
+
+- [发版] INTX v0.2.5-beta.8 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.8，推送 `v0.2.5-beta.8` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版为 2 项修复：**Agent/ComfyUI/存储** 使聊天生成卡片可编辑、修正 ComfyUI 校验分类、修复生成进度快照保存；**API/Agent** 将提交前校验与上传 4xx 归类为 `invalid_params`，并检查视频工作流必填参考图。测试 108 文件 / 1057 用例全绿。
+
+## v0.2.5-beta.7（测试版）
+
+- [发版] INTX v0.2.5-beta.7 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.7，推送 `v0.2.5-beta.7` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版聚焦 ComfyUI 提示词与参考图链路加固：强化提示词绑定、裁剪非必需参考图、扩充 Agent 输入作曲器（输入区高度自适应与提示面板完善），并补齐相应领域测试。测试 108 文件 / 1055 用例全绿。
+
+## v0.2.5-beta.6（测试版）
+
+- [发版] INTX v0.2.5-beta.6 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.6，推送 `v0.2.5-beta.6` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版距 beta.5 累计 4 项改动：**Agent 生成审阅**新增提交前设置审阅卡片（模型/参数/提示词/引用/成本 + 配置校验），确认改到聊天流内完成、未确认提交进入任务中心、节点支持显式解锁重试；**ComfyUI** 同步取景/画幅与工作流设置标签、统一节点尺寸计算；**文档**清理过时网关/更新器检查脚本与待验收清单；**细节**修复侧边栏菜单锚定与输入框重复错误提示。测试 108 文件 / 1054 用例全绿。
+
+## v0.2.5-beta.5（测试版）
+
+- [发版] INTX v0.2.5-beta.5 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.5，推送 `v0.2.5-beta.5` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版在 beta.4 基础上新增 2 项修复：**布局/Agent** 将 AppConfigModal 挂载进 Router、新增根级 ErrorBoundary、优先选用就绪的默认模型并修复 Agent 确认状态；**画布/Agent/配置** 将宽高比写入节点尺寸、修复顶栏 projectId 参数、Agent 确认改为队列处理并在渠道更新时同步默认值。测试 106 文件 / 1029 用例全绿。
+
+## v0.2.5-beta.4（测试版）
+
+- [发版] INTX v0.2.5-beta.4 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.4，推送 `v0.2.5-beta.4` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版为 4 项打磨合辑：**模型**接通图片尺寸/宽高比参数并解锁图像设置中的尺寸控件；**画布/ComfyUI** 重载时恢复节点版本媒体、重生成失败回退 v1、重试版本进入工具栏、保护提示词槽位并提供离开逃生口；**UI** 统一工作流浮层外壳、提交按钮、画布浮动栏与配置卡片圆角；**文档**清理过时交接/更新器/计划文档、重写 ComfyUI 直连指南并收紧桌面端冒烟清单。测试 106 文件 / 1028 用例全绿。
+
+## v0.2.5-beta.3（测试版）
+
+- [发版] INTX v0.2.5-beta.3 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.3，推送 `v0.2.5-beta.3` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版继 beta.2 的 3 项画布/存储修复之后，聚焦 ComfyUI 子图提示词链路：提示词追踪穿透 guider / switch / rewriter 子图并修复带冒号的子图参数键；编译期对历史导入工作流缺失的提示词绑定自动修复。测试 106 文件 / 1026 用例全绿。
+
+## v0.2.5-beta.2（测试版）
+
+- [发版] INTX v0.2.5-beta.2 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.2，推送 `v0.2.5-beta.2` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版为 10 项打磨合辑：**更新器**支持在应用内直接下载任意已发布版本/预发布版（含旧版 <0.2.3 说明链接）并保留 Rust 端错误细节；**ComfyUI** 展示节点级错误与 OOM 提示、新增显存清理策略、引用图哈希上传、种子锁定与缺图拦截；**画布**将节点重生成堆叠为节点内 v1/v2/v3 版本并提供快捷步进徽标与对比弹窗，抽出 `useCanvasChainRunner` / `useCanvasMediaIngest` 收敛 `project.tsx`；**i18n** 补全 Agent/ComfyUI/更新器与原生面板本地化并修正浅色主题标签对比度；**质量**将设计令牌违规清零（38→0）、消除 Vite 混合导入告警并拆分 vendor-tauri/vendor-media 分包、修复首页输入布局抖动与暗色提交按钮对比度。测试 106 文件 / 1024 用例全绿。
+
+## v0.2.5-beta.1（测试版）
+
+- [发版] INTX v0.2.5-beta.1 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.1，推送 `v0.2.5-beta.1` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版聚焦 ComfyUI 原生直连：新增「全图参数检查器」，可解析整张工作流的所有节点参数并结合 `/object_info` 还原原生控件（枚举/数值范围/默认值），在画布参数浮层与配置页以「全部节点」双视图展示，支持节点/参数名搜索、分组折叠与「常用」置顶；修复 `ConditioningZeroOut` 提示词追踪（跳过空白条件节点、穿透透传节点并自动暴露上游分辨率选择器参数），通用节点参数支持即改即生效。
+
+## Unreleased
 
 ## v0.2.4（正式版）
 

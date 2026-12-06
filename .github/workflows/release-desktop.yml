@@ -98,7 +98,8 @@ jobs:
           $installer = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe" | Sort-Object Name | Select-Object -Last 1
           $manifest = Join-Path $nsisDir "update.json"
           if (-not $installer) { Write-Error "NSIS installer not found in $nsisDir"; exit 1 }
-          $args = @("release", "create", $tag, $installer.FullName, $manifest, "--title", "INTX $tag", "--notes", "Windows 安装包及自研免密码更新清单（含 SHA-256 校验）。")
+          $args = @("release", "create", $tag, $installer.FullName, $manifest, "--title", "INTX $tag", "--notes", "Windows 安装包及自研免密码更新清单（含 SHA-256 校验）。", "--target", "${{ github.sha }}")
+          if ($tag -match '-beta\.') { $args += "--prerelease" }
           if ("${{ github.event_name }}" -eq "workflow_dispatch" -and "${{ inputs.draft }}" -eq "true") {
             $args += "--draft"
           }
