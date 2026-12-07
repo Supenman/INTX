@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v0.2.5-beta.12（测试版）
+
+- [修复] 画布视频模型列表直接提供 Tela 文生、单首帧、首尾帧和多参考，FL2VA 与 Ref2VA 权重可独立配置和检查。
+
 ## v0.2.5-beta.11（测试版）
 
 - [新增] 本地 Tela 支持原生参数预设的编辑、导入和导出，支持在画布选择 FL2VA 或 Ref2VA 生成，并可导出任务渲染参数。
@@ -126,8 +130,6 @@
 - [发版] INTX v0.2.5-beta.1 测试版：同步 `VERSION` / `tauri.conf.json` / `Cargo.toml`(含 `Cargo.lock`) 至 0.2.5-beta.1，推送 `v0.2.5-beta.1` tag 触发 Windows NSIS 打包与零 Secret 发版，产出安装包与含 SHA-256 的 `update.json`；Release 标记为预发布（pre-release），供实机验收。本版聚焦 ComfyUI 原生直连：新增「全图参数检查器」，可解析整张工作流的所有节点参数并结合 `/object_info` 还原原生控件（枚举/数值范围/默认值），在画布参数浮层与配置页以「全部节点」双视图展示，支持节点/参数名搜索、分组折叠与「常用」置顶；修复 `ConditioningZeroOut` 提示词追踪（跳过空白条件节点、穿透透传节点并自动暴露上游分辨率选择器参数），通用节点参数支持即改即生效。
 
 ## Unreleased
-
-- [修复] 画布视频模型列表直接提供 Tela 文生、单首帧、首尾帧和多参考，FL2VA 与 Ref2VA 权重可独立配置和检查。
 
 ## v0.2.4（正式版）
 
