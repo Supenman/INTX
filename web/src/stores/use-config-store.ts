@@ -50,6 +50,7 @@ export type AiConfig = {
     telaModelsDir?: string;
     telaOptions?: TelaOptions;
     telaProfiles?: TelaProfile[];
+    telaReadiness?: TelaReadiness;
     comfyBaseUrl?: string;
     comfyApiKey?: string;
     /** ComfyUI 任务完成后的自动显存/缓存清理策略（默认 "cache"：仅清执行缓存保留大模型）。 */
@@ -175,21 +176,38 @@ export const defaultConfig: AiConfig = {
     autoFocusOnSelect: false,
 };
 
-/** 内置「本地 ComfyUI」渠道的固定 id：重扫只更新它，不会重复创建，也不碰用户云端渠道。 */
 export const LOCAL_TELA_CHANNEL_ID = "local-tela";
-export const TELA_VIDEO_MODEL = encodeChannelModel(LOCAL_TELA_CHANNEL_ID, "h3-fl2va");
+const LEGACY_TELA_VIDEO_MODEL = encodeChannelModel(LOCAL_TELA_CHANNEL_ID, "h3-fl2va");
+const TELA_VIDEO_MODELS = [
+    { name: "h3-fl2va-text", label: "H3 · 文生视频", mode: "frames", imageCount: 0 },
+    { name: "h3-fl2va-first", label: "H3 · 单首帧", mode: "frames", imageCount: 1 },
+    { name: "h3-fl2va-ends", label: "H3 · 首尾帧", mode: "frames", imageCount: 2 },
+    { name: "h3-ref2va", label: "H3 · 多参考", mode: "reference", imageCount: undefined },
+] as const;
+type TelaReadiness = Partial<Record<"frames" | "reference", boolean>>;
 
-export function telaProfileFor(config: AiConfig, model: string) {
-    return config.telaProfiles?.find((profile) => encodeChannelModel(LOCAL_TELA_CHANNEL_ID, profile.id) === model);
+export function telaVideoModelFor(config: AiConfig, model: string): {
+    mode: "frames" | "reference"; label: string; imageCount?: number; preset?: string;
+} | undefined {
+    const decoded = decodeChannelModel(model);
+    if (decoded?.channelId !== LOCAL_TELA_CHANNEL_ID) return;
+    const builtin = TELA_VIDEO_MODELS.find(({ name }) => name === decoded.model);
+    if (builtin) return builtin;
+    if (model === LEGACY_TELA_VIDEO_MODEL) return { mode: "frames", label: "H3 · FL2VA 自动" };
+    const profile = config.telaProfiles?.find(({ id }) => id === decoded.model);
+    if (profile) return { mode: profile.mode, label: profile.name, preset: profile.preset };
 }
 
-function telaChannels(config: AiConfig, defaultReady: boolean, profiles: TelaProfile[]): ModelChannel[] {
+function telaChannels(config: AiConfig): ModelChannel[] {
     const channels = config.channels.filter((channel) => channel.id !== LOCAL_TELA_CHANNEL_ID);
-    const models: ChannelModel[] = defaultReady ? [{ name: "h3-fl2va", label: "本地 H3 · Tela", capability: "video" }] : [];
-    models.push(...profiles.filter((profile) => profile.ready).map(({ id, name }): ChannelModel => ({
+    if (!config.telaModelsDir) return channels;
+    const models: ChannelModel[] = TELA_VIDEO_MODELS.map(({ name, label, mode }) => ({
+        name, label: config.telaReadiness?.[mode] === false ? `${label}（待配置）` : label, capability: "video",
+    }));
+    models.push(...(config.telaProfiles ?? []).filter((profile) => profile.ready).map(({ id, name }): ChannelModel => ({
         name: id, label: `Tela · ${name}`, capability: "video",
     })));
-    if (models.length) channels.push(createModelChannel({
+    channels.push(createModelChannel({
         id: LOCAL_TELA_CHANNEL_ID, name: "本地 Tela", proxyMode: "direct", models,
     }));
     return channels;
@@ -208,7 +226,7 @@ type ConfigStore = {
     updateConfig: <K extends keyof AiConfig>(key: K, value: AiConfig[K]) => void;
     importChannelCredentials: (input: { baseUrl?: string | null; apiKey?: string | null }) => ChannelCredentialsImportResult;
     /** 用网关当前可用工作流同步内置本地渠道；没有可用工作流时移除该渠道。幂等，不动其他渠道。 */
-    configureTela: (directory: string, ready: boolean, options: TelaOptions) => void;
+    configureTela: (directory: string, readiness: TelaReadiness, options: TelaOptions) => void;
     saveTelaProfiles: (profiles: TelaProfile[]) => void;
     syncLocalComfyChannel: (models: ChannelModel[], options?: { baseUrl?: string; apiKey?: string; proxyMode?: AiConfig["proxyMode"] }) => void;
     isAiConfigReady: (config: AiConfig, model: string) => boolean;
@@ -294,7 +312,7 @@ export function resolveModelScript(config: AiConfig, value: string) {
 
 function isAiConfigReady(config: AiConfig, model: string) {
     const match = findChannelModel(config, model);
-    if (model === TELA_VIDEO_MODEL || telaProfileFor(config, model)) return Boolean(isTauri() && match && config.telaModelsDir);
+    if (telaVideoModelFor(config, model)) return Boolean(isTauri() && config.telaModelsDir && (match || model === LEGACY_TELA_VIDEO_MODEL));
     return Boolean(match && match.channel.baseUrl.trim() && match.channel.apiKey.trim());
 }
 
@@ -346,14 +364,15 @@ export const useConfigStore = create<ConfigStore>()(
                 if (result.config !== currentConfig) set({ config: result.config });
                 return { status: result.status, channelName: result.channelName };
             },
-            configureTela: (directory, ready, options) => set(({ config }) => {
-                const profiles = config.telaProfiles ?? [];
-                const channels = telaChannels(config, ready, profiles);
-                return { config: { ...config, channels, models: modelOptionsFromChannels(channels), telaModelsDir: directory, telaOptions: options } };
+            configureTela: (directory, readiness, options) => set(({ config }) => {
+                const next = { ...config, telaModelsDir: directory, telaOptions: options, telaReadiness: readiness };
+                const channels = telaChannels(next);
+                return { config: { ...next, channels, models: modelOptionsFromChannels(channels) } };
             }),
             saveTelaProfiles: (profiles) => set(({ config }) => {
-                const channels = telaChannels(config, Boolean(findChannelModel(config, TELA_VIDEO_MODEL)), profiles);
-                return { config: { ...config, channels, models: modelOptionsFromChannels(channels), telaProfiles: profiles } };
+                const next = { ...config, telaProfiles: profiles };
+                const channels = telaChannels(next);
+                return { config: { ...next, channels, models: modelOptionsFromChannels(channels) } };
             }),
             syncLocalComfyChannel: (models, options) => {
                 const currentConfig = get().config;
@@ -408,7 +427,7 @@ export const useConfigStore = create<ConfigStore>()(
                 const persistedConfig = (persistedState.config || {}) as Partial<AiConfig>;
                 const config = { ...defaultConfig, ...persistedConfig };
                 if (!Array.isArray(persistedConfig.channels)) config.channels = [];
-                const channels = normalizeChannels(config);
+                const channels = telaChannels({ ...config, channels: normalizeChannels(config) });
                 const models = modelOptionsFromChannels(channels);
                 return {
                     ...current,
@@ -419,7 +438,7 @@ export const useConfigStore = create<ConfigStore>()(
                         channels,
                         models,
                         imageModel: normalizeModelOptionValue(config.imageModel || config.model, channels),
-                        videoModel: normalizeModelOptionValue(config.videoModel, channels),
+                        videoModel: config.videoModel === LEGACY_TELA_VIDEO_MODEL && config.telaModelsDir ? config.videoModel : normalizeModelOptionValue(config.videoModel, channels),
                         textModel: normalizeModelOptionValue(config.textModel || config.model, channels),
                         audioModel: normalizeModelOptionValue(config.audioModel || defaultConfig.audioModel, channels),
                         audioVoice: config.audioVoice || defaultConfig.audioVoice,
@@ -574,7 +593,7 @@ export function modelOptionLabel(config: AiConfig, value: string) {
     const decoded = decodeChannelModel(value);
     if (!decoded) return value;
     const channel = config.channels.find((item) => item.id === decoded.channelId);
-    const label = channel?.models.find((model) => model.name === decoded.model)?.label || decoded.model;
+    const label = channel?.models.find((model) => model.name === decoded.model)?.label || telaVideoModelFor(config, value)?.label || decoded.model;
     return channel ? `${label}（${channel.name}）` : decoded.model;
 }
 

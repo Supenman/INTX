@@ -6,42 +6,41 @@ import { checkTela, type TelaCheck, type TelaFileRole, type TelaOptions } from "
 import { ConfigTelaProfiles } from "./config-tela-profiles";
 import { useConfigStore } from "@/stores/use-config-store";
 
-const modelRoles: { key: TelaFileRole; label: string; hint: string }[] = [
+const modelRoles: { key: TelaFileRole | "referenceCheckpoint"; label: string; hint: string }[] = [
     { key: "checkpoint", label: "FL2VA 主模型", hint: "H3 首尾帧主权重，支持此版本 Tela 的 INT8 ConvRot 或 Sfumato INT4。" },
+    { key: "referenceCheckpoint", label: "Ref2VA 主模型", hint: "H3 多参考主权重，可使用参考图片、视频和音频。" },
     { key: "textEncoder", label: "文本编码器", hint: "H3 专用 Qwen3-VL 32B INT8 ConvRot。" },
     { key: "videoVae", label: "视频 VAE", hint: "选择同时包含视频编码器和解码器的 H3 Video VAE。" },
     { key: "audioVae", label: "音频 VAE", hint: "选择 H3 Audio VAE（FP32）。" },
 ];
-type PathKey = TelaFileRole | "ffmpegDir" | "cacheDir";
+type PathKey = TelaFileRole | "referenceCheckpoint" | "ffmpegDir" | "cacheDir";
 
 export function ConfigTela() {
     const models = useConfigStore((state) => state.config.telaModelsDir);
     const options = useConfigStore((state) => state.config.telaOptions);
     const configure = useConfigStore((state) => state.configureTela);
     const [check, setCheck] = useState<TelaCheck>();
+    const [referenceCheck, setReferenceCheck] = useState<TelaCheck>();
     const [busy, setBusy] = useState(false);
 
-    const inspect = async (directory: string, next: TelaOptions) => {
-        try {
-            const result = await checkTela(directory, next);
-            setCheck(result);
-            configure(directory, result.ready, next);
-        } catch (error) {
-            setCheck({ ready: false, gpu: null, problems: [String(error)], files: [] });
-            configure(directory, false, next);
-        }
-    };
+    async function inspect(directory: string, next: TelaOptions, active = () => true) {
+        const probe = (mode: TelaOptions["mode"]) => checkTela(directory, { ...next, mode }).catch((error: unknown): TelaCheck => ({
+            ready: false, gpu: null, problems: [String(error)], files: [],
+        }));
+        const [frames, reference] = await Promise.all([probe("frames"), probe("reference")]);
+        if (!active()) return;
+        setCheck(frames);
+        setReferenceCheck(reference);
+        configure(directory, { frames: frames.ready, reference: reference.ready }, next);
+    }
 
     useEffect(() => {
         if (!models) return;
         let active = true;
-        void checkTela(models, options ?? {}).then((result) => {
-            if (active) setCheck(result);
-        }).catch((error: unknown) => {
-            if (active) setCheck({ ready: false, gpu: null, problems: [String(error)], files: [] });
-        });
+        setBusy(true);
+        void inspect(models, options ?? {}, () => active).finally(() => { if (active) setBusy(false); });
         return () => { active = false; };
-        // Config changes made here already return a complete diagnostic.
+        // Path changes initiated here already call inspect with the new configuration.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -64,7 +63,7 @@ export function ConfigTela() {
     return (
         <section className="mt-5 min-w-0 space-y-3 rounded-lg border border-border p-4">
             <h2 className="text-sm font-medium">本地 Tela</h2>
-            <p className="text-sm text-muted-foreground">从模型目录查找默认文件。文件改名或放在其他目录时，可以逐项指定原文件。</p>
+            <p className="text-sm text-muted-foreground">画布模型列表提供文生视频、单首帧、首尾帧和多参考。前三种共用 FL2VA 权重，多参考使用 Ref2VA 权重。文件改名或放在其他目录时，可以逐项选择。</p>
             {models && <p className="break-all text-sm text-muted-foreground">{models}</p>}
             <div className="flex flex-wrap gap-2">
                 <Button disabled={busy} onClick={() => void run(async () => {
@@ -75,18 +74,20 @@ export function ConfigTela() {
             </div>
             {check && (
                 <Alert
-                    type={check.ready ? "success" : "warning"}
-                    message={check.ready ? "本地 H3 · Tela 已就绪" : "本地 H3 · Tela 尚未就绪"}
+                    type={check.ready && referenceCheck?.ready ? "success" : "warning"}
+                    message={`FL2VA ${check.ready ? "已就绪" : "待配置"} · Ref2VA ${referenceCheck?.ready ? "已就绪" : "待配置"}`}
                     description={<div className="space-y-1">
                         {check.gpu && <p>显卡 {check.gpu}</p>}
-                        {check.problems.map((problem) => <p key={problem} className="break-all">{problem}</p>)}
-                        {!check.ready && check.problems.length === 0 && <p>请处理下方标记的模型组件。</p>}
+                        {[...new Set([...check.problems, ...(referenceCheck?.problems ?? [])])].map((problem) => <p key={problem} className="break-all">{problem}</p>)}
+                        {(!check.ready || !referenceCheck?.ready) && check.problems.length === 0 && !referenceCheck?.problems.length && <p>请处理下方标记的模型组件。</p>}
                     </div>}
                 />
             )}
             {models && <div className="space-y-3">
                 {modelRoles.map(({ key, label, hint }) => {
-                    const file = check?.files.find((item) => item.role === key);
+                    const file = key === "referenceCheckpoint"
+                        ? referenceCheck?.files.find((item) => item.role === "checkpoint")
+                        : check?.files.find((item) => item.role === key);
                     const encoder = key === "videoVae" ? check?.files.find((item) => item.role === "videoVaeEncoder") : undefined;
                     return (
                         <div className="flex flex-wrap items-start justify-between gap-2 border-t border-border pt-3" key={key}>

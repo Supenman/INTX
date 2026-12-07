@@ -45,6 +45,7 @@ impl TelaQuantization {
 #[serde(rename_all = "camelCase")]
 pub struct TelaOptions {
     checkpoint: Option<PathBuf>,
+    reference_checkpoint: Option<PathBuf>,
     quantization: Option<TelaQuantization>,
     text_encoder: Option<PathBuf>,
     video_vae: Option<PathBuf>,
@@ -173,11 +174,9 @@ fn model_files(
     let int4 = models.join("diffusion_models").join(int4);
     let checkpoint = preset
         .model("checkpoint", models, "diffusion_models")
-        .or_else(|| {
-            options
-                .checkpoint
-                .clone()
-                .filter(|_| mode == TelaMode::Frames)
+        .or_else(|| match mode {
+            TelaMode::Frames => options.checkpoint.clone(),
+            TelaMode::Reference => options.reference_checkpoint.clone(),
         })
         .unwrap_or_else(|| {
             let mut candidates = vec![int8.clone()];
@@ -815,16 +814,15 @@ mod tests {
         let vae = write_tensor_file("renamed-vae.safetensors", &["encoder.weight"]);
         let invalid = dir.join("incomplete.safetensors");
         fs::write(&invalid, [0_u8; 4]).unwrap();
-        let (files, quantization) = model_files(
-            &dir,
-            &TelaOptions {
-                checkpoint: Some(checkpoint.clone()),
-                video_vae: Some(vae),
-                audio_vae: Some(invalid),
-                ..Default::default()
-            },
-            &Preset::default(),
-        );
+        let reference = write_tensor_file("renamed-reference.safetensors", &["adaln_t_table"]);
+        let mut options = TelaOptions {
+            checkpoint: Some(checkpoint.clone()),
+            reference_checkpoint: Some(reference.clone()),
+            video_vae: Some(vae),
+            audio_vae: Some(invalid),
+            ..Default::default()
+        };
+        let (files, quantization) = model_files(&dir, &options, &Preset::default());
         assert_eq!(quantization.flag(), "dit=w4a8");
         assert_eq!(files[0].path, checkpoint);
         assert!(files[0].problem.is_none());
@@ -832,6 +830,11 @@ mod tests {
         assert!(files[2].problem.is_none());
         assert!(files[3].problem.is_none());
         assert_eq!(files[4].problem.as_deref(), Some("文件缺少 Safetensors 头"));
+        options.mode = Some(TelaMode::Reference);
+        let (ref_files, ref_quantization) = model_files(&dir, &options, &Preset::default());
+        assert_eq!(ref_files[0].path, reference);
+        assert!(ref_files[0].problem.is_none());
+        assert_eq!(ref_quantization.flag(), "dit=int8");
         fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -7,7 +7,7 @@ import i18n from "@/i18n";
 import { ImageSettingsTheme, SettingsFooter } from "@/components/image-settings-panel";
 import { type CanvasTheme } from "@/lib/canvas-theme";
 import { clampVideoSeconds, computeVideoSize, inferVideoRatio, parseVideoResolution, readVideoDimensions, telaVideoSpec, VIDEO_SECONDS_MAX, VIDEO_SECONDS_MIN, videoRatioOptions } from "@/lib/media-size";
-import { telaProfileFor, TELA_VIDEO_MODEL, type AiConfig } from "@/stores/use-config-store";
+import { telaVideoModelFor, type AiConfig } from "@/stores/use-config-store";
 
 const resolutionOptions = [
     { value: "480", label: "480p" },
@@ -35,9 +35,9 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
     const { t } = useTranslation();
     const [exactSizeOpen, setExactSizeOpen] = useState(false);
     const seconds = Number(clampVideoSeconds(config.videoSeconds || "6"));
-    const telaProfile = telaProfileFor(config, config.model);
-    const isTela = config.model === TELA_VIDEO_MODEL || Boolean(telaProfile);
-    const videoMode = isTela ? telaProfile?.mode ?? "frames" : normalizeVideoModeValue(config.videoMode);
+    const telaModel = telaVideoModelFor(config, config.model);
+    const isTela = Boolean(telaModel);
+    const videoMode = telaModel?.mode ?? normalizeVideoModeValue(config.videoMode);
     const resolution = parseVideoResolution(config.vquality);
     const selectedRatio = inferVideoRatio(config.size || "16:9");
     const dimensions = readVideoDimensions(config.size || "16:9", resolution, selectedRatio);
@@ -191,7 +191,7 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
 
                 {telaOutput && (
                     <p className="text-xs" style={{ color: theme.node.muted }}>
-                        {videoMode === "frames" ? "Tela FL2VA 支持文生视频、单首帧和首尾帧。" : "Tela Ref2VA 支持多张图片，以及各一条参考视频和音频。"} 实际输出 {telaOutput.width} × {telaOutput.height}，约 {(telaOutput.frames / 24).toFixed(2)} 秒。
+                        {telaModel?.label}。 实际输出 {telaOutput.width} × {telaOutput.height}，约 {(telaOutput.frames / 24).toFixed(2)} 秒。
                     </p>
                 )}
                 <SettingsFooter theme={theme} onReset={resetDefaults} />

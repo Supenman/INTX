@@ -5,6 +5,7 @@ description: Implemented changes that still need manual verification
 
 ## Windows Tela presets
 
+- Open the canvas video model picker without creating a preset. Verify that text-to-video, first frame, first and last frames, and multi-reference appear. Set renamed FL2VA and Ref2VA checkpoints independently and verify that missing Ref2VA weights only mark the multi-reference entry as needing setup.
 - Choose the ComfyUI model folder and set a renamed H3 weight explicitly. Check which path is selected for each component and confirm a missing file is reported. Test a custom FFmpeg folder and a Tela cache folder.
 - Import and export a Tela key/value preset, save it with a name, then choose it from a canvas video node. Render FL2VA with a first and last frame and Ref2VA with image and guide media on an NVIDIA Windows machine. Reopen the project, recover the original task, and export its render arguments from Tasks.
 

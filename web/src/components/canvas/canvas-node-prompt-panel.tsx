@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { ModelPicker } from "@/components/model-picker";
 import { isWorkflowImageFieldRequired } from "@/domain/comfyui/workflow-compiler";
-import { modelWorkflowOf, telaProfileFor, TELA_VIDEO_MODEL, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
+import { modelWorkflowOf, telaVideoModelFor, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
 import { missingWorkflowFields } from "@/lib/canvas/canvas-workflow";
 import { changedWorkflowAspectRatio } from "@/lib/canvas/canvas-node-size";
 import { CanvasWorkflowSettings } from "./canvas-workflow-settings";
@@ -115,7 +115,8 @@ export function CanvasNodePromptPanel({
 
     const hasUpstreamText = connectedNodes.some((item) => item.type === CanvasNodeType.Text && Boolean(item.metadata?.content?.trim()));
     const workflow = modelWorkflowOf(config, config.model);
-    const videoMode = telaProfileFor(config, config.model)?.mode ?? (config.model === TELA_VIDEO_MODEL ? "frames" : config.videoMode);
+    const telaModel = mode === "video" ? telaVideoModelFor(config, config.model) : undefined;
+    const videoMode = telaModel?.mode ?? config.videoMode;
     const frameRoles = new Map<number, "firstFrame" | "lastFrame">();
     if (mode === "video") for (const field of workflow?.fields ?? []) {
         if (field.frameRole && field.media === "image") frameRoles.set(field.imageIndex ?? 0, field.frameRole);
@@ -142,7 +143,7 @@ export function CanvasNodePromptPanel({
         if (field.array && (field.min ?? 0) > 0) return true;
         return Boolean(field.required);
     }) ?? [];
-    const hasMediaSlots = maxImageCount > 0 || requiredOtherMedia.length > 0;
+    const hasMediaSlots = Boolean(telaModel) || maxImageCount > 0 || requiredOtherMedia.length > 0;
     const context = hasMediaSlots ? buildNodeGenerationContext(node.id, nodes, connections, "") : undefined;
     const imageIds = new Set(context?.referenceImages.map((image) => image.id));
     if (mode === "image" && hasImageContent && globalConfig.nodeRegenerateBehavior !== "overwrite" && (!workflow || !imageIds.size)) imageIds.add(node.id);
@@ -162,7 +163,15 @@ export function CanvasNodePromptPanel({
         const needed = field.array ? Math.max(field.min ?? 0, field.required ? 1 : 0) : (field.media === "video" ? field.videoIndex ?? 0 : 0) + 1;
         inputStatus.push({ id: field.key, kind: field.media === "video" ? "video" : "audio", actual, needed });
     }
-    const missingMedia = inputStatus.some(({ actual, needed }) => needed > 0 && actual < needed);
+    const telaInputHint = telaModel?.imageCount === 0 ? "只需填写提示词"
+        : telaModel?.imageCount === 1 ? "连接一张图片作为首帧"
+        : telaModel?.imageCount === 2 ? "按顺序连接两张图片作为首尾帧"
+        : telaModel?.mode === "reference" ? "连接至少一种参考素材，支持多张图片和各一条视频、音频"
+        : undefined;
+    const missingTelaMedia = telaModel?.mode === "reference"
+        ? !imageIds.size && !context?.videoCount && !context?.audioCount
+        : (telaModel?.imageCount ?? 0) > imageIds.size;
+    const missingMedia = missingTelaMedia || inputStatus.some(({ actual, needed }) => needed > 0 && actual < needed);
     const missingFields = missingWorkflowFields(workflow, config.workflowValues?.[config.model]);
     const canSubmit = !selectingReferences && !retryBlocked && !canQuery && !waiting && !missingMedia && (Boolean(prompt.trim()) || (mode === "image" || mode === "video" ? connectedNodes.length > 0 || (Boolean(workflow) && imageIds.size > 0) : hasUpstreamText));
     const actionLabel = t(isRunning ? "canvas.promptPanel.stopGeneration" : waiting ? "canvas.node.generating" : canQuery ? "canvas.nodeToolbar.queryVideoTask" : "canvas.promptPanel.generate");
@@ -268,6 +277,8 @@ export function CanvasNodePromptPanel({
                 frameRoles={frameRoles}
                 onStartSelection={onStartReferenceSelection}
             />
+
+            {telaInputHint && <p className="mb-1.5 text-xs" style={{ color: theme.node.muted }}>{telaInputHint}</p>}
 
             {(inputStatus.length > 0 || missingFields.length > 0) && (
                 <div className="mb-1.5 space-y-1" role="status">

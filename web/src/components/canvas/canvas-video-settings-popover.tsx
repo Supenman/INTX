@@ -6,7 +6,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import type { PopoverPlacement } from "@/lib/canvas/popover-position";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
 import { useThemeStore } from "@/stores/use-theme-store";
-import { telaProfileFor, TELA_VIDEO_MODEL, type AiConfig } from "@/stores/use-config-store";
+import { telaVideoModelFor, type AiConfig } from "@/stores/use-config-store";
 import { CanvasSettingsPortalShell, CanvasSettingsTrigger } from "./canvas-settings-popover-shell";
 
 type CanvasVideoSettingsPopoverProps = {
@@ -23,7 +23,7 @@ export function CanvasVideoSettingsPopover({ config, onConfigChange, onOpenChang
     const title = t("settingsPanels.video.title");
     const { buttonRef, panelRef, panelProps, open, setOpen, buttonRect, anchorRect, buttonWidth, panelHeight, layer } = useAnchoredPopover({ onOpenChange, label: title });
 
-    const mode = telaProfileFor(config, config.model)?.mode ?? (config.model === TELA_VIDEO_MODEL ? "frames" : config.videoMode);
+    const mode = telaVideoModelFor(config, config.model)?.mode ?? config.videoMode;
     const summary = `${videoResolutionLabel(config.vquality)} · ${videoSizeLabel(config.size)} · ${videoSecondsLabel(config.videoSeconds)} · ${videoModeLabel(mode)}`;
 
     return (

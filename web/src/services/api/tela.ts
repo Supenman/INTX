@@ -9,6 +9,7 @@ import type { VideoGenerationTaskState } from "./video";
 export type TelaFileRole = "checkpoint" | "textEncoder" | "videoVae" | "audioVae";
 
 export type TelaOptions = Partial<Record<TelaFileRole, string>> & {
+    referenceCheckpoint?: string;
     quantization?: "int8" | "int4";
     ffmpegDir?: string;
     cacheDir?: string;
