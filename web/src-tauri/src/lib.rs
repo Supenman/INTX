@@ -14,8 +14,6 @@
 
 mod mcp;
 mod secrets;
-mod tela;
-mod tela_preset;
 mod updater;
 
 use tauri::Manager;
@@ -293,11 +291,10 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .setup(|app| {
             app.manage(ManagedCanvasAgent::default());
-            app.manage(tela::TelaJobs::default());
             ManagedCanvasAgent::spawn_in_background(app.handle().clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![tela::check_tela, tela::submit_tela, tela::poll_tela, tela::read_tela_video, tela::read_tela_settings, read_agent_config, open_comfy_window, updater::download_and_install_update, secrets::load_channel_secrets, secrets::save_channel_secrets, mcp::get_mcp_server_spec, mcp::inspect_mcp_clients, mcp::connect_mcp_client, mcp::disconnect_mcp_client])
+        .invoke_handler(tauri::generate_handler![read_agent_config, open_comfy_window, updater::download_and_install_update, secrets::load_channel_secrets, secrets::save_channel_secrets, mcp::get_mcp_server_spec, mcp::inspect_mcp_clients, mcp::connect_mcp_client, mcp::disconnect_mcp_client])
         .build(tauri::generate_context!())
         .expect("启动 INTX 窗口失败")
         .run(|app, event| {

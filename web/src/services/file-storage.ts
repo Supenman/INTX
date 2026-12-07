@@ -20,11 +20,11 @@ async function fetchMediaBlob(input: string): Promise<Blob> {
     return response.blob();
 }
 
-export async function uploadMediaFile(input: string | Blob, prefix = "file", existingKey?: string): Promise<UploadedFile> {
+export async function uploadMediaFile(input: string | Blob, prefix = "file"): Promise<UploadedFile> {
     const blob = typeof input === "string" ? await fetchMediaBlob(input) : input;
-    const storageKey = existingKey ?? `${prefix}:${nanoid()}`;
+    const storageKey = `${prefix}:${nanoid()}`;
     await store.setItem(storageKey, blob);
-    const url = objectUrls.get(storageKey) ?? URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
     objectUrls.set(storageKey, url);
     const meta = blob.type.startsWith("video/") ? await readVideoMeta(url) : blob.type.startsWith("audio/") ? await readAudioMeta(url) : {};
     return { url, storageKey, bytes: blob.size, mimeType: blob.type || "application/octet-stream", ...meta };

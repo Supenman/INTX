@@ -149,13 +149,3 @@ export function readVideoDimensions(size: string, resolution: string, ratio: str
 function evenRound(value: number) {
     return Math.max(2, Math.round(value / 2) * 2);
 }
-
-export function telaVideoSpec(size: string | null, seconds: string) {
-    const [width, height] = (size ?? "1280x704").split("x").map(Number);
-    const duration = Number(seconds);
-    if (!(width > 0 && height > 0 && duration > 0) || ![width, height, duration].every(Number.isFinite)) {
-        throw new Error("Tela 视频的尺寸或时长无效");
-    }
-    const align = (dimension: number) => Math.max(32, Math.round(dimension / 32) * 32);
-    return { width: align(width), height: align(height), frames: 5 + 17 * Math.max(0, Math.round((duration * 24 - 5) / 17)) };
-}

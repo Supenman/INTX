@@ -136,8 +136,7 @@
 
 ## Unreleased
 
-- [优化] 模型配置分为云端服务、ComfyUI、Tela 和偏好设置，Tela 独立显示运行状态、权重和预设。
-- [新增] Windows 安装包为 Tela 内置 FFmpeg 和 ffprobe，默认无需配置系统 PATH，仍可指定自定义工具目录。
+- [调整] 移除本地 Tela 视频生成、配置入口和安装包组件，模型配置继续提供云端服务、ComfyUI 和偏好设置。
 
 ## v0.2.4（正式版）
 

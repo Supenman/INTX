@@ -15,7 +15,6 @@ import { useCopyText } from "@/hooks/use-copy-text";
 import { useSaveFile } from "@/hooks/use-save-file";
 import { readViewMode, writeViewMode, type LibraryViewMode } from "@/lib/canvas/project-library";
 import { cn } from "@/lib/utils";
-import { readTelaSettings } from "@/services/api/tela";
 import { loadTaskLog, tasksNeedingVerification, useTaskLogStore } from "@/services/generation";
 import { assetCoverUrl, useAssetStore, type Asset } from "@/stores/use-asset-store";
 
@@ -361,17 +360,6 @@ function TaskDetail({
     const reason = outcome?.reason ?? null;
     const unconfirmed = isUnconfirmedSubmission(task);
     const upstreamRef = task.upstreamRef?.trim();
-    const saveFile = useSaveFile();
-    const [telaError, setTelaError] = useState("");
-    const exportTelaSettings = async (id: string) => {
-        setTelaError("");
-        try {
-            const settings = await readTelaSettings(id);
-            await saveFile(new Blob([settings], { type: "application/json" }), `tela-${id}.json`);
-        } catch (error) {
-            setTelaError(String(error));
-        }
-    };
     const copyDiagnostics = () => {
         const fields = [
             [t("tasks.detail.id"), task.id],
@@ -414,17 +402,12 @@ function TaskDetail({
                             {t("tasks.actions.copyRef")}
                         </Button> : null}
                         {task.error ? <Button size="small" icon={<Copy className="size-3.5" />} onClick={copyDiagnostics}>{t("tasks.actions.copyDiagnostics")}</Button> : null}
-                        {task.params.providerId === "tela" && upstreamRef ? (
-                            <Button size="small" onClick={() => void exportTelaSettings(upstreamRef)}>导出 Tela 渲染参数</Button>
-                        ) : null}
                         <Button size="small" icon={<Download className="size-3.5" />} onClick={() => onExport(task)}>
                             {t("tasks.actions.export")}
                         </Button>
                     </div>
                 </div>
             </div>
-
-            {telaError && <p role="status" className="break-all text-xs text-muted-foreground">{telaError}</p>}
 
             {policy && policy !== "allowed" ? (
                 <div className={`rounded-lg border px-3 py-2 text-xs ${policy === "confirm" ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300" : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300"}`}>

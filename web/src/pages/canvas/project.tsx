@@ -18,7 +18,7 @@ import {
 } from "@/services/generation/canvas-background-runner";
 import { requestAudioGeneration, storeGeneratedAudio } from "@/services/api/audio";
 import { createVideoGenerationTask, isVideoTaskFailed, storeGeneratedVideo, waitForVideoGenerationTask } from "@/services/api/video";
-import { findChannelModelPricing, modelOptionLabel, modelWorkflowOf, resolveModelRequestConfig, resolveModelScript, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
+import { findChannelModelPricing, isRetiredTelaModel, modelOptionLabel, modelWorkflowOf, resolveModelRequestConfig, resolveModelScript, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
 import { ensureImagePreview, uploadImage } from "@/services/image-storage";
 import { uploadMediaFile, type UploadedFile } from "@/services/file-storage";
 import { nanoid } from "nanoid";
@@ -438,11 +438,11 @@ function InfiniteCanvasPage() {
 
     const completeVideoNodeTask = useCallback(
         async (nodeId: string, config: Parameters<typeof buildGenerationConfig>[0], prompt: string, images: Parameters<typeof createVideoGenerationTask>[2], signal: AbortSignal, extra: CanvasNodeData["metadata"] = {}, videos: ReferenceVideo[] = [], audios: ReferenceAudio[] = []) => {
-            const rememberVideoTask = (id: string, provider: NonNullable<CanvasNodeData["metadata"]>["videoTaskProvider"]) => {
-                setProjectNodes((prev) => prev.map((item) => (item.id === nodeId ? { ...item, metadata: { ...item.metadata, videoTaskId: id, videoTaskProvider: provider, model: config.model, workflowValues: config.workflowValues } } : item)));
-            };
-            const task = await createVideoGenerationTask(config, prompt, images, { signal, videos, audios, nodeId, onTelaReserved: (id) => rememberVideoTask(id, "tela") });
-            if (task.provider !== "plugin" && task.provider !== "tela") rememberVideoTask(task.id, task.provider);
+            const task = await createVideoGenerationTask(config, prompt, images, { signal, videos, audios });
+            const { provider } = task;
+            if (provider !== "plugin") {
+                setProjectNodes((prev) => prev.map((item) => (item.id === nodeId ? { ...item, metadata: { ...item.metadata, videoTaskId: task.id, videoTaskProvider: provider, model: config.model, workflowValues: config.workflowValues } } : item)));
+            }
             const video = await storeGeneratedVideo(await waitForVideoGenerationTask(config, task, { signal }));
             setProjectNodes((prev) => prev.map((item) => (item.id === nodeId ? appendGeneratedNodeVersion(applyGeneratedVideo(item, video, { prompt, model: config.model, workflowValues: config.workflowValues, ...extra }), nanoid()) : item)));
         },
@@ -457,7 +457,8 @@ function InfiniteCanvasPage() {
             let controller: AbortController | undefined;
             try {
                 const generationConfig = buildGenerationConfig(effectiveConfig, node, "video");
-                if (node.metadata?.videoTaskProvider !== "tela" && !isAiConfigReady(generationConfig, generationConfig.model)) {
+                const retiredTask = String(node.metadata?.videoTaskProvider) === "tela" || isRetiredTelaModel(node.metadata?.model);
+                if (!retiredTask && !isAiConfigReady(generationConfig, generationConfig.model)) {
                     if (silent) {
                         setNodes((prev) => prev.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, errorDetails: t("workbench.configFirst") } } : item)));
                         return;
@@ -468,7 +469,7 @@ function InfiniteCanvasPage() {
                 setRunningNodeId(node.id);
                 setProjectNodes((prev) => prev.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_LOADING, errorDetails: undefined } } : item)));
                 controller = startGenerationRequest(node.id, node.id, node.id);
-                const video = await storeGeneratedVideo(await waitForVideoGenerationTask(generationConfig, { id: taskId, provider: node.metadata?.videoTaskProvider ?? "openai", model: generationConfig.model }, { signal: controller.signal }));
+                const video = await storeGeneratedVideo(await waitForVideoGenerationTask(generationConfig, { id: taskId, provider: node.metadata?.videoTaskProvider ?? "openai", model: retiredTask ? node.metadata?.model || "" : generationConfig.model }, { signal: controller.signal }));
                 setProjectNodes((prev) => prev.map((item) => (item.id === node.id ? appendGeneratedNodeVersion(applyGeneratedVideo(item, video, { prompt: item.metadata?.prompt, model: generationConfig.model, size: generationConfig.size, seconds: generationConfig.videoSeconds, vquality: generationConfig.vquality, generateAudio: generationConfig.videoGenerateAudio, watermark: generationConfig.videoWatermark, videoMode: generationConfig.videoMode }), nanoid()) : item)));
             } catch (error) {
                 if (isGenerationCanceled(error)) return;

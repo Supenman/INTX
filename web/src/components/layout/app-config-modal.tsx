@@ -39,7 +39,6 @@ import { ModelPicker } from "@/components/model-picker";
 import { videoResolutionOptions } from "@/components/video-settings-panel";
 import { ChannelEditorDrawer } from "@/components/layout/channel-editor-drawer";
 import { ConfigComfyUI } from "@/components/layout/config-comfyui";
-import { ConfigTela } from "@/components/layout/config-tela";
 import { runtime } from "@/lib/runtime/capabilities";
 import { ConfigLocalStorage } from "@/components/layout/config-local-storage";
 import { diagnoseCapabilityCoverage, diagnoseChannel } from "@/lib/config/channel-diagnostics";
@@ -51,7 +50,6 @@ import {
     createModelChannel,
     guessCapability,
     LOCAL_COMFY_CHANNEL_ID,
-    LOCAL_TELA_CHANNEL_ID,
     modelOptionsFromChannels,
     normalizeChannelModels,
     normalizeModelOptionValue,
@@ -117,7 +115,7 @@ export function AppConfigPanel({
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
     const config = useConfigStore((state) => state.config);
-    const cloudChannels = config.channels.filter(({ id }) => id !== LOCAL_COMFY_CHANNEL_ID && id !== LOCAL_TELA_CHANNEL_ID);
+    const cloudChannels = config.channels.filter(({ id }) => id !== LOCAL_COMFY_CHANNEL_ID);
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const shouldPromptContinue = useConfigStore((state) => state.shouldPromptContinue);
     const setConfigDialogOpen = useConfigStore((state) => state.setConfigDialogOpen);
@@ -392,12 +390,6 @@ export function AppConfigPanel({
                         children: <ConfigComfyUI />,
                     },
                     {
-                        key: "tela",
-                        label: "Tela",
-                        icon: <Film className="size-4" />,
-                        children: <ConfigTela />,
-                    },
-                    {
                         key: "preferences",
                         label: t("config.tabs.preferences"),
                         icon: <Settings2 className="size-4" />,
@@ -502,7 +494,7 @@ export function AppConfigPanel({
                         label: t("config.tabs.localStorage"),
                         children: <ConfigLocalStorage active={activeTab === "local-storage"} />,
                     },
-                ].filter(({ key }) => (runtime === "desktop" || (key !== "comfyui" && key !== "tela"))
+                ].filter(({ key }) => (runtime === "desktop" || key !== "comfyui")
                     && (!visibleTabs || visibleTabs.some((tab) => tab === key)))}
             />
             {showDoneButton ? (

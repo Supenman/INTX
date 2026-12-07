@@ -3,12 +3,9 @@ title: Pending Tests
 description: Implemented changes that still need manual verification
 ---
 
-## Windows Tela presets
+## Local Tela removal
 
-- In desktop Model Settings, switch between Cloud services, ComfyUI, Tela and Preferences. Verify direct links and that local tools appear only in their own tabs. On Windows without FFmpeg on PATH, verify that Tela reports the bundled tools and completes an H.264 render. Set a custom media directory, then restore the bundled tools.
-- Open the canvas video model picker without creating a preset. Verify that text-to-video, first frame, first and last frames, and multi-reference appear. Set renamed FL2VA and Ref2VA checkpoints independently and verify that missing Ref2VA weights only mark the multi-reference entry as needing setup.
-- Choose the ComfyUI model folder and set a renamed H3 weight explicitly. Check which path is selected for each component and confirm a missing file is reported. Test a custom FFmpeg folder and a Tela cache folder.
-- Import and export a Tela key/value preset, save it with a name, then choose it from a canvas video node. Render FL2VA with a first and last frame and Ref2VA with image and guide media on an NVIDIA Windows machine. Reopen the project, recover the original task, and export its render arguments from Tasks.
+- Upgrade from beta.13 on Windows. Confirm that Model Settings still separates Cloud services, ComfyUI, and Preferences, and that the model picker omits local Tela. Reopen a saved Tela video and confirm it still plays. Query an unfinished Tela task and confirm the app reports its removal without contacting another provider.
 
 ## ComfyUI canvas framing
 
@@ -1187,10 +1184,3 @@ The Chinese version contains the complete item-by-item acceptance checklist.
 - Failed image and video nodes use generic wording for the original-task status action. Verify both locales and confirm querying still retrieves the same task without resubmitting.
 
 - Node resize handles appear only while the node is hovered or selected and unlocked. Verify all four corners resize in those states, remain absent/unhittable otherwise, and locked nodes cannot resize.
-
-## Local Tela first-and-last-frame video
-
-- On a Windows NVIDIA machine, verify that the installer includes Tela and the model check recognizes existing ComfyUI FL2VA weights, the text encoder, and both VAEs. Removing one should identify the missing file.
-- Generate a short clip with audio and refresh the canvas mid-render. Confirm that the same job completes once, the original node plays the MP4, and the task center can retrieve a completed result after a save failure.
-- Check paths containing spaces and Chinese characters, and retrieval of a completed job after reopening INTX. Installer and actual CUDA rendering remain pending acceptance.
-- Select renamed or relocated Safetensors files for each model component and confirm that diagnostics show the actual paths. Restore automatic lookup to use the standard files again. Verify automatic quantization for a renamed Sfumato INT4 checkpoint and a clear error for a truncated file. Check that an explicit directory containing ffmpeg.exe and ffprobe.exe works when they are absent from PATH.

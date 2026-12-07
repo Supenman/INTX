@@ -12,7 +12,7 @@ export default function ConfigPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const requestedTab = searchParams.get("tab");
     const section = configSectionForTab(requestedTab);
-    const tabs = runtime === "desktop" ? section.tabs : section.tabs.filter((key) => key !== "comfyui" && key !== "tela");
+    const tabs = runtime === "desktop" ? section.tabs : section.tabs.filter((key) => key !== "comfyui");
     const tab = tabs.find((key) => key === requestedTab) ?? section.tabs[0];
 
     // 侧栏「模型配置 / 存储设置」用 ?tab= 直达；面板内切标签时同步回 URL，

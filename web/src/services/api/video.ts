@@ -1,5 +1,3 @@
-import { isDesktopApp } from "@/lib/runtime/capabilities";
-import { pollTelaVideo, submitTelaVideo } from "./tela";
 import { nanoid } from "nanoid";
 
 import i18n from "@/i18n";
@@ -10,7 +8,7 @@ import { clampVideoSeconds, computeVideoSize, inferVideoRatio } from "@/lib/medi
 import { getMediaBlob, resolveMediaUrl, uploadMediaFile, type UploadedFile } from "@/services/file-storage";
 import { imageToDataUrl } from "@/services/image-storage";
 import { isRunningHubEndpoint, RUNNINGHUB_ORIGIN, RUNNINGHUB_VIDU_MODEL } from "@/domain/provider/endpoints";
-import { boolConfig, buildApiUrl, modelOptionName, modelWorkflowOf, resolveModelRequestConfig, resolveModelScript, telaVideoModelFor, type AiConfig } from "@/stores/use-config-store";
+import { boolConfig, buildApiUrl, isRetiredTelaModel, modelOptionName, modelWorkflowOf, resolveModelRequestConfig, resolveModelScript, type AiConfig } from "@/stores/use-config-store";
 import { cleanupComfyAfterExecution, fetchComfyViewBlob, pollDirectComfyHistory, submitDirectComfyVideoWorkflow } from "./comfyui-direct";
 import { runModelPlugin } from "./model-plugin";
 import { pollProtocolVideoTask, resolveActiveProtocolManifest, submitProtocolVideoTask } from "./protocol-executor";
@@ -31,10 +29,10 @@ type VideoResponse = { id: string; status?: string; error?: { message?: string }
 type ApiVideoResponse = VideoResponse | { code?: number | string; data?: VideoResponse | null; msg?: string; message?: string; error?: { message?: string } };
 type ApiEnvelope<T> = T | { code?: number | string; data?: T | null; msg?: string; message?: string; error?: { message?: string } };
 type RequestOptions = { signal?: AbortSignal };
-type VideoMediaOptions = RequestOptions & { videos?: ReferenceVideo[]; audios?: ReferenceAudio[]; nodeId?: string; onTelaReserved?: (id: string) => void };
+type VideoMediaOptions = RequestOptions & { videos?: ReferenceVideo[]; audios?: ReferenceAudio[] };
 const apiText = (key: string, options?: Record<string, unknown>) => i18n.t(`apiErrors.${key}`, options);
 
-export type VideoGenerationResult = { blob?: Blob; url?: string; mimeType?: string; telaTaskId?: string };
+export type VideoGenerationResult = { blob?: Blob; url?: string; mimeType?: string };
 export type VideoGenerationTask = VideoTaskHandle;
 type RunningHubVideo = { taskId?: string; status?: string; errorCode?: string; errorMessage?: string; failedReason?: string; results?: { url?: string; outputType?: string }[] | null };
 type GeminiInlineData = { bytesBase64Encoded: string; mimeType: string };
@@ -76,10 +74,10 @@ export async function waitForVideoGenerationTask(config: AiConfig, task: VideoGe
     // 轮询被中断/超时时任务保持 running + upstreamRef，绝不标 canceled
     // （上游可能还在跑、钱已付，标 canceled 会诱导用户再提交一张）。
     let tracked = await browserTaskLog.findByUpstreamRef(task.id);
-    for (let attempt = 0; task.provider === "tela" || attempt < 120; attempt += 1) {
+    for (let attempt = 0; attempt < 120; attempt += 1) {
         if (options?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
         const state = await pollVideoGenerationTask(config, task, options);
-        if (tracked && !(task.provider === "tela" && state.status === "completed")) {
+        if (tracked) {
             const poll: VideoPollState = state.status === "completed"
                 ? { status: "completed" }
                 : state.status === "failed"
@@ -90,7 +88,7 @@ export async function waitForVideoGenerationTask(config: AiConfig, task: VideoGe
         }
         if (state.status === "completed") return state.result;
         if (state.status === "failed") throw videoTaskFailed(state.error);
-        if (task.provider !== "tela" && attempt === 119) break;
+        if (attempt === 119) break;
         await delay(2500, options?.signal);
     }
     throw new Error(apiText("videoTimeout"));
@@ -117,40 +115,7 @@ function videoTaskFailed(message: string) {
  */
 export async function createVideoGenerationTask(config: AiConfig, prompt: string, references: ReferenceImage[] = [], options?: VideoMediaOptions): Promise<VideoGenerationTask> {
     const model = (config.model || config.videoModel).trim();
-    const telaModel = telaVideoModelFor(config, model);
-    if (telaModel) {
-        if (!isDesktopApp() || !config.telaModelsDir) throw new Error("请先在桌面端配置本地 Tela");
-        const { mode, imageCount, preset, label } = telaModel;
-        if (imageCount !== undefined && references.length !== imageCount) {
-            throw new Error(imageCount ? `${label}需要正好 ${imageCount} 张图片` : "H3 文生视频只需提示词，请断开参考素材");
-        }
-        if (mode === "frames" && (references.length > 2 || options?.videos?.length || options?.audios?.length)) {
-            throw new Error("Tela FL2VA 支持纯文本或最多两张首尾帧图片");
-        }
-        if (mode === "reference" && (!references.length && !options?.videos?.length && !options?.audios?.length)) {
-            throw new Error("Tela Ref2VA 需要至少一种参考素材");
-        }
-        if ((options?.videos?.length ?? 0) > 1 || (options?.audios?.length ?? 0) > 1) {
-            throw new Error("Tela 单次生成支持一条参考视频和一条参考音频");
-        }
-        const videos = await Promise.all((options?.videos ?? []).map((item) => referenceMediaToFile(item, "ref.mp4", "invalidReferenceVideo", options)));
-        const audios = await Promise.all((options?.audios ?? []).map((item) => referenceMediaToFile(item, "ref.mp3", "invalidReferenceAudio", options)));
-        const models = config.telaModelsDir;
-        const { handle } = await submitVideoTask({
-            config, prompt, signal: options?.signal, localTela: true, nodeId: options?.nodeId, telaPreset: preset,
-            transport: {
-                submit: async (_config, _prompt, signal, id) => {
-                    await submitTelaVideo({ id, models, options: { ...config.telaOptions, mode, preset }, prompt, references, videos, audios, signal, onReserved: options?.onTelaReserved,
-                        size: normalizeVideoSize(config.size, config.vquality),
-                        seconds: normalizeVideoSeconds(config.videoSeconds),
-                        audio: boolConfig(config.videoGenerateAudio, true),
-                    });
-                    return { id, provider: "tela", model };
-                },
-            },
-        });
-        return handle;
-    }
+    if (isRetiredTelaModel(model)) throw new Error(apiText("telaRemoved"));
     const requestConfig = resolveModelRequestConfig(config, model);
     const runningHub = requestConfig.apiFormat === "runninghub"
         || (modelOptionName(model) === RUNNINGHUB_VIDU_MODEL && isRunningHubEndpoint(requestConfig.baseUrl));
@@ -202,7 +167,9 @@ async function createVideoGenerationTaskRaw(config: AiConfig, prompt: string, re
 }
 
 export async function pollVideoGenerationTask(config: AiConfig, task: VideoGenerationTask, options?: RequestOptions): Promise<VideoGenerationTaskState> {
-    if (task.provider === "tela") return pollTelaVideo(task.id);
+    if (String(task.provider) === "tela" || isRetiredTelaModel(task.model)) {
+        return { status: "failed", error: apiText("telaRemoved") };
+    }
     if (task.provider === "plugin") {
         const result = pluginVideoResults.get(task.id);
         return result ? { status: "completed", result } : { status: "failed", error: apiText("pluginVideoExpired") };
@@ -345,15 +312,10 @@ function videoPluginResult(result: unknown): VideoGenerationResult {
     throw new Error(apiText("scriptNoVideo"));
 }
 
-export async function storeGeneratedVideo(result: VideoGenerationResult, finalizeTask = true): Promise<UploadedFile> {
+export async function storeGeneratedVideo(result: VideoGenerationResult): Promise<UploadedFile> {
     if (result.blob) {
         try {
-            const stored = await uploadMediaFile(result.blob, "video", result.telaTaskId && `video:tela:${result.telaTaskId}`);
-            if (result.telaTaskId && finalizeTask) {
-                const task = await browserTaskLog.findByUpstreamRef(result.telaTaskId);
-                if (task?.status === "running") await noteVideoPoll({ status: "completed" }, task);
-            }
-            return stored;
+            return await uploadMediaFile(result.blob, "video");
         } catch (error) {
             const reason = readRequestError(error, apiText("requestFailed"));
             throw new Error(`${apiText("videoSaveFailed")}（${reason}）`, { cause: error });
