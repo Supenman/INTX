@@ -146,7 +146,7 @@ export function extractObjectInfoSpec(
 
     if (Array.isArray(first)) {
         const list = first.filter((item): item is string => typeof item === "string" && item.length > 0);
-        if (list.length > 0) spec.options = list;
+        spec.options = list;
         spec.type = "string";
     } else if (typeof first === "string") {
         const upper = first.toUpperCase();
@@ -158,7 +158,7 @@ export function extractObjectInfoSpec(
             spec.type = "string";
             if (Array.isArray(meta?.options)) {
                 const list = meta.options.filter((item): item is string => typeof item === "string" && item.length > 0);
-                if (list.length > 0) spec.options = list;
+                spec.options = list;
             }
         }
     }
@@ -611,14 +611,14 @@ export function inspectComfyWorkflow(
     const missingNodes = objectInfo ? requiredNodes.filter((cls) => !(cls in objectInfo)) : [];
     const missingModels: Array<{ nodeId: string; inputKey: string; modelName: string }> = [];
     if (objectInfo) {
-        const modelInputKeys = ["ckpt_name", "unet_name", "lora_name", "vae_name", "clip_name", "control_net_name"];
+        const modelInputKey = /^(?:(?:ckpt|checkpoint|unet|diffusion_model|lora|(?:audio_|video_)?vae|clip|control_net|text_encoder|model)_name(?:_?\d+)?|model_file)$/i;
         for (const [nodeId, node] of entries) {
             if (!(node.class_type in objectInfo)) continue;
-            for (const inputKey of modelInputKeys) {
+            for (const inputKey of Object.keys(node.inputs).filter((key) => modelInputKey.test(key))) {
                 const value = node.inputs[inputKey];
                 if (typeof value !== "string" || !value.trim()) continue;
                 const available = extractObjectInfoOptions(objectInfo, node.class_type, inputKey);
-                if (available && available.length > 0 && !available.includes(value)) {
+                if (available && !available.includes(value)) {
                     missingModels.push({ nodeId, inputKey, modelName: value });
                 }
             }

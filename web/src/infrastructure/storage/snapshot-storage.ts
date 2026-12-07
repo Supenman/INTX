@@ -24,7 +24,7 @@ const metadata = shape({}, {
   ...Object.fromEntries(['fontSize', 'count', 'textCount', 'naturalWidth', 'naturalHeight', 'bytes', 'durationMs', 'timelineOrder', 'timelineStartSeconds', 'timelineTrimStartSeconds', 'timelineTrimEndSeconds'].map((k) => [k, number])),
   status, generationMode: oneOf('text', 'image', 'video', 'audio'), generationType: oneOf('generation', 'edit'),
   colorGrade: oneOf('original', 'warm', 'cool', 'monochrome', 'vivid', 'faded'),
-  reasoningEffort: oneOf('auto', 'low', 'medium', 'high', 'xhigh'), videoTaskProvider: oneOf('openai', 'gemini', 'runninghub'),
+  reasoningEffort: oneOf('auto', 'low', 'medium', 'high', 'xhigh'), videoTaskProvider: oneOf('openai', 'gemini', 'runninghub', 'comfyui', 'protocol'),
   references: strings, freeResize: boolean, interactive: boolean, texts: array(nodeText), images: array(nodeImage),
 }, true); // Plugin metadata remains an open JSON dictionary; known fields still have their real types.
 const node = shape({ id, type: id, title: string, position: shape({ x: number, y: number }), width: number, height: number }, { metadata });

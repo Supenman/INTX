@@ -627,6 +627,11 @@ export default {
         emptyProjectsHint: "新建画布后会显示在这里。",
     },
     editingStudio: {
+        projectSwitchFailed: "无法切换剪辑项目",
+        storyboardImport: "分镜镜头导入",
+        storyboardAppend: "追加 {{count}} 个镜头",
+        storyboardTarget: "目标剪辑项目",
+        storyboardMissing: "缺少已生成的视频",
         importProgress: "正在导入素材 · {{done}} / {{total}}",
         timeline: { newTrack: "新轨道", thisTrack: "当前轨道", clips: "{{count}} 个片段", snap: { "element-start": "吸附到片段起点", "element-end": "吸附到片段终点", playhead: "吸附到播放头", bookmark: "吸附到书签", keyframe: "吸附到关键帧" } },
         thisCanvasOnly: "仅当前画布", addToTimelineOnImport: "同时按顺序添加到时间线", newProject: "新建剪辑项目", newProjectName: "INTX 剪辑项目 {{count}}", deleteProject: "删除当前项目", deleteProjectConfirm: "确定删除剪辑项目「{{name}}」？此操作不可撤销。",
@@ -978,6 +983,8 @@ export default {
             stores: { appState: "画布与资产数据", images: "图片文件", imagePreviews: "缩略图缓存", media: "音视频文件", imageLogs: "生图记录", videoLogs: "视频记录", agentMessages: "Agent 对话记录", promptCache: "提示词缓存" },
         },
         comfyuiDirect: {
+            replaceWeight: "选择替换权重",
+            noWeight: "此节点没有可选权重",
             title: "ComfyUI 原生直连",
             subtitle: "直连任意本机、局域网或云端 ComfyUI 地址，拖入 PNG 原图或 API JSON 即可自动转为画布可用模型。",
             collapse: "收起",

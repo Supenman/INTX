@@ -3,6 +3,13 @@ title: Pending Tests
 description: Implemented changes that still need manual verification
 ---
 
+## ComfyUI, storyboards, and editing archives
+
+- Import an H3 first-frame or first-and-last-frame workflow already known to work in standalone ComfyUI. Change a model filename, verify the reported node and input, bind a replacement from the server list, and connect all required references.
+- Submit one ComfyUI video, restart INTX, and recover it from Tasks using the original ID. Repeat against a declarative video protocol. If local saving fails, verify that the task can still be recovered without submitting again.
+- Open the editing studio from a three-shot storyboard with one unfinished clip. Check the missing clip, choose a target editing project, and append the completed clips in storyboard order. Reopen the preview and confirm imported clips are identified. Add a voiceover and export an MP4.
+- Back up and restore into a fresh Windows profile. Verify the timeline, clips, and voiceover still play. Remove one archived media file and confirm that import reports it before merging incomplete data.
+
 ## Local Tela removal
 
 - Upgrade from beta.13 on Windows. Confirm that Model Settings still separates Cloud services, ComfyUI, and Preferences, and that the model picker omits local Tela. Reopen a saved Tela video and confirm it still plays. Query an unfinished Tela task and confirm the app reports its removal without contacting another provider.

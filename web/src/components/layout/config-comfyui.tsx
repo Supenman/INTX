@@ -6,7 +6,7 @@ import { CheckCircle2, ChevronDown, ChevronRight, Cpu, Eraser, ExternalLink, Fil
 import { extractComfyWorkflowFromPng, parseComfyWorkflowJson } from "@/domain/comfyui/png-workflow";
 import { openNativeComfyWindow } from "@/lib/comfyui/native-window";
 import { useComfySyncStore } from "@/stores/use-comfy-sync-store";
-import { extractComfyGraphParamGroups, inspectComfyWorkflow, type ComfyCapability, type ComfyGraphParamGroup, type ComfyInspectionResult } from "@/domain/comfyui/workflow-inspector";
+import { extractComfyGraphParamGroups, extractObjectInfoSpec, inspectComfyWorkflow, type ComfyCapability, type ComfyGraphParamGroup, type ComfyInspectionResult } from "@/domain/comfyui/workflow-inspector";
 import {
     DEFAULT_COMFYUI_BASE_URL,
     freeComfyServer,
@@ -132,6 +132,7 @@ export function ConfigComfyUI() {
         }
     }, [apiKeyInput, baseUrlInput, freeingVram, message, t]);
     const [probeResult, setProbeResult] = useState<ComfyServerProbeResult | null>(null);
+    const probeSequence = useRef(0);
     const [objectInfo, setObjectInfo] = useState<Record<string, unknown> | undefined>(undefined);
     const [draggingFile, setDraggingFile] = useState(false);
     const [importError, setImportError] = useState("");
@@ -162,12 +163,15 @@ export function ConfigComfyUI() {
 
     const runProbe = useCallback(
         async (silent: boolean) => {
+            const sequence = ++probeSequence.current;
+            setObjectInfo(undefined);
             const normalizedUrl = normalizeComfyBaseUrl(baseUrlInput);
             if (!silent) setBaseUrlInput(normalizedUrl);
             setProbing(true);
             if (!silent) setImportError("");
             try {
                 const result = await probeComfyServer(normalizedUrl, { apiKey: apiKeyInput, proxyMode: "direct" });
+                if (sequence !== probeSequence.current) return;
                 setProbeResult(result);
                 if (result.ok) {
                     updateConfig("comfyBaseUrl", normalizedUrl);
@@ -178,13 +182,13 @@ export function ConfigComfyUI() {
                     if (!silent) message.success(t("config.comfyuiDirect.connectSuccess"));
                     // 后台预热 /object_info 缓存，不阻塞「测试连接」按钮与成功提示
                     void getCachedComfyObjectInfo(normalizedUrl, { apiKey: apiKeyInput, proxyMode: "direct", forceRefresh: !silent }).then((info) => {
-                        if (info) setObjectInfo(info);
+                        if (info && sequence === probeSequence.current) setObjectInfo(info);
                     });
                 } else if (!silent) {
                     message.error(t("config.comfyuiDirect.connectFailed", { error: result.error || t("config.comfyuiDirect.ensureStarted") }));
                 }
             } finally {
-                setProbing(false);
+                if (sequence === probeSequence.current) setProbing(false);
             }
         },
         [apiKeyInput, baseUrlInput, message, savedModels, syncLocalComfyChannel, t, updateConfig],
@@ -279,6 +283,18 @@ export function ConfigComfyUI() {
         },
         [message, objectInfo, t],
     );
+
+    const rebindModel = (nodeId: string, inputKey: string, filename: string) => {
+        setImportQueue((queue) => {
+            const item = queue[0];
+            const graph = item?.inspection.contract.promptGraph;
+            const node = graph?.[nodeId];
+            if (!item || !graph || !node) return queue;
+            const nextGraph = { ...graph, [nodeId]: { ...node, inputs: { ...node.inputs, [inputKey]: filename } } };
+            const inspection = inspectComfyWorkflow(nextGraph, { objectInfo });
+            return [{ ...item, inspection }, ...queue.slice(1)];
+        });
+    };
 
     const handleDeleteWorkflow = useCallback(
         (modelName: string) => {
@@ -485,6 +501,14 @@ export function ConfigComfyUI() {
                                             </span>
                                         ) : null}
                                     </div>
+                                    {healthCheck && hasMissing && (
+                                        <ul className="mt-2 space-y-1 break-all text-muted-foreground">
+                                            {healthCheck.missingNodes.map((name) => <li key={name}>{name}</li>)}
+                                            {healthCheck.missingModels.map(({ nodeId, inputKey, modelName }) => (
+                                                <li key={`${nodeId}:${inputKey}`}>#{nodeId} · {inputKey} · {modelName}</li>
+                                            ))}
+                                        </ul>
+                                    )}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-1">
                                     <Button type="text" size="small" icon={<Pencil className="size-3.5" />} aria-label={t("config.comfyuiDirect.editParamsAria")} onClick={() => handleEditWorkflow(model)} />
@@ -579,7 +603,22 @@ export function ConfigComfyUI() {
                                             <div>{t("config.comfyuiDirect.missingNodesLabel", { items: pendingImport.inspection.missingNodes.join(", ") })}</div>
                                         ) : null}
                                         {pendingImport.inspection.missingModels.length > 0 ? (
-                                            <div>{t("config.comfyuiDirect.missingModelsLabel", { items: pendingImport.inspection.missingModels.map((m) => m.modelName).join(", ") })}</div>
+                                            <ul className="space-y-2">
+                                                {pendingImport.inspection.missingModels.map(({ nodeId, inputKey, modelName }) => {
+                                                    const node = pendingImport.inspection.contract.promptGraph?.[nodeId];
+                                                    const options = node ? extractObjectInfoSpec(objectInfo, node.class_type, inputKey)?.options ?? [] : [];
+                                                    return (
+                                                        <li key={`${nodeId}:${inputKey}`} className="space-y-1 break-all">
+                                                            <div>#{nodeId} · {inputKey} · {modelName}</div>
+                                                            <Select className="w-full" size="small" showSearch disabled={!options.length}
+                                                                aria-label={`${inputKey} · ${modelName}`}
+                                                                placeholder={t(options.length ? "config.comfyuiDirect.replaceWeight" : "config.comfyuiDirect.noWeight")}
+                                                                options={options.map((value) => ({ value, label: value }))}
+                                                                onChange={(filename) => rebindModel(nodeId, inputKey, filename)} />
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>
                                         ) : null}
                                     </div>
                                 }

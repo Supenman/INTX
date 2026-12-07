@@ -1,6 +1,7 @@
 import { unzipSync, zipSync, type Zippable } from "fflate";
 import localforage from "localforage";
 
+import type { MediaAsset } from "@/lib/opencut/media/types";
 import type { TProject } from "@/lib/opencut/project/types";
 import { isDesktopApp } from "@/lib/runtime/capabilities";
 import { saveFile, type SaveFileOutcome } from "@/lib/runtime/save-file";
@@ -21,6 +22,7 @@ type ArchiveFileEntry = {
     path: string;
     mimeType: string;
     bytes: number;
+    editing?: { projectId: string; media: Omit<MediaAsset, "file" | "url"> };
 };
 
 type WorkspaceManifest = {
@@ -56,42 +58,51 @@ const videoLogStore = localforage.createInstance({ name: "infinite-canvas", stor
 const editingProjectStore = localforage.createInstance({ name: "intx-editing-studio", storeName: "project" });
 
 async function readEditingStudioDomain(): Promise<EditingStudioDomainData> {
-    try {
-        const [{ storageService }, activeProjectId] = await Promise.all([
-            import("@/lib/opencut/services/storage/service"),
-            editingProjectStore.getItem<string>("active-project"),
-        ]);
-        const projects = await storageService.loadAllProjects();
-        return {
-            activeProjectId: activeProjectId || null,
-            projects: JSON.parse(JSON.stringify(projects)) as Record<string, unknown>[],
-        };
-    } catch {
-        return { activeProjectId: null, projects: [] };
-    }
+    const [{ storageService }, activeProjectId] = await Promise.all([
+        import("@/lib/opencut/services/storage/service"),
+        editingProjectStore.getItem<string>("active-project"),
+    ]);
+    const projects = await storageService.loadAllProjects();
+    return {
+        activeProjectId: activeProjectId || null,
+        projects: JSON.parse(JSON.stringify(projects)) as Record<string, unknown>[],
+    };
 }
 
 async function mergeEditingStudioDomain(remote?: EditingStudioDomainData) {
     if (!remote?.projects?.length) return;
-    try {
-        const { storageService } = await import("@/lib/opencut/services/storage/service");
-        const existingList = await storageService.loadAllProjectsMetadata();
-        const existingById = new Map(existingList.map((item) => [item.id, item.updatedAt.getTime()]));
-        for (const raw of remote.projects) {
-            const project = reviveEditingProject(raw);
-            if (!project) continue;
-            const localTime = existingById.get(project.metadata.id) ?? -1;
-            if (project.metadata.updatedAt.getTime() > localTime) {
-                await storageService.saveProject({ project });
+    const { storageService } = await import("@/lib/opencut/services/storage/service");
+    const existingList = await storageService.loadAllProjectsMetadata();
+    const existingById = new Map(existingList.map((item) => [item.id, item.updatedAt.getTime()]));
+    for (const raw of remote.projects) {
+        const project = reviveEditingProject(raw);
+        if (!project) continue;
+        const localTime = existingById.get(project.metadata.id) ?? -1;
+        if (project.metadata.updatedAt.getTime() > localTime) {
+            await storageService.saveProject({ project });
+        }
+    }
+    const currentActive = await editingProjectStore.getItem<string>("active-project");
+    if (!currentActive && remote.activeProjectId) {
+        await editingProjectStore.setItem("active-project", remote.activeProjectId);
+    }
+}
+
+function editingMediaKey(projectId: string, mediaId: string) {
+    return `editing-${encodeURIComponent(JSON.stringify([projectId, mediaId]))}`;
+}
+
+function referencedEditingMedia(project: TProject) {
+    const ids = new Set<string>();
+    for (const { tracks } of project.scenes) {
+        if (!tracks) continue;
+        for (const track of [tracks.main, ...tracks.overlay, ...tracks.audio]) {
+            for (const element of track.elements) {
+                if ("mediaId" in element && element.mediaId) ids.add(element.mediaId);
             }
         }
-        const currentActive = await editingProjectStore.getItem<string>("active-project");
-        if (!currentActive && remote.activeProjectId) {
-            await editingProjectStore.setItem("active-project", remote.activeProjectId);
-        }
-    } catch {
-        // 剪辑工程恢复失败不阻断画布与资产主数据恢复
     }
+    return ids;
 }
 
 function reviveEditingProject(raw: Record<string, unknown>): TProject | null {
@@ -169,12 +180,32 @@ async function buildSnapshot(onProgress?: ArchiveProgress) {
         const storageKey = storageKeys[i];
         onProgress?.(`收集媒体文件 (${i + 1}/${storageKeys.length})…`);
         const blob = storageKey.startsWith("image:") ? await getImageBlob(storageKey) : await getMediaBlob(storageKey);
-        if (!blob || !blob.size) continue;
+        if (!blob?.size) throw new Error(`无法备份，缺少本地媒体：${storageKey}`);
         const mimeType = blob.type || "application/octet-stream";
         const path = `files/${safeFileName(storageKey)}.${fileExtension(mimeType, storageKey)}`;
         files.push({ storageKey, path, mimeType, bytes: blob.size });
         blobs.set(path, blob);
         totalBytes += blob.size;
+    }
+
+    const { storageService } = await import("@/lib/opencut/services/storage/service");
+    for (const raw of editingStudio.projects) {
+        const project = reviveEditingProject(raw);
+        if (!project) continue;
+        const projectId = project.metadata.id;
+        const missing = referencedEditingMedia(project);
+        for (const { file, url, thumbnailUrl, ...media } of await storageService.loadAllMediaAssets({ projectId })) {
+            if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+            if (!file.size) continue;
+            const storageKey = editingMediaKey(projectId, media.id);
+            const mimeType = file.type || "application/octet-stream";
+            const path = `files/${storageKey}.${fileExtension(mimeType, storageKey)}`;
+            files.push({ storageKey, path, mimeType, bytes: file.size, editing: { projectId, media } });
+            blobs.set(path, file);
+            totalBytes += file.size;
+            missing.delete(media.id);
+        }
+        if (missing.size) throw new Error(`无法备份剪辑项目「${project.metadata.name}」，缺少媒体：${[...missing].join("、")}`);
     }
 
     const manifest: WorkspaceManifest = {
@@ -197,16 +228,49 @@ async function applyImportedSnapshot(
 
     let restoredFiles = 0;
     let restoredBytes = 0;
-    const entries = Array.isArray(manifest.files) ? manifest.files : [];
-    for (let i = 0; i < entries.length; i++) {
-        const entry = entries[i];
-        onProgress?.(`恢复媒体文件 (${i + 1}/${entries.length})…`);
-        const existing = entry.storageKey.startsWith("image:") ? await getImageBlob(entry.storageKey) : await getMediaBlob(entry.storageKey);
-        if (existing) continue;
+    const { storageService } = await import("@/lib/opencut/services/storage/service");
+    const entries = new Map(manifest.files.map((entry) => [entry.storageKey, entry]));
+    const incoming = new Map<ArchiveFileEntry, Blob>();
+    for (const storageKey of collectStorageKeys(manifest.domains)) {
+        if (entries.has(storageKey)) continue;
+        const existing = storageKey.startsWith("image:") ? await getImageBlob(storageKey) : await getMediaBlob(storageKey);
+        if (!existing?.size) throw new Error(`备份缺少媒体：${storageKey}`);
+    }
+    for (const raw of manifest.domains["editing-studio"]?.projects ?? []) {
+        const project = reviveEditingProject(raw);
+        if (!project) continue;
+        const projectId = project.metadata.id;
+        for (const id of referencedEditingMedia(project)) {
+            const entry = entries.get(editingMediaKey(projectId, id));
+            if (entry?.editing?.projectId === projectId && entry.editing.media.id === id) continue;
+            const existing = await storageService.loadMediaAsset({ projectId, id });
+            if (existing?.url?.startsWith("blob:")) URL.revokeObjectURL(existing.url);
+            if (!existing?.file.size) throw new Error(`备份缺少剪辑项目「${project.metadata.name}」的媒体：${id}`);
+        }
+    }
+    for (const entry of manifest.files) {
+        if (!/^files\/[^/\\]+$/.test(entry.path) || /\/(?:\.|\.\.)$/.test(entry.path)) {
+            throw new Error(`备份中的媒体路径无效：${entry.path}`);
+        }
+        const editing = entry.editing;
+        const existing = editing ? await storageService.loadMediaAsset({ projectId: editing.projectId, id: editing.media.id })
+            : entry.storageKey.startsWith("image:") ? await getImageBlob(entry.storageKey) : await getMediaBlob(entry.storageKey);
+        if (existing && "file" in existing && existing.url?.startsWith("blob:")) URL.revokeObjectURL(existing.url);
+        if (existing && ("file" in existing ? existing.file.size : existing.size) === entry.bytes) continue;
         const blob = await readMedia(entry);
-        if (!blob || !blob.size) continue;
+        if (!blob?.size || blob.size !== entry.bytes) throw new Error(`备份媒体缺失或不完整：${editing?.media.name || entry.path}`);
+        incoming.set(entry, blob);
+    }
+    for (const [entry, blob] of incoming) {
+        onProgress?.(`恢复媒体文件 (${restoredFiles + 1}/${incoming.size})…`);
         const typedBlob = blob.type ? blob : blob.slice(0, blob.size, entry.mimeType);
-        await (entry.storageKey.startsWith("image:") ? setImageBlob(entry.storageKey, typedBlob) : setMediaBlob(entry.storageKey, typedBlob));
+        if (entry.editing) {
+            const { projectId, media } = entry.editing;
+            const file = new File([typedBlob], media.name, { type: typedBlob.type });
+            await storageService.saveMediaAsset({ projectId, mediaAsset: { ...media, file } });
+        } else {
+            await (entry.storageKey.startsWith("image:") ? setImageBlob(entry.storageKey, typedBlob) : setMediaBlob(entry.storageKey, typedBlob));
+        }
         restoredFiles += 1;
         restoredBytes += typedBlob.size;
     }
@@ -317,7 +381,7 @@ export async function backupWorkspaceToFolder(onProgress?: ArchiveProgress): Pro
         for (let i = 0; i < entries.length; i++) {
             const [relPath, blob] = entries[i];
             const target = joinPath(rootDir, relPath);
-            if (await exists(target)) continue;
+            if (!relPath.startsWith("files/editing-") && await exists(target)) continue;
             onProgress?.(`写入媒体文件 (${i + 1}/${entries.length})…`);
             await writeFile(target, new Uint8Array(await blob.arrayBuffer()));
             writtenFiles += 1;

@@ -628,6 +628,11 @@ export default {
         emptyProjectsHint: "New canvases will appear here.",
     },
     editingStudio: {
+        projectSwitchFailed: "Could not switch editing projects",
+        storyboardImport: "Import storyboard clips",
+        storyboardAppend: "Append {{count}} clips",
+        storyboardTarget: "Editing project",
+        storyboardMissing: "Generated video unavailable",
         importProgress: "Importing assets · {{done}} / {{total}}",
         timeline: { newTrack: "New track", thisTrack: "Current track", clips: "{{count}} clips", snap: { "element-start": "Snapped to clip start", "element-end": "Snapped to clip end", playhead: "Snapped to playhead", bookmark: "Snapped to bookmark", keyframe: "Snapped to keyframe" } },
         thisCanvasOnly: "This canvas only", addToTimelineOnImport: "Also append to timeline in order", newProject: "New editing project", newProjectName: "INTX Editing Project {{count}}", deleteProject: "Delete current project", deleteProjectConfirm: "Delete editing project “{{name}}”? This cannot be undone.",
@@ -979,6 +984,8 @@ export default {
             stores: { appState: "Canvases & assets", images: "Image files", imagePreviews: "Thumbnail cache", media: "Video & audio", imageLogs: "Image history", videoLogs: "Video history", agentMessages: "Agent chats", promptCache: "Prompt cache" },
         },
         comfyuiDirect: {
+            replaceWeight: "Replace model file",
+            noWeight: "No model files available",
             title: "ComfyUI Native Direct",
             subtitle: "Connect directly to any local, LAN, or cloud ComfyUI server. Drop original PNGs or API JSON workflows to use as canvas models.",
             collapse: "Collapse",

@@ -12,7 +12,7 @@ import { fitNodeSize } from "@/lib/canvas/canvas-node-size";
 import { applyGeneratedVideo } from "@/lib/canvas/canvas-project-helpers";
 import { generateNodeImages } from "@/lib/canvas/comfy-image-runner";
 import { requestImageQuestion } from "@/services/api/image";
-import { createVideoGenerationTask, storeGeneratedVideo, waitForVideoGenerationTask } from "@/services/api/video";
+import { createVideoGenerationTask, waitForStoredVideo } from "@/services/api/video";
 import { browserTaskLog, useTaskLogStore } from "@/services/generation";
 import { runChainSteps, type ChainRunStep } from "@/services/generation/run-chain";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
@@ -258,7 +258,7 @@ export function useCanvasChainRunner({
                                             ...node,
                                             metadata: { ...node.metadata, videoTaskId: task.id, videoTaskProvider: provider, model: config.model, status: NODE_STATUS_LOADING },
                                         }));
-                                    const video = await storeGeneratedVideo(await waitForVideoGenerationTask(config, task, options));
+                                    const video = await waitForStoredVideo(config, task, options);
                                     if (!video.storageKey) throw new Error(t("apiErrors.videoDownloadFailed"));
                                     await saveResult(nodeId, (node) => applyGeneratedVideo(node, video, { model: config.model }));
                                 } else {

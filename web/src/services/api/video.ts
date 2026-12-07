@@ -22,7 +22,6 @@ import {
     resumableVideoTasks,
     submitVideoTask,
     type VideoTaskHandle,
-    type VideoPollState,
 } from "@/services/generation";
 
 type VideoResponse = { id: string; status?: string; error?: { message?: string }; url?: string; result_url?: string; video_url?: string; content?: { video_url?: string; url?: string } | null };
@@ -65,11 +64,11 @@ function aiHeaders(config: AiConfig, contentType?: string) {
     };
 }
 
-export async function requestVideoGeneration(config: AiConfig, prompt: string, references: ReferenceImage[] = [], options?: VideoMediaOptions): Promise<VideoGenerationResult> {
-    return waitForVideoGenerationTask(config, await createVideoGenerationTask(config, prompt, references, options), options);
+export async function requestStoredVideo(config: AiConfig, prompt: string, references: ReferenceImage[] = [], options?: VideoMediaOptions): Promise<UploadedFile> {
+    return waitForStoredVideo(config, await createVideoGenerationTask(config, prompt, references, options), options);
 }
 
-export async function waitForVideoGenerationTask(config: AiConfig, task: VideoGenerationTask, options?: RequestOptions): Promise<VideoGenerationResult> {
+export async function waitForStoredVideo(config: AiConfig, task: VideoGenerationTask, options?: RequestOptions): Promise<UploadedFile> {
     // 按 upstreamRef 找回提交时落的那条任务；查单结论同步写回台账。
     // 轮询被中断/超时时任务保持 running + upstreamRef，绝不标 canceled
     // （上游可能还在跑、钱已付，标 canceled 会诱导用户再提交一张）。
@@ -77,17 +76,21 @@ export async function waitForVideoGenerationTask(config: AiConfig, task: VideoGe
     for (let attempt = 0; attempt < 120; attempt += 1) {
         if (options?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
         const state = await pollVideoGenerationTask(config, task, options);
-        if (tracked) {
-            const poll: VideoPollState = state.status === "completed"
-                ? { status: "completed" }
-                : state.status === "failed"
-                    ? { status: "failed", error: state.error }
-                    : { status: "pending" };
-            tracked = await browserTaskLog.get(tracked.id);
-            if (tracked) tracked = await noteVideoPoll(poll, tracked, browserTaskLog);
+        if (tracked && state.status !== "pending") tracked = await browserTaskLog.get(tracked.id);
+        if (state.status === "completed") {
+            if (tracked?.status === "running" && tracked.phase !== "downloading") {
+                tracked = await browserTaskLog.update({ ...tracked, phase: "downloading" });
+            }
+            const stored = await storeGeneratedVideo(state.result);
+            if (tracked && (stored.storageKey || task.provider === "plugin")) {
+                await noteVideoPoll(state, tracked, browserTaskLog);
+            }
+            return stored;
         }
-        if (state.status === "completed") return state.result;
-        if (state.status === "failed") throw videoTaskFailed(state.error);
+        if (state.status === "failed") {
+            if (tracked) await noteVideoPoll(state, tracked, browserTaskLog);
+            throw videoTaskFailed(state.error);
+        }
         if (attempt === 119) break;
         await delay(2500, options?.signal);
     }

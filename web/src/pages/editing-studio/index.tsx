@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import localforage from "localforage";
-import { App, Button, Checkbox, Dropdown, Input, Modal, Segmented, Spin, type InputRef } from "antd";
+import { App, Button, Checkbox, Dropdown, Input, Modal, Segmented, Select, Spin, type InputRef } from "antd";
 import { ArrowLeft, Check, ChevronDown, Clapperboard, Import, Image as ImageIcon, Keyboard, Music2, Pencil, Plus, RotateCcw, Search, Trash2, Video, X } from "lucide-react";
 import { Toaster } from "sonner";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
+import { parseStoryboardSheet } from "@/domain/node/storyboard-sheet";
 import { EditorCore } from "@/lib/opencut/core";
 import { EditorProvider } from "@/lib/opencut/components/providers/editor-provider";
 import { AssetsPanel } from "@/lib/opencut/components/editor/panels/assets";
@@ -139,8 +140,14 @@ function EditorWorkspace({
     const [layoutResetKey, setLayoutResetKey] = useState(0);
     const { message, modal } = App.useApp();
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const fromCanvasId = searchParams.get("from") || "";
+    const storyboardId = searchParams.get("storyboard");
+    const closeStoryboard = () => {
+        const next = new URLSearchParams(searchParams);
+        next.delete("storyboard");
+        setSearchParams(next, { replace: true });
+    };
     const editor = useEditor();
     const activeProject = useEditor((state) => state.project.getActive());
     const libraryAssets = useAssetStore((state) => state.assets);
@@ -215,6 +222,17 @@ function EditorWorkspace({
         ];
     }, [canvasProjects, fromCanvasId, libraryAssets, t]);
 
+    const storyboard = canvasProjects.find((project) => project.id === fromCanvasId)
+        ?.nodes.find((node) => node.id === storyboardId);
+    const storyboardRows = storyboard ? parseStoryboardSheet(storyboard.metadata?.content).shots.map((shot) => {
+        const archived = shot.videoNodeId && libraryAssets.find((asset) =>
+            asset.kind === "video" && asset.metadata?.canvasProjectId === fromCanvasId && asset.metadata?.canvasNodeId === shot.videoNodeId);
+        const id = archived ? archived.id : `canvas-node:${fromCanvasId}:${shot.videoNodeId}`;
+        return { id: shot.id, asset: orderedAssets.find((asset) => asset.id === id && asset.kind === "video") };
+    }) : [];
+    const storyboardAssets = [...new Map(storyboardRows.flatMap(({ asset }) =>
+        asset && !importedSourceIds.has(asset.id) ? [[asset.id, asset] as const] : [])).values()];
+
     const fromCanvasCount = useMemo(() => orderedAssets.filter((item) => item.fromCanvas).length, [orderedAssets]);
     const fromCanvasTitle = searchParams.get("title") || "";
     const visibleLibraryAssets = useMemo(() => {
@@ -278,15 +296,15 @@ function EditorWorkspace({
         });
     };
 
-    const importSelected = async () => {
-        if (!activeProject || importInFlight.current || !chosenAssets.length) return;
+    const importSelected = async (assets = chosenAssets, toTimeline = addToTimeline, fromStoryboard = false) => {
+        if (!activeProject || importInFlight.current || !assets.length) return;
         importInFlight.current = true;
-        setImportProgress({ done: 0, total: chosenAssets.length });
+        setImportProgress({ done: 0, total: assets.length });
         let imported = 0;
         let completed = false;
-        let timelineCursor = addToTimeline ? editor.timeline.getTotalDuration() : ZERO_MEDIA_TIME;
+        let timelineCursor = toTimeline ? editor.timeline.getTotalDuration() : ZERO_MEDIA_TIME;
         try {
-            for (const asset of chosenAssets) {
+            for (const asset of assets) {
                 const blob = asset.storageKey ? await (asset.kind === "image" ? getImageBlob(asset.storageKey) : getMediaBlob(asset.storageKey)) : await readLibraryBlob(asset.url);
                 if (!blob) throw new Error(t("editingStudio.assetMissing", { name: asset.title }));
                 const mimeType = blob.type || asset.mimeType || (asset.kind === "image" ? "image/png" : asset.kind === "audio" ? "audio/mpeg" : "video/mp4");
@@ -296,7 +314,7 @@ function EditorWorkspace({
                 if (!processed) throw new Error(t("editingStudio.assetImportFailed", { name: asset.title }));
                 const saved = await editor.media.addMediaAsset({ projectId: activeProject.metadata.id, asset: { ...processed, sourceAssetId: asset.id } });
                 if (!saved) throw new Error(t("editingStudio.assetImportFailed", { name: asset.title }));
-                if (addToTimeline) {
+                if (toTimeline) {
                     const duration = saved.duration != null ? mediaTimeFromSeconds({ seconds: saved.duration }) : DEFAULT_NEW_ELEMENT_DURATION;
                     const element = buildElementFromMedia({
                         mediaId: saved.id,
@@ -309,7 +327,7 @@ function EditorWorkspace({
                     timelineCursor = addMediaTime({ a: timelineCursor, b: duration });
                 }
                 imported += 1;
-                setImportProgress({ done: imported, total: chosenAssets.length });
+                setImportProgress({ done: imported, total: assets.length });
                 setSelectedIds((ids) => ids.filter((id) => id !== asset.id));
             }
             completed = true;
@@ -318,7 +336,10 @@ function EditorWorkspace({
         } finally {
             importInFlight.current = false;
             setImportProgress(null);
-            if (completed) closeLibrary();
+            if (completed) {
+                if (fromStoryboard) closeStoryboard();
+                else closeLibrary();
+            }
             if (imported) message.success(t("editingStudio.importSuccess", { count: imported }));
         }
     };
@@ -393,6 +414,28 @@ function EditorWorkspace({
             <div className="min-h-0 flex-1">
                 <EditorLayout key={`${layoutResetKey}:${i18n.language}`} />
             </div>
+            <Modal title={t("editingStudio.storyboardImport")} open={Boolean(storyboardId)}
+                onCancel={closeStoryboard} onOk={() => void importSelected(storyboardAssets, true, true)}
+                okText={t("editingStudio.storyboardAppend", { count: storyboardAssets.length })}
+                confirmLoading={importing} okButtonProps={{ disabled: !activeProject || !storyboardAssets.length }}
+                cancelButtonProps={{ disabled: importing }} closable={!importing} keyboard={!importing} mask={{ closable: !importing }}>
+                <label className="mb-3 block space-y-1">
+                    <span className="block text-sm text-muted-foreground">{t("editingStudio.storyboardTarget")}</span>
+                    <Select className="w-full" disabled={importing} value={activeProject?.metadata.id}
+                        options={projectList.map(({ id, name }) => ({ value: id, label: name }))}
+                        onChange={(id) => void onSwitchProject(id).catch(() => message.error(t("editingStudio.projectSwitchFailed")))} />
+                </label>
+                {importProgress && <p role="status">{t("editingStudio.importProgress", importProgress)}</p>}
+                {!storyboardRows.length && <p>{t("editingStudio.storyboardMissing")}</p>}
+                <ol className="max-h-[45vh] list-decimal space-y-2 overflow-y-auto pl-5">
+                    {storyboardRows.map(({ id, asset }) => (
+                        <li key={id} className="break-words">
+                            {asset?.title || t("editingStudio.storyboardMissing")}
+                            {asset && importedSourceIds.has(asset.id) ? ` · ${t("editingStudio.imported")}` : ""}
+                        </li>
+                    ))}
+                </ol>
+            </Modal>
             <Modal title={t("editingStudio.libraryTitle")} width={660} open={libraryOpen} afterOpenChange={afterLibraryOpenChange} onCancel={closeLibrary} onOk={() => void importSelected()} okText={`${t("editingStudio.importSelected")} (${chosenAssets.length})`} cancelText={t("common.cancel")} confirmLoading={importing} okButtonProps={{ disabled: !chosenAssets.length }} cancelButtonProps={{ disabled: importing }} closable={!importing} keyboard={!importing} mask={{ closable: !importing }}>
                 <p className="mb-3 text-sm text-muted-foreground">{t("editingStudio.libraryHint")}</p>
                 {importProgress && <p role="status" className="mb-3 rounded-md bg-[var(--surface-sunken)] px-3 py-2 text-sm">{t("editingStudio.importProgress", importProgress)}</p>}

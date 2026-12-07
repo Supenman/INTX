@@ -77,7 +77,7 @@ export async function noteVideoPoll(state: VideoPollState, task: LoggedTask, log
 export function videoHandleFromTask(task: Task): VideoTaskHandle | null {
   if (task.kind !== 'video' || !task.upstreamRef) return null;
   const provider = task.params.providerId;
-  return provider === 'openai' || provider === 'gemini' || provider === 'plugin' || provider === 'runninghub'
+  return provider === 'openai' || provider === 'gemini' || provider === 'plugin' || provider === 'runninghub' || provider === 'comfyui' || provider === 'protocol'
     ? { id: task.upstreamRef, provider, model: task.params.model } : null;
 }
 export async function resumableVideoTasks(log: TaskLog = browserTaskLog) {

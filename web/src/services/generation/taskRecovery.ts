@@ -34,7 +34,7 @@ export function recoveryAction(task: Task, modelscopeChannel: RecoveryChannelVie
   if (!task.upstreamRef) return 'manual';
   if (task.kind === 'video') {
     const provider = task.params.providerId;
-    return provider === 'openai' || provider === 'gemini' || provider === 'plugin' || provider === 'runninghub' ? 'video' : 'manual';
+    return provider === 'openai' || provider === 'gemini' || provider === 'plugin' || provider === 'runninghub' || provider === 'comfyui' || provider === 'protocol' ? 'video' : 'manual';
   }
   if (task.kind === 'image' && task.params.extras?.endpoint === 'modelscope' && modelscopeChannel) return 'modelscope';
   return 'manual';

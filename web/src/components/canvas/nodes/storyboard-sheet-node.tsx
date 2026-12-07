@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { nanoid } from "nanoid";
 import { App, Button, Dropdown, InputNumber, Modal, Popover, Select, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
@@ -57,6 +57,7 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
     const { t } = useTranslation();
     const { message } = App.useApp();
     const navigate = useNavigate();
+    const { id: projectId } = useParams();
     const config = useConfigStore((state) => state.config);
     const assets = useAssetStore((state) => state.assets);
     const [fullscreen, setFullscreen] = useState(false);
@@ -145,7 +146,8 @@ export function StoryboardSheetNode({ ctx }: { ctx: CanvasNodeContext }) {
 
     const dispatchAction = (detail: StoryboardSheetActionDetail) => {
         if (detail.kind === "open-editing-studio") {
-            navigate("/editing-studio");
+            const params = new URLSearchParams({ from: projectId || "", storyboard: detail.sourceNodeId });
+            navigate(`/editing-studio?${params}`);
             return;
         }
         const ops: CanvasAgentOp[] = [];
