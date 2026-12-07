@@ -896,7 +896,7 @@ export default {
         description: "渠道聚合、模型选择、同步与本地存储",
         modalDescription: "渠道聚合、默认模型、同步与本地存储",
         tabs: {
-            channels: "渠道",
+            channels: "云端服务",
             tasks: "待核实任务",
             localProxy: "本地代理",
             preferences: "偏好设置",
@@ -1100,7 +1100,7 @@ export default {
         saved: "配置已保存",
         savedContinue: "配置已保存，请继续刚才的请求",
         channels: {
-            sectionTitle: "本地模型渠道",
+            sectionTitle: "云端模型服务",
             description: "每个渠道选择一个协议并拉取模型，为每个模型指定能力（生图/视频/文本/音频），并可自定义调用脚本。",
             add: "新增渠道",
             addService: "添加模型服务",

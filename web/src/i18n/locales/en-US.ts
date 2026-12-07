@@ -897,7 +897,7 @@ export default {
         description: "Providers, model selection, sync, and local storage",
         modalDescription: "Providers, default models, sync, and local storage",
         tabs: {
-            channels: "Providers",
+            channels: "Cloud services",
             tasks: "Pending tasks",
             localProxy: "Local proxy",
             preferences: "Preferences",
@@ -1102,7 +1102,7 @@ export default {
         saved: "Settings saved",
         savedContinue: "Settings saved. Continue with your previous request.",
         channels: {
-            sectionTitle: "Local Model Providers",
+            sectionTitle: "Cloud model services",
             description: "Choose a protocol for each provider, fetch its models, assign capabilities, and optionally customize request scripts.",
             add: "Add provider",
             addService: "Add model service",

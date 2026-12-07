@@ -7,7 +7,7 @@ import type { ConfigTabKey } from "@/stores/use-config-store";
  * - 存储设置：承载本地文件夹备份/恢复、工程包导入导出与存储空间清理。
  */
 const configSections = [
-    { slug: "config-channels", tabs: ["channels", "preferences"], icon: Settings2 },
+    { slug: "config-channels", tabs: ["channels", "comfyui", "tela", "preferences"], icon: Settings2 },
     { slug: "config-storage", tabs: ["local-storage"], icon: HardDrive },
 ] as const satisfies ReadonlyArray<{ slug: string; tabs: readonly ConfigTabKey[]; icon: typeof Settings2 }>;
 

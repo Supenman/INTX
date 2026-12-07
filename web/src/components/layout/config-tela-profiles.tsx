@@ -58,9 +58,11 @@ export function ConfigTelaProfiles() {
     }
 
     return (
-        <div className="min-w-0 space-y-3 border-t border-border pt-3">
-            <h3 className="text-sm font-medium">Tela 生成预设</h3>
-            <p className="text-sm text-muted-foreground">每行填写一项 Tela 原生参数，例如 sampler、steps、knots、lora、seed、device 或 vram-budget。模型目录由上方设置，尺寸、时长和素材由画布提供。</p>
+        <section className="min-w-0 space-y-3 rounded-xl border border-border/70 bg-[var(--surface-card)] p-4 sm:p-5" aria-labelledby="tela-preset-title">
+            <div>
+                <h2 id="tela-preset-title" className="text-base font-semibold">生成预设</h2>
+                <p className="mt-1 text-sm text-muted-foreground">保存采样器、步数、LoRA 等设置，在画布的模型菜单中复用。参数按 Tela 原生格式每行填写一项。</p>
+            </div>
             <div className="grid min-w-0 gap-2 sm:grid-cols-2">
                 <Select aria-label="编辑 Tela 预设" disabled={busy} value={draft.id} options={[
                     { value: "", label: "新建预设" },
@@ -98,6 +100,6 @@ export function ConfigTelaProfiles() {
                     <pre className="whitespace-pre-wrap break-all">{report.arguments.join("\n")}</pre>
                 </details>}
             </div>}
-        </div>
+        </section>
     );
 }

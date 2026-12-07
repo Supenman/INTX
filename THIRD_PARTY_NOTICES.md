@@ -83,4 +83,9 @@
 ## Sfumato AI Tela v0.4.35
 
 - Windows 安装资源使用 [Sfumato 发布的 Tela v0.4.35](https://github.com/sfumato-ai/tela/releases/tag/v0.4.35)。打包脚本校验上游归档的 SHA-256，并保存原始版权和 [Sfumato Source-Available Community License v1.0](https://github.com/sfumato-ai/tela/blob/v0.4.35/LICENSE)。
-- 运行时通过 INTX 的本地桌面命令调用。H3 权重和 FFmpeg 使用用户本机的文件，各自适用上游许可。
+- 运行时通过 INTX 的本地桌面命令调用。H3 权重由用户提供，适用模型上游许可。
+
+## FFmpeg 8.1.2 与 x264（Tela 媒体工具）
+
+- Windows 安装包的 `tela-runtime/ffmpeg/bin` 包含独立的 `ffmpeg.exe` 和 `ffprobe.exe`。其中 FFmpeg 启用 x264 以支持 Tela 的 H.264 导出，构建版适用 GNU GPL v2 或更高版本。INTX 和 Tela 通过进程启动这些工具。
+- 安装目录 `tela-runtime/ffmpeg` 附带许可文件，`source` 中附带用于构建的完整源码归档和脚本。[FFmpeg 源码](https://github.com/FFmpeg/FFmpeg/tree/n8.1.2) · [x264 上游](https://code.videolan.org/videolan/x264)

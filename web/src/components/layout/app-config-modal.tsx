@@ -5,6 +5,7 @@ import {
     AudioLines,
     Bot,
     Bug,
+    Cable,
     CheckCircle2,
     Copy,
     Cpu,
@@ -22,6 +23,7 @@ import {
     Plus,
     RefreshCw,
     ScanEye,
+    Settings2,
     Sparkles,
     Trash2,
     Upload,
@@ -36,6 +38,9 @@ import { useLocation } from "react-router-dom";
 import { ModelPicker } from "@/components/model-picker";
 import { videoResolutionOptions } from "@/components/video-settings-panel";
 import { ChannelEditorDrawer } from "@/components/layout/channel-editor-drawer";
+import { ConfigComfyUI } from "@/components/layout/config-comfyui";
+import { ConfigTela } from "@/components/layout/config-tela";
+import { runtime } from "@/lib/runtime/capabilities";
 import { ConfigLocalStorage } from "@/components/layout/config-local-storage";
 import { diagnoseCapabilityCoverage, diagnoseChannel } from "@/lib/config/channel-diagnostics";
 import { fetchChannelModels } from "@/services/api/image";
@@ -112,6 +117,7 @@ export function AppConfigPanel({
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
     const config = useConfigStore((state) => state.config);
+    const cloudChannels = config.channels.filter(({ id }) => id !== LOCAL_COMFY_CHANNEL_ID && id !== LOCAL_TELA_CHANNEL_ID);
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const shouldPromptContinue = useConfigStore((state) => state.shouldPromptContinue);
     const setConfigDialogOpen = useConfigStore((state) => state.setConfigDialogOpen);
@@ -201,8 +207,8 @@ export function AppConfigPanel({
     };
 
     const pullAllChannelModels = async () => {
-        const targets = config.channels.filter(
-            (channel) => channel.id !== LOCAL_COMFY_CHANNEL_ID && channel.id !== LOCAL_TELA_CHANNEL_ID && channel.apiFormat !== "runninghub" && channel.baseUrl.trim() && channel.apiKey.trim(),
+        const targets = cloudChannels.filter(
+            (channel) => channel.apiFormat !== "runninghub" && channel.baseUrl.trim() && channel.apiKey.trim(),
         );
         if (!targets.length) {
             message.info(t("config.channels.pullAllNoneReady"));
@@ -242,7 +248,7 @@ export function AppConfigPanel({
         }
     };
 
-    const capabilityCoverage = diagnoseCapabilityCoverage(config);
+    const capabilityCoverage = diagnoseCapabilityCoverage({ ...config, channels: cloudChannels });
 
     return (
         <>
@@ -262,12 +268,15 @@ export function AppConfigPanel({
                     {
                         key: "channels",
                         label: t("config.tabs.channels"),
+                        icon: <Globe className="size-4" />,
                         children: (
-                            <div className="space-y-8 pt-1">
-                                {/* Section 1: Local Model Channels */}
-                                <section>
+                            <div className="space-y-6 pt-1">
+                                <section className="rounded-xl border border-border/70 bg-[var(--surface-card)] p-4 sm:p-5">
                                     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                                        <h2 className="text-base font-semibold tracking-tight text-foreground">{t("config.channels.sectionTitle")}</h2>
+                                        <div>
+                                            <h2 className="text-base font-semibold text-foreground">{t("config.channels.sectionTitle")}</h2>
+                                            <p className="mt-1 text-sm text-muted-foreground">{t("config.channels.description")}</p>
+                                        </div>
                                         <div className="flex flex-wrap items-center gap-2">
                                             <Button icon={<Bug className="size-3.5" />} onClick={() => setDiagnosticsOpen(true)}>
                                                 {t("config.channels.diagnosticsButton")}
@@ -303,8 +312,7 @@ export function AppConfigPanel({
                                     </div>
 
                                     <div className="divide-y divide-border/40">
-                                        {config.channels.filter((channel) => channel.id !== LOCAL_COMFY_CHANNEL_ID && channel.id !== LOCAL_TELA_CHANNEL_ID).map((channel) => {
-                                            const isBuiltInComfy = channel.id === LOCAL_COMFY_CHANNEL_ID;
+                                        {cloudChannels.map((channel) => {
                                             const diag = diagnoseChannel(channel);
                                             const capSummary = (["image", "video", "text", "audio"] as const)
                                                 .filter((cap) => diag.counts[cap] > 0)
@@ -327,13 +335,13 @@ export function AppConfigPanel({
                                                             <div className="flex flex-wrap items-center gap-2">
                                                                 <span className="truncate text-sm font-semibold text-foreground">{channel.name || t("config.channels.unnamed")}</span>
                                                                 <span className="rounded bg-[var(--surface-sunken)] px-1.5 py-0.5 text-[length:var(--fs-label)] text-muted-foreground">
-                                                                    {isBuiltInComfy ? t("config.comfyui.managedBadge") : channel.protocolId || apiFormatLabel(channel.apiFormat)}
+                                                                    {channel.protocolId || apiFormatLabel(channel.apiFormat)}
                                                                 </span>
                                                             </div>
                                                             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                                                                 <span>{t("config.channels.savedModelCount", { count: channel.models.length })}</span>
                                                                 {capSummary.length ? <span>· {capSummary.join(" / ")}</span> : null}
-                                                                {!isBuiltInComfy ? <span className="max-w-[260px] truncate">· {channel.baseUrl || t("config.channels.missingUrl")}</span> : null}
+                                                                <span className="max-w-[260px] truncate">· {channel.baseUrl || t("config.channels.missingUrl")}</span>
                                                                 <span className={`inline-flex items-center gap-1 font-medium ${statusColor}`}>
                                                                     <span>•</span>
                                                                     <span>{t(`config.channels.status.${diag.status}`)}</span>
@@ -342,45 +350,60 @@ export function AppConfigPanel({
                                                         </div>
                                                     </div>
 
-                                                    {isBuiltInComfy ? (
-                                                        <span className="text-xs text-muted-foreground">{t("config.comfyui.managedByPanel")}</span>
-                                                    ) : (
-                                                        <div className="flex shrink-0 items-center gap-1.5">
-                                                            {channel.apiFormat === "runninghub" ? null : (
-                                                                <Button
-                                                                    size="small"
-                                                                    icon={<RefreshCw className="size-3.5" />}
-                                                                    loading={fetchingChannelId === channel.id}
-                                                                    disabled={!channel.baseUrl.trim() || !channel.apiKey.trim()}
-                                                                    onClick={() => void pullChannelModels(channel)}
-                                                                >
-                                                                    {t("config.channels.pullModels")}
-                                                                </Button>
-                                                            )}
-                                                            <Button size="small" icon={<Pencil className="size-3.5" />} onClick={() => openEditChannel(channel, 1)}>
-                                                                {t("common.edit")}
-                                                            </Button>
+                                                    <div className="flex shrink-0 items-center gap-1.5">
+                                                        {channel.apiFormat === "runninghub" ? null : (
                                                             <Button
                                                                 size="small"
-                                                                type="text"
-                                                                icon={<Copy className="size-3.5" />}
-                                                                aria-label={t("config.channels.duplicate")}
-                                                                title={t("config.channels.duplicate")}
-                                                                onClick={() => duplicateChannel(channel)}
-                                                            />
-                                                            <Popconfirm title={t("config.channels.deleteConfirm")} okText={t("common.delete")} cancelText={t("common.cancel")} onConfirm={() => deleteChannel(channel.id)}>
-                                                                <Button size="small" type="text" danger icon={<Trash2 className="size-3.5" />} aria-label={t("common.delete")} />
-                                                            </Popconfirm>
-                                                        </div>
-                                                    )}
+                                                                icon={<RefreshCw className="size-3.5" />}
+                                                                loading={fetchingChannelId === channel.id}
+                                                                disabled={!channel.baseUrl.trim() || !channel.apiKey.trim()}
+                                                                onClick={() => void pullChannelModels(channel)}
+                                                            >
+                                                                {t("config.channels.pullModels")}
+                                                            </Button>
+                                                        )}
+                                                        <Button size="small" icon={<Pencil className="size-3.5" />} onClick={() => openEditChannel(channel, 1)}>
+                                                            {t("common.edit")}
+                                                        </Button>
+                                                        <Button
+                                                            size="small"
+                                                            type="text"
+                                                            icon={<Copy className="size-3.5" />}
+                                                            aria-label={t("config.channels.duplicate")}
+                                                            title={t("config.channels.duplicate")}
+                                                            onClick={() => duplicateChannel(channel)}
+                                                        />
+                                                        <Popconfirm title={t("config.channels.deleteConfirm")} okText={t("common.delete")} cancelText={t("common.cancel")} onConfirm={() => deleteChannel(channel.id)}>
+                                                            <Button size="small" type="text" danger icon={<Trash2 className="size-3.5" />} aria-label={t("common.delete")} />
+                                                        </Popconfirm>
+                                                    </div>
                                                 </div>
                                             );
                                         })}
                                     </div>
                                 </section>
-
-                                {/* Section 2: Default Models directly on main page */}
-                                <section>
+                            </div>
+                        ),
+                    },
+                    {
+                        key: "comfyui",
+                        label: "ComfyUI",
+                        icon: <Cable className="size-4" />,
+                        children: <ConfigComfyUI />,
+                    },
+                    {
+                        key: "tela",
+                        label: "Tela",
+                        icon: <Film className="size-4" />,
+                        children: <ConfigTela />,
+                    },
+                    {
+                        key: "preferences",
+                        label: t("config.tabs.preferences"),
+                        icon: <Settings2 className="size-4" />,
+                        children: (
+                            <Form layout="vertical" requiredMark={false} className="space-y-4">
+                                <section className="rounded-xl border border-border/70 bg-[var(--surface-card)] p-4 sm:p-5">
                                     <h2 className="mb-3 text-base font-semibold tracking-tight text-foreground">{t("config.preferences.defaultModels")}</h2>
                                     <div className="divide-y divide-border/35">
                                         {modelGroups.map((group) => (
@@ -403,14 +426,6 @@ export function AppConfigPanel({
                                         ))}
                                     </div>
                                 </section>
-                            </div>
-                        ),
-                    },
-                    {
-                        key: "preferences",
-                        label: t("config.tabs.preferences"),
-                        children: (
-                            <Form layout="vertical" requiredMark={false} className="space-y-4">
                                 <section className="rounded-xl border border-border/70 bg-[var(--surface-card)] p-4">
                                     <div className="mb-3 text-sm font-semibold">{t("config.preferences.generation")}</div>
                                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -487,7 +502,8 @@ export function AppConfigPanel({
                         label: t("config.tabs.localStorage"),
                         children: <ConfigLocalStorage active={activeTab === "local-storage"} />,
                     },
-                ].filter((item) => !visibleTabs || visibleTabs.some((key) => key === item.key))}
+                ].filter(({ key }) => (runtime === "desktop" || (key !== "comfyui" && key !== "tela"))
+                    && (!visibleTabs || visibleTabs.some((tab) => tab === key)))}
             />
             {showDoneButton ? (
                 <div className="mt-4 flex justify-end">
@@ -533,7 +549,7 @@ export function AppConfigPanel({
                         ))}
                     </div>
                     <div className="space-y-1.5">
-                        {config.channels.map((channel) => {
+                        {cloudChannels.map((channel) => {
                             const diag = diagnoseChannel(channel);
                             return (
                                 <div key={channel.id} className="flex items-center justify-between gap-3 rounded-lg bg-[var(--surface-sunken)] px-3 py-2 text-xs">
@@ -541,18 +557,16 @@ export function AppConfigPanel({
                                         <span className="font-medium text-foreground">{channel.name || t("config.channels.unnamed")}</span>
                                         <span className="ml-2 text-muted-foreground">{t(`config.channels.status.${diag.status}`)}</span>
                                     </div>
-                                    {channel.id === LOCAL_COMFY_CHANNEL_ID ? null : (
-                                        <Button
-                                            size="small"
-                                            type="link"
-                                            onClick={() => {
-                                                setDiagnosticsOpen(false);
-                                                openEditChannel(channel, 1);
-                                            }}
-                                        >
-                                            {t("common.edit")}
-                                        </Button>
-                                    )}
+                                    <Button
+                                        size="small"
+                                        type="link"
+                                        onClick={() => {
+                                            setDiagnosticsOpen(false);
+                                            openEditChannel(channel, 1);
+                                        }}
+                                    >
+                                        {t("common.edit")}
+                                    </Button>
                                 </div>
                             );
                         })}

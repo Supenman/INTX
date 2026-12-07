@@ -30,6 +30,7 @@ export type TelaCheck = {
     gpu: string | null;
     problems: string[];
     arguments?: string[];
+    media?: { source: "bundled" | "custom" | "system"; directory: string | null } | null;
     files: { role: TelaFileRole | "videoVaeEncoder"; path: string; problem: string | null }[];
 };
 

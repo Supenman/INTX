@@ -24,7 +24,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build-tela-ffmpeg:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Windows cross compiler
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64-posix nasm pkg-config
+
+      - name: Build FFmpeg and ffprobe with libx264
+        run: bash web/scripts/build-tela-ffmpeg.sh web/src-tauri/resources/tela-runtime-ffmpeg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tela-ffmpeg-windows
+          path: web/src-tauri/resources/tela-runtime-ffmpeg
+          if-no-files-found: error
+
   release-windows:
+    needs: build-tela-ffmpeg
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -80,8 +98,27 @@ jobs:
             exit 1
           }
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: tela-ffmpeg-windows
+          path: web/src-tauri/resources/tela-runtime-ffmpeg
+
+      - name: Verify Tela media tools on Windows
+        shell: pwsh
+        run: |
+          $tools = "web/src-tauri/resources/tela-runtime-ffmpeg/bin"
+          $clip = Join-Path $env:RUNNER_TEMP "intx-tela-ffmpeg-smoke.mp4"
+          & "$tools/ffmpeg.exe" -v error -y -f lavfi -i color=size=32x32:rate=24 -f lavfi -i sine=frequency=440:sample_rate=32000 -t 0.2 -c:v libx264 -c:a aac $clip
+          if ($LASTEXITCODE -ne 0) { throw "Bundled FFmpeg could not encode H.264 and AAC" }
+          $probe = & "$tools/ffprobe.exe" -v error -show_streams -of json $clip
+          if ($LASTEXITCODE -ne 0) { throw "Bundled ffprobe could not read the MP4" }
+          $codecs = ($probe | ConvertFrom-Json).streams.codec_name
+          if ($codecs -notcontains "h264" -or $codecs -notcontains "aac") { throw "Expected both H.264 and AAC streams" }
+
       - name: Build Windows NSIS installer
         working-directory: web
+        env:
+          INTX_REQUIRE_TELA_FFMPEG: "1"
         run: pnpm tauri:build
 
       - name: Generate update.json with SHA-256

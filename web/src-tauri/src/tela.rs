@@ -74,6 +74,7 @@ pub struct TelaCheck {
     problems: Vec<String>,
     files: Vec<TelaFile>,
     arguments: Vec<String>,
+    media: Option<MediaSource>,
 }
 
 fn message(error: impl std::fmt::Display) -> String {
@@ -280,26 +281,75 @@ fn model_files(
     (files, quantization)
 }
 
-fn media_path(options: &TelaOptions) -> Result<Option<std::ffi::OsString>, String> {
-    let Some(directory) = options.ffmpeg_dir.as_ref() else {
-        return Ok(None);
-    };
-    if !directory.is_absolute() || !directory.is_dir() {
-        return Err("FFmpeg 工具目录不存在".into());
+#[derive(Serialize)]
+struct MediaSource {
+    source: &'static str,
+    directory: Option<PathBuf>,
+}
+
+struct MediaTools {
+    location: MediaSource,
+    path: Option<std::ffi::OsString>,
+}
+
+impl MediaTools {
+    fn apply(&self, command: &mut Command) {
+        if let Some(path) = &self.path {
+            command.env("PATH", path);
+        }
     }
-    let missing: Vec<_> = ["ffmpeg.exe", "ffprobe.exe"]
+
+    fn ffprobe(&self) -> PathBuf {
+        self.location.directory.as_ref().map_or_else(
+            || PathBuf::from("ffprobe"),
+            |directory| directory.join("ffprobe.exe"),
+        )
+    }
+}
+
+fn missing_media_tools(directory: &Path) -> Vec<&'static str> {
+    ["ffmpeg.exe", "ffprobe.exe"]
         .into_iter()
         .filter(|tool| !directory.join(tool).is_file())
-        .collect();
-    if !missing.is_empty() {
-        return Err(format!("所选 FFmpeg 工具目录缺少 {}", missing.join("、")));
-    }
-    let inherited = std::env::var_os("PATH").unwrap_or_default();
-    std::env::join_paths(
-        std::iter::once(directory.clone()).chain(std::env::split_paths(&inherited)),
-    )
-    .map(Some)
-    .map_err(message)
+        .collect()
+}
+
+fn media_tools(binary: Option<&Path>, options: &TelaOptions) -> Result<MediaTools, String> {
+    let (source, directory) = if let Some(directory) = &options.ffmpeg_dir {
+        if !directory.is_absolute() || !directory.is_dir() {
+            return Err("自定义 FFmpeg 工具目录不存在".into());
+        }
+        let missing = missing_media_tools(directory);
+        if !missing.is_empty() {
+            return Err(format!("自定义 FFmpeg 工具目录缺少 {}", missing.join("、")));
+        }
+        ("custom", Some(directory.clone()))
+    } else {
+        let bundled = binary
+            .and_then(Path::parent)
+            .and_then(Path::parent)
+            .map(|root| root.join("ffmpeg").join("bin"))
+            .filter(|directory| missing_media_tools(directory).is_empty());
+        if bundled.is_some() {
+            ("bundled", bundled)
+        } else {
+            ("system", None)
+        }
+    };
+    let path = directory
+        .as_ref()
+        .map(|directory| {
+            let inherited = std::env::var_os("PATH").unwrap_or_default();
+            std::env::join_paths(
+                std::iter::once(directory.clone()).chain(std::env::split_paths(&inherited)),
+            )
+            .map_err(message)
+        })
+        .transpose()?;
+    Ok(MediaTools {
+        location: MediaSource { source, directory },
+        path,
+    })
 }
 
 fn preset_problems(models: &Path, options: &TelaOptions, preset: &Preset<'_>) -> Vec<String> {
@@ -369,8 +419,8 @@ pub async fn check_tela(
         if !models.is_absolute() || !models.is_dir() {
             problems.push("模型目录不存在，请重新选择".into());
         }
-        let media_path = media_path(&options);
-        if let Err(ref error) = media_path {
+        let media = media_tools(binary.as_deref().ok(), &options);
+        if let Err(ref error) = media {
             problems.push(error.clone());
         }
         let mut gpu = None;
@@ -378,8 +428,8 @@ pub async fn check_tela(
             Ok(binary) => {
                 let mut doctor = command(&binary);
                 doctor.arg("doctor");
-                if let Ok(Some(path)) = media_path {
-                    doctor.env("PATH", path);
+                if let Ok(tools) = &media {
+                    tools.apply(&mut doctor);
                 }
                 if let Some(device) = preset.get("device") {
                     doctor.arg(format!("--device={device}"));
@@ -404,11 +454,16 @@ pub async fn check_tela(
                         } else {
                             problems.push("Tela 未检测到可用的 NVIDIA CUDA 设备".into());
                         }
-                        for tool in ["ffmpeg", "ffprobe"] {
-                            if report["media"][tool].as_bool() != Some(true) {
-                                problems.push(format!(
-                                    "找不到 {tool}。请选择工具目录，或检查系统 PATH"
-                                ));
+                        if let Ok(tools) = &media {
+                            let source = match tools.location.source {
+                                "bundled" => "Tela 内置目录",
+                                "custom" => "自定义目录",
+                                _ => "系统 PATH",
+                            };
+                            for tool in ["ffmpeg", "ffprobe"] {
+                                if report["media"][tool].as_bool() != Some(true) {
+                                    problems.push(format!("{source}中的 {tool} 无法运行"));
+                                }
                             }
                         }
                     }
@@ -424,6 +479,7 @@ pub async fn check_tela(
             gpu,
             problems,
             files,
+            media: media.ok().map(|tools| tools.location),
             arguments: preset
                 .arguments()
                 .chain(preset.get("audio").map(|mode| format!("--audio={mode}")))
@@ -536,12 +592,10 @@ fn render(
     request: TelaRequest,
     files: Vec<TelaFile>,
     quantization: TelaQuantization,
-    media_path: Option<std::ffi::OsString>,
+    media: MediaTools,
 ) -> Result<(), String> {
     let mut renderer = command(binary);
-    if let Some(path) = media_path {
-        renderer.env("PATH", path);
-    }
+    media.apply(&mut renderer);
     let mut files = files.into_iter().map(|file| file.path);
     let [Some(checkpoint), Some(text_encoder), Some(video_vae), Some(video_encoder), Some(audio_vae)] = [
         files.next(),
@@ -614,7 +668,8 @@ fn render(
         "arguments": arguments,
         "bundledTelaVersion": BUNDLED_VERSION,
         "cacheDir": request.options.cache_dir,
-        "ffmpegDir": request.options.ffmpeg_dir,
+        "ffmpegDir": &media.location.directory,
+        "ffmpegSource": media.location.source,
     });
     fs::write(
         dir.join("settings.json"),
@@ -632,12 +687,7 @@ fn render(
             dir.join("render.log").display()
         ));
     }
-    let ffprobe = request
-        .options
-        .ffmpeg_dir
-        .map(|dir| dir.join("ffprobe.exe"))
-        .unwrap_or_else(|| PathBuf::from("ffprobe"));
-    let probe = command(&ffprobe)
+    let probe = command(&media.ffprobe())
         .args(["-v", "error", "-show_streams", "-of", "json"])
         .arg(&output)
         .output()
@@ -694,7 +744,7 @@ pub async fn submit_tela(app: tauri::AppHandle, request: TelaRequest) -> Result<
             file.problem.as_deref().unwrap_or_default()
         ));
     }
-    let media_path = media_path(&request.options)?;
+    let media = media_tools(Some(&binary), &request.options)?;
     validate_media(request.options.mode.unwrap_or_default(), &request.media)?;
     if request.width == 0
         || request.height == 0
@@ -712,7 +762,7 @@ pub async fn submit_tela(app: tauri::AppHandle, request: TelaRequest) -> Result<
     drop(active);
     drop(state);
     tauri::async_runtime::spawn_blocking(move || {
-        if let Err(error) = render(&binary, &dir, request, files, quantization, media_path) {
+        if let Err(error) = render(&binary, &dir, request, files, quantization, media) {
             let _ = fs::write(dir.join("error.txt"), error);
         }
         let _ = fs::remove_dir_all(dir.join("inputs"));
@@ -779,6 +829,47 @@ pub async fn read_tela_settings(app: tauri::AppHandle, id: String) -> Result<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_tools_prefer_custom_then_bundled_then_system() {
+        let dir = std::env::temp_dir().join(format!("intx-tela-media-{}", std::process::id()));
+        let binary = dir.join("bin").join("tela.exe");
+        let bundled = dir.join("ffmpeg").join("bin");
+        let custom = dir.join("custom");
+        fs::create_dir_all(&bundled).unwrap();
+        fs::create_dir_all(&custom).unwrap();
+
+        let system = media_tools(Some(&binary), &TelaOptions::default()).unwrap();
+        assert_eq!(system.location.source, "system");
+        assert_eq!(system.ffprobe(), PathBuf::from("ffprobe"));
+
+        for root in [&bundled, &custom] {
+            for tool in ["ffmpeg.exe", "ffprobe.exe"] {
+                fs::write(root.join(tool), []).unwrap();
+            }
+        }
+        let built_in = media_tools(Some(&binary), &TelaOptions::default()).unwrap();
+        assert_eq!(built_in.location.source, "bundled");
+        assert_eq!(built_in.ffprobe(), bundled.join("ffprobe.exe"));
+        assert_eq!(
+            std::env::split_paths(&built_in.path.unwrap()).next(),
+            Some(bundled)
+        );
+
+        let options = TelaOptions {
+            ffmpeg_dir: Some(custom.clone()),
+            ..Default::default()
+        };
+        let selected = media_tools(Some(&binary), &options).unwrap();
+        assert_eq!(selected.location.source, "custom");
+        assert_eq!(selected.ffprobe(), custom.join("ffprobe.exe"));
+        fs::remove_file(custom.join("ffprobe.exe")).unwrap();
+        assert!(media_tools(Some(&binary), &options)
+            .err()
+            .unwrap()
+            .contains("ffprobe.exe"));
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn renamed_checkpoint_keeps_its_quantization_and_truncated_files_are_reported() {

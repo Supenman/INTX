@@ -111,7 +111,6 @@ export function ConfigComfyUI() {
     );
     const [apiKeyInput, setApiKeyInput] = useState(() => config.comfyApiKey || "");
     const [showAdvancedAuth, setShowAdvancedAuth] = useState(() => Boolean((config.comfyApiKey || "").trim()));
-    const [expanded, setExpanded] = useState(() => savedModels.length > 0);
     const [probing, setProbing] = useState(false);
     const [freeingVram, setFreeingVram] = useState(false);
     const cleanupMode: ComfyAutoCleanupMode = config.comfyAutoCleanup ?? "cache";
@@ -191,12 +190,12 @@ export function ConfigComfyUI() {
         [apiKeyInput, baseUrlInput, message, savedModels, syncLocalComfyChannel, t, updateConfig],
     );
 
-    // 展开面板时自动静默测活一次，免去手动点「测试连接」
+    // 首次打开 ComfyUI 标签时静默测活一次。
     useEffect(() => {
-        if (!expanded || autoProbedRef.current) return;
+        if (autoProbedRef.current) return;
         autoProbedRef.current = true;
         void runProbe(true);
-    }, [expanded, runProbe]);
+    }, [runProbe]);
 
     const handleReadWorkflowFiles = useCallback(
         async (fileList: FileList | File[] | null | undefined) => {
@@ -242,7 +241,6 @@ export function ConfigComfyUI() {
         const nextModels = [...savedModels.filter((m) => m.name !== nextModel.name), nextModel];
         persistChannel(nextModels);
         setImportQueue((prev) => prev.slice(1));
-        setExpanded(true);
         message.success(t("config.comfyuiDirect.savedWorkflow", { name: nextModel.label || nextModel.name }));
     }, [message, pendingImport, persistChannel, savedModels, t]);
 
@@ -256,7 +254,6 @@ export function ConfigComfyUI() {
         persistChannel(Array.from(bySlug.values()));
         const count = importQueue.length;
         setImportQueue([]);
-        setExpanded(true);
         message.success(t("config.comfyuiDirect.batchImported", { count }));
     }, [importQueue, message, persistChannel, savedModels, t]);
 
@@ -310,26 +307,6 @@ export function ConfigComfyUI() {
         return { ok: false, text: t("config.comfyuiDirect.statusOptional") };
     }, [probeResult, savedModels.length, t]);
 
-    const canCollapse = savedModels.length === 0;
-    const isCollapsed = canCollapse && !expanded;
-
-    if (isCollapsed) {
-        return (
-            <button
-                type="button"
-                onClick={() => setExpanded(true)}
-                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/70 bg-[var(--surface-card)]/60 px-4 py-3 text-left transition hover:bg-[var(--surface-card-hover)]/70"
-            >
-                <div className="flex min-w-0 items-center gap-2.5">
-                    <PlugZap className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="text-sm font-medium text-foreground">{t("config.comfyuiDirect.title")}</span>
-                    <span className="truncate text-xs text-muted-foreground">{statusBadge.text}</span>
-                </div>
-                <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-            </button>
-        );
-    }
-
     return (
         <section className="rounded-xl border border-border/70 bg-[var(--surface-card)]/70 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -354,11 +331,6 @@ export function ConfigComfyUI() {
                         </p>
                     </div>
                 </div>
-                {canCollapse ? (
-                    <Button type="text" size="small" onClick={() => setExpanded(false)}>
-                        {t("config.comfyuiDirect.collapse")}
-                    </Button>
-                ) : null}
             </div>
 
             {/* 连接地址与一键测活（远程鉴权 Token 收在折叠高级项里） */}

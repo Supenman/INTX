@@ -14,10 +14,19 @@ const version = "v0.4.35";
 const archiveHash = "4337cbd6db091881c693ab9bf3b294c1d8e2157ab4acd85c10994616dbad0de2";
 const licenseHash = "930aca2185090bdfbd00641f6a44abd8ab9511a56affdc5a58b13c08a5d085a0";
 const target = fileURLToPath(new URL("../src-tauri/resources/tela-runtime", import.meta.url));
+const mediaArtifact = fileURLToPath(new URL("../src-tauri/resources/tela-runtime-ffmpeg", import.meta.url));
+const mediaFiles = ["bin/ffmpeg.exe", "bin/ffprobe.exe", "FFmpeg-LICENSE.txt", "x264-LICENSE.txt",
+    "source/ffmpeg-n8.1.2.tar.gz", "source/x264-0480cb0.tar.xz", "source/build-tela-ffmpeg.sh"];
+const mediaAvailable = await Promise.all(mediaFiles.map((file) => access(join(mediaArtifact, file)))).then(() => true, () => false);
+if (!mediaAvailable && process.env.INTX_REQUIRE_TELA_FFMPEG === "1") {
+    throw new Error("缺少随 Tela 打包的 FFmpeg、ffprobe 或对应源码");
+}
+
 const pinned = `${version} ${archiveHash}\n`;
 const current = await readFile(join(target, "release.txt"), "utf8").catch(() => "");
 if (current === pinned) {
     await Promise.all([readFile(join(target, "LICENSE")), access(join(target, "bin", "tela.exe"))]);
+    if (mediaAvailable) await cp(mediaArtifact, join(target, "ffmpeg"), { recursive: true });
     process.exit(0);
 }
 
@@ -50,6 +59,7 @@ try {
     for (const folder of ["bin", "assets", "presets"]) {
         await cp(join(extract, folder), join(stage, folder), { recursive: true });
     }
+    if (mediaAvailable) await cp(mediaArtifact, join(stage, "ffmpeg"), { recursive: true });
     await writeFile(join(stage, "LICENSE"), license);
     await writeFile(join(stage, "release.txt"), pinned);
     await rm(target, { recursive: true, force: true });

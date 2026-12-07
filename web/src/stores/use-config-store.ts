@@ -93,7 +93,7 @@ export type AiConfig = {
     autoFocusOnSelect: boolean;
 };
 
-export type ConfigTabKey = "channels" | "preferences" | "local-storage";
+export type ConfigTabKey = "channels" | "comfyui" | "tela" | "preferences" | "local-storage";
 
 export type ChannelCredentialsImportResult = {
     status: "created" | "updated" | "missing-base-url" | "invalid-base-url";

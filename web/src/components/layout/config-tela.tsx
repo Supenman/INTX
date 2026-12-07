@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Alert, Button, Select } from "antd";
+import { Alert, Button, Select, theme } from "antd";
+import { CheckCircle2, ChevronDown, CircleAlert, Film, FolderOpen, RefreshCw, SlidersHorizontal } from "lucide-react";
 
 import { checkTela, type TelaCheck, type TelaFileRole, type TelaOptions } from "@/services/api/tela";
 import { ConfigTelaProfiles } from "./config-tela-profiles";
@@ -16,6 +17,7 @@ const modelRoles: { key: TelaFileRole | "referenceCheckpoint"; label: string; hi
 type PathKey = TelaFileRole | "referenceCheckpoint" | "ffmpegDir" | "cacheDir";
 
 export function ConfigTela() {
+    const { token } = theme.useToken();
     const models = useConfigStore((state) => state.config.telaModelsDir);
     const options = useConfigStore((state) => state.config.telaOptions);
     const configure = useConfigStore((state) => state.configureTela);
@@ -60,94 +62,150 @@ export function ConfigTela() {
         return inspect(models, { ...options, [key]: path, ...(key === "checkpoint" ? { quantization: undefined } : {}) });
     };
 
+    const reports = [check, referenceCheck];
+    const problems = [...new Set(reports.flatMap((report) => report?.problems ?? []))];
+    const media = check?.media ?? referenceCheck?.media;
+    const mediaLabel = media?.source === "bundled" ? "Tela 内置"
+        : media?.source === "custom" || options?.ffmpegDir ? "自定义目录"
+        : media?.source === "system" ? "系统 PATH" : "优先使用内置工具";
+
     return (
-        <section className="mt-5 min-w-0 space-y-3 rounded-lg border border-border p-4">
-            <h2 className="text-sm font-medium">本地 Tela</h2>
-            <p className="text-sm text-muted-foreground">画布模型列表提供文生视频、单首帧、首尾帧和多参考。前三种共用 FL2VA 权重，多参考使用 Ref2VA 权重。文件改名或放在其他目录时，可以逐项选择。</p>
-            {models && <p className="break-all text-sm text-muted-foreground">{models}</p>}
-            <div className="flex flex-wrap gap-2">
-                <Button disabled={busy} onClick={() => void run(async () => {
-                    const directory = await open({ directory: true, defaultPath: models });
-                    if (directory) await inspect(directory, options ?? {});
-                })}>选择 ComfyUI 模型目录</Button>
-                {models && <Button loading={busy} onClick={() => void run(() => inspect(models, options ?? {}))}>检查环境</Button>}
-            </div>
-            {check && (
-                <Alert
-                    type={check.ready && referenceCheck?.ready ? "success" : "warning"}
-                    message={`FL2VA ${check.ready ? "已就绪" : "待配置"} · Ref2VA ${referenceCheck?.ready ? "已就绪" : "待配置"}`}
-                    description={<div className="space-y-1">
-                        {check.gpu && <p>显卡 {check.gpu}</p>}
-                        {[...new Set([...check.problems, ...(referenceCheck?.problems ?? [])])].map((problem) => <p key={problem} className="break-all">{problem}</p>)}
-                        {(!check.ready || !referenceCheck?.ready) && check.problems.length === 0 && !referenceCheck?.problems.length && <p>请处理下方标记的模型组件。</p>}
-                    </div>}
-                />
-            )}
-            {models && <div className="space-y-3">
-                {modelRoles.map(({ key, label, hint }) => {
-                    const file = key === "referenceCheckpoint"
-                        ? referenceCheck?.files.find((item) => item.role === "checkpoint")
-                        : check?.files.find((item) => item.role === key);
-                    const encoder = key === "videoVae" ? check?.files.find((item) => item.role === "videoVaeEncoder") : undefined;
-                    return (
-                        <div className="flex flex-wrap items-start justify-between gap-2 border-t border-border pt-3" key={key}>
-                            <div className="min-w-0 flex-1 space-y-1 text-sm">
-                                <p className="font-medium">{label}</p>
-                                <p className="text-muted-foreground">{hint}</p>
-                                {file && <p className="break-all text-muted-foreground">{file.problem ?? "已找到，生成时由 Tela 验证兼容性"} · {file.path}</p>}
-                                {encoder && (encoder.path !== file?.path || encoder.problem) && <p className="break-all text-muted-foreground">编码器 · {encoder.problem ?? "已找到"} · {encoder.path}</p>}
+        <div className="min-w-0 space-y-4 pt-1">
+            <section className="space-y-4 rounded-xl border border-border/70 bg-[var(--surface-card)] p-4 sm:p-5" aria-labelledby="tela-setup-title">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-3">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--surface-sunken)] text-foreground">
+                            <Film className="size-4" aria-hidden />
+                        </span>
+                        <div className="min-w-0">
+                            <h2 id="tela-setup-title" className="text-base font-semibold">本地视频生成</h2>
+                            <p className="mt-1 text-sm text-muted-foreground">复用 ComfyUI 的 H3 权重，在本机 NVIDIA 显卡上生成视频。</p>
+                        </div>
+                    </div>
+                    {models && <Button loading={busy} icon={<RefreshCw className="size-4" />} onClick={() => void run(() => inspect(models, options ?? {}))}>检查环境</Button>}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-[var(--surface-sunken)] px-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium">ComfyUI 模型目录</div>
+                        <p className="mt-1 break-all text-xs text-muted-foreground">{models ?? "选择现有的 models 文件夹"}</p>
+                    </div>
+                    <Button type={models ? "default" : "primary"} icon={<FolderOpen className="size-4" />} disabled={busy} onClick={() => void run(async () => {
+                        const directory = await open({ directory: true, defaultPath: models });
+                        if (directory) await inspect(directory, options ?? {});
+                    })}>{models ? "更换目录" : "选择模型目录"}</Button>
+                </div>
+
+                {models && (
+                    <div className="grid gap-2 md:grid-cols-3" aria-live="polite">
+                        <div className="min-w-0 rounded-lg border border-border/60 px-3 py-2.5">
+                            <div className="text-xs text-muted-foreground">NVIDIA 显卡</div>
+                            <div className="mt-1 break-words text-sm font-medium">{check?.gpu ?? referenceCheck?.gpu ?? (busy ? "检查中" : "未识别")}</div>
+                            <div className="mt-1 text-xs text-muted-foreground">媒体工具 · {mediaLabel}</div>
+                        </div>
+                        {[
+                            { label: "FL2VA", detail: "文生视频 / 单首帧 / 首尾帧", report: check },
+                            { label: "Ref2VA", detail: "图片、视频和音频参考", report: referenceCheck },
+                        ].map(({ label, detail, report }) => (
+                            <div key={label} className="min-w-0 rounded-lg border border-border/60 px-3 py-2.5">
+                                <div className="flex flex-wrap items-center justify-between gap-1">
+                                    <span className="text-sm font-medium">{label}</span>
+                                    {report && <span className="inline-flex items-center gap-1 text-xs" style={{ color: report.ready ? token.colorSuccessText : token.colorWarningText }}>
+                                        {report.ready ? <CheckCircle2 className="size-3.5" aria-hidden /> : <CircleAlert className="size-3.5" aria-hidden />}
+                                        {report.ready ? "已就绪" : "待配置"}
+                                    </span>}
+                                </div>
+                                <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+                            </div>
+                        ))}
+                    </div>
+                )}
+                {problems.length > 0 && <Alert type="warning" showIcon message="环境检查发现问题" description={
+                    <ul className="space-y-1">{problems.map((problem) => <li key={problem} className="break-all">{problem}</li>)}</ul>
+                } />}
+            </section>
+
+            {models && <>
+                <section className="rounded-xl border border-border/70 bg-[var(--surface-card)] p-4 sm:p-5" aria-labelledby="tela-weights-title">
+                    <h2 id="tela-weights-title" className="text-base font-semibold">模型权重</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">按目录自动查找。文件改名或存放在其他位置时，可手动选择。</p>
+                    <div className="mt-4 grid gap-3 md:grid-cols-2">
+                        {modelRoles.map(({ key, label, hint }) => {
+                            const file = key === "referenceCheckpoint"
+                                ? referenceCheck?.files.find((item) => item.role === "checkpoint")
+                                : check?.files.find((item) => item.role === key);
+                            const encoder = key === "videoVae" ? check?.files.find((item) => item.role === "videoVaeEncoder") : undefined;
+                            return (
+                                <div className="flex min-w-0 flex-col rounded-lg border border-border/60 bg-[var(--surface-sunken)] p-3" key={key}>
+                                    <div className="flex flex-wrap items-baseline justify-between gap-1">
+                                        <h3 className="text-sm font-medium">{label}</h3>
+                                        {file && <span className="text-xs text-muted-foreground" style={file.problem || encoder?.problem ? { color: token.colorWarningText } : undefined}>
+                                            {file.problem ?? encoder?.problem ?? "已找到"}
+                                        </span>}
+                                    </div>
+                                    <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+                                    {file && <p className="mt-2 break-all font-mono text-xs text-muted-foreground">{file.path}</p>}
+                                    {encoder && (encoder.path !== file?.path || encoder.problem) && <p className="mt-1 break-all font-mono text-xs text-muted-foreground">编码器 · {encoder.path}</p>}
+                                    <div className="mt-auto flex flex-wrap gap-2 pt-3">
+                                        <Button size="small" disabled={busy} aria-label={`选择${label}`} onClick={() => void run(async () => {
+                                            const path = await open({ defaultPath: options?.[key] ?? file?.path, filters: [{ name: "Safetensors", extensions: ["safetensors"] }] });
+                                            if (path) await setPath(key, path);
+                                        })}>选择文件</Button>
+                                        {options?.[key] && <Button size="small" type="text" disabled={busy} onClick={() => void run(() => setPath(key))}>恢复自动</Button>}
+                                        {key === "checkpoint" && options?.checkpoint && (
+                                            <Select size="small" aria-label="主模型量化" disabled={busy}
+                                                value={options.quantization ?? "auto"}
+                                                options={[
+                                                    { value: "auto", label: "自动识别量化" },
+                                                    { value: "int8", label: "INT8 ConvRot" },
+                                                    { value: "int4", label: "Sfumato INT4" },
+                                                ]}
+                                                onChange={(value: "auto" | "int8" | "int4") => void run(() => inspect(models, {
+                                                    ...options, quantization: value === "auto" ? undefined : value,
+                                                }))} />
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+                <ConfigTelaProfiles />
+                <details className="group rounded-xl border border-border/70 bg-[var(--surface-card)]">
+                    <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium sm:px-5 [&::-webkit-details-marker]:hidden">
+                        <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden />
+                        高级设置
+                        <ChevronDown className="ml-auto size-4 text-muted-foreground group-open:rotate-180" aria-hidden />
+                    </summary>
+                    <div className="divide-y divide-border/60 border-t border-border/60 px-4 sm:px-5">
+                        <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+                            <div className="min-w-0 flex-1">
+                                <p className="text-sm font-medium">FFmpeg 与 ffprobe · {mediaLabel}</p>
+                                <p className="mt-1 break-all text-xs text-muted-foreground">{options?.ffmpegDir ?? media?.directory ?? "Windows 安装包随 Tela 提供媒体工具。"}</p>
                             </div>
                             <div className="flex flex-wrap gap-2">
-                                {key === "checkpoint" && options?.checkpoint && (
-                                    <Select
-                                        aria-label="主模型量化"
-                                        disabled={busy}
-                                        value={options.quantization ?? "auto"}
-                                        options={[
-                                            { value: "auto", label: "自动识别量化" },
-                                            { value: "int8", label: "INT8 ConvRot" },
-                                            { value: "int4", label: "Sfumato INT4" },
-                                        ]}
-                                        onChange={(value: "auto" | "int8" | "int4") => void run(() => inspect(models, {
-                                            ...options, quantization: value === "auto" ? undefined : value,
-                                        }))}
-                                    />
-                                )}
-                                <Button disabled={busy} aria-label={`选择${label}`} onClick={() => void run(async () => {
-                                    const path = await open({ defaultPath: options?.[key] ?? file?.path, filters: [{ name: "Safetensors", extensions: ["safetensors"] }] });
-                                    if (path) await setPath(key, path);
-                                })}>选择文件</Button>
-                                {options?.[key] && <Button disabled={busy} onClick={() => void run(() => setPath(key))}>恢复自动查找</Button>}
+                                <Button size="small" disabled={busy} onClick={() => void run(async () => {
+                                    const path = await open({ directory: true, defaultPath: options?.ffmpegDir });
+                                    if (path) await setPath("ffmpegDir", path);
+                                })}>选择工具目录</Button>
+                                {options?.ffmpegDir && <Button size="small" type="text" disabled={busy} onClick={() => void run(() => setPath("ffmpegDir"))}>恢复默认工具</Button>}
                             </div>
                         </div>
-                    );
-                })}
-                <div className="flex flex-wrap items-start justify-between gap-2 border-t border-border pt-3">
-                    <div className="min-w-0 flex-1 space-y-1 text-sm">
-                        <p className="font-medium">FFmpeg 工具</p>
-                        <p className="break-all text-muted-foreground">{options?.ffmpegDir ?? "从系统 PATH 查找 ffmpeg.exe 和 ffprobe.exe。"}</p>
+                        <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+                            <div className="min-w-0 flex-1">
+                                <p className="text-sm font-medium">Tela 缓存目录</p>
+                                <p className="mt-1 break-all text-xs text-muted-foreground">{options?.cacheDir ?? "使用 Tela 默认缓存目录"}</p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <Button size="small" disabled={busy} onClick={() => void run(async () => {
+                                    const path = await open({ directory: true, defaultPath: options?.cacheDir });
+                                    if (path) await setPath("cacheDir", path);
+                                })}>选择缓存目录</Button>
+                                {options?.cacheDir && <Button size="small" type="text" disabled={busy} onClick={() => void run(() => setPath("cacheDir"))}>使用默认目录</Button>}
+                            </div>
+                        </div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                        <Button disabled={busy} onClick={() => void run(async () => {
-                            const path = await open({ directory: true, defaultPath: options?.ffmpegDir });
-                            if (path) await setPath("ffmpegDir", path);
-                        })}>选择 FFmpeg 工具目录</Button>
-                        {options?.ffmpegDir && <Button disabled={busy} onClick={() => void run(() => setPath("ffmpegDir"))}>使用系统 PATH</Button>}
-                    </div>
-                </div>
-                <div className="flex flex-wrap items-start justify-between gap-2 border-t border-border pt-3">
-                    <div className="min-w-0 flex-1 space-y-1 text-sm">
-                        <p className="font-medium">Tela 缓存目录</p>
-                        <p className="break-all text-muted-foreground">{options?.cacheDir ?? "使用 Tela 默认缓存目录。"}</p>
-                    </div>
-                    <Button disabled={busy} onClick={() => void run(async () => {
-                        const path = await open({ directory: true, defaultPath: options?.cacheDir });
-                        if (path) await setPath("cacheDir", path);
-                    })}>选择缓存目录</Button>
-                    {options?.cacheDir && <Button disabled={busy} onClick={() => void run(() => setPath("cacheDir"))}>使用默认目录</Button>}
-                </div>
-            </div>}
-            {models && <ConfigTelaProfiles />}
-        </section>
+                </details>
+            </>}
+        </div>
     );
 }
